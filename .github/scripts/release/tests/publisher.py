@@ -22,7 +22,8 @@ from common import TARGETS, Refused, write_text
 from fake_github import FakeGitHub
 
 REPO, TAG = "o/rehearsal", "v1.0.0"
-GIT = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file"}
+# No setting of whoever runs this counts, not from a file and not from the environment.
+GIT = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0", "GIT_ALLOW_PROTOCOL": "file"}
 BY = ("--authorization", "the owner, today")
 DISPATCH = ("POST", "actions/workflows/release-binaries.yml/dispatches")
 # The steps that write: what publish.py calls each write, and the request that it is.
