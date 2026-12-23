@@ -244,16 +244,27 @@ class Run(Case):
 
     def started(self, id, **more):
         r = dict({"id": id, "run_attempt": 1, "path": ".github/workflows/release-binaries.yml", "event": "workflow_dispatch", "head_sha": self.TOOLING, "status": "queued", "conclusion": None,
-                  "display_title": "build-and-attach v1.0.0 " + COMMIT, "created_at": "2026-12-23T10:00:05Z", "repository": {"full_name": "o/r"}}, **more)
+                  "display_title": github.title_of(self.INPUTS), "created_at": "2026-12-23T10:00:05Z", "repository": {"full_name": "o/r"}}, **more)
         self.runs.insert(0, r)
         return r
 
+    INPUTS = {"action": "verify-published", "release_tag": TAG, "expected_source_sha": COMMIT, "expected_tooling_sha": "e" * 40, "expected_release_id": "", "expected_manifest_sha256": "d" * 64, "waive_age": "false"}
+
     def find(self, **how):
-        return self.api.run("build-and-attach", TAG, COMMIT, self.TOOLING, **how)
+        return self.api.run(self.INPUTS, self.TOOLING, **how)
+
+    def test_a_run_with_one_other_input_is_another_run(self):
+        self.started(7)
+        for name in self.INPUTS:
+            with self.subTest(name):
+                self.started(8, display_title=github.title_of(dict(self.INPUTS, **{name: "other"})))
+                self.assertEqual(self.find(since=self.SINCE)["id"], 7)
+                self.refused("run 8 is", self.find, run_id="8")
+                self.runs.pop(0)
 
     def test_finds_the_run_among_newer_ones(self):
         self.started(7)
-        self.started(8, display_title="verify-published v1.0.0 " + COMMIT)
+        self.started(8, display_title="candidate " + COMMIT)
         self.started(9, head_sha=OTHER)
         self.assertEqual(self.find(since=self.SINCE)["id"], 7)
         self.assertEqual(self.find(run_id="7")["id"], 7)
@@ -265,7 +276,7 @@ class Run(Case):
         self.started(7)
         self.started(8)
         self.refused("2 runs", self.find, since=self.SINCE)
-        for more in (dict(head_sha=OTHER), dict(event="push"), dict(path=".github/workflows/ci.yml"), dict(display_title="build v1.0.0 " + COMMIT), dict(repository={"full_name": "o/fork"})):
+        for more in (dict(head_sha=OTHER), dict(event="push"), dict(path=".github/workflows/ci.yml"), dict(display_title="candidate " + COMMIT), dict(repository={"full_name": "o/fork"})):
             with self.subTest(more):
                 self.started(99, **more)
                 self.refused("run 99 is", self.find, run_id="99")

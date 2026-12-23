@@ -2,6 +2,7 @@ import os
 import re
 import unittest
 
+import github
 import pins
 import runtime
 from common import TARGETS, read_text
@@ -81,6 +82,13 @@ class Workflow(unittest.TestCase):
     def test_every_input_is_in_the_name_of_a_run(self):
         inputs = set(re.findall(r"^      (\w+):$", self.text.split("    inputs:\n", 1)[1].split("\npermissions:", 1)[0], re.M))
         self.assertEqual(set(re.findall(r"inputs\.(\w+)", re.search(r"^run-name: (.*)$", self.text, re.M).group(1))), inputs)
+
+    def test_the_name_of_a_run_is_the_one_that_is_looked_for(self):
+        name = re.search(r"^run-name: (.*)$", self.text, re.M).group(1)
+        form, order = re.search(r"\|\| format\('([^']+)', ([^)]+)\)", name).groups()
+        order = [n.strip().replace("inputs.", "") for n in order.split(",")]
+        given = {n: "<%s>" % n for n in order}
+        self.assertEqual(re.sub(r"\{(\d)\}", lambda m: given[order[int(m.group(1))]], form), github.title_of(given))
 
     def test_two_jobs_can_write_and_they_run_no_product(self):
         self.assertEqual(self.text.count("contents: write"), 2)

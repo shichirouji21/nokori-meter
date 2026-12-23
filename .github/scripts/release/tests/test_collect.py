@@ -40,9 +40,9 @@ def examine(path, target):
 EXPECTED = {"tag": "v1.0.0", "state": "candidate", "source_sha": SOURCE, "tooling_sha": TOOLING, "run": RUN}
 
 
-def make_archive(path, target, source=SOURCE):
+def make_archive(path, target):
     files = {verify.LAUNCHER: b"l" + target.encode(), verify.PROGRAM: b"p" + target.encode(), verify.BUNDLE: b"c",
-             "licenses/BUILD-INFO.json": json.dumps({"target": target, "source_sha": source, "tooling_sha": TOOLING, "tools": TOOLS[target.split("-")[0]]}).encode()}
+             "licenses/BUILD-INFO.json": json.dumps({"target": target, "source_sha": SOURCE, "tooling_sha": TOOLING, "tools": TOOLS[target.split("-")[0]]}).encode()}
     with tarfile.open(path, "w:gz") as t:
         for name, data in files.items():
             info = tarfile.TarInfo(name)

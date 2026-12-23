@@ -10,9 +10,6 @@ replaces or deletes anything, and tries no write twice.
   python3 github.py inspect --repo OWNER/NAME --tag vX.Y.Z --commit SHA --id ID --bundle DIR [--published]
       compares a filled draft, or with --published the public release, with the bundle; writes nothing
 
-  python3 github.py run     --repo OWNER/NAME --tag vX.Y.Z --commit SHA --action ACTION --tooling SHA (--id RUN | --since TIME)
-      the id, attempt and state of the one run of the release workflow that was started with these inputs; with
-      --since instead of --id it is looked for among the runs created from then on
 
 The token is GH_TOKEN. GitHub shows drafts only in the list of releases, and only to who may write."""
 
@@ -61,7 +58,7 @@ class GitHub:
             raise Refused("GitHub: %s %s: no answer (%s)" % (method, url, e))
 
     def get(self, path):
-        url = "%s/repos/%s/%s" % (self.api, self.repo, path)
+        url = "%s/repos/%s" % (self.api, self.repo) + ("/" + path if path else "")
         status, _headers, body = self.request("GET", url)
         require(status == 200, "GitHub: GET %s answers %d: %s" % (path, status, body[:200].decode("utf-8", "replace")))
         try:
@@ -125,9 +122,9 @@ class GitHub:
 
     # ---- runs of the release workflow
 
-    def run(self, action, tag, commit, tooling, run_id=None, since=None):
-        """The one run with these inputs. A run is known by what it is, never by being the newest."""
-        title = "%s %s %s" % (action, tag, commit)
+    def run(self, inputs, tooling, run_id=None, since=None):
+        """The one run that was started with exactly these inputs. A run is known by what it is, never by being the newest."""
+        title = title_of(inputs)
         fits = lambda r: (r.get("path") or "").split("@")[0] == WORKFLOW and r.get("event") == "workflow_dispatch" and r.get("head_sha") == tooling \
             and r.get("display_title") == title and (r.get("repository") or {}).get("full_name") == self.repo
         if run_id:
@@ -135,7 +132,7 @@ class GitHub:
             found = self.get("actions/runs/%s" % run_id)
             require(str(found.get("id")) == str(run_id) and fits(found), "run %s is %r of %s at %s, not %r at %s" % (run_id, found.get("display_title"), found.get("path"), found.get("head_sha"), title, tooling))
             return found
-        require(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", since or ""), "--since needs a time like 2026-12-23T10:00:00Z")
+        require(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", since or ""), "a time like 2026-12-23T10:00:00Z is needed")
         found, page = [], 1
         while True:
             held = self.get("actions/workflows/%s/runs?event=workflow_dispatch&created=%s&per_page=100&page=%d" % (WORKFLOW.rsplit("/", 1)[1], urllib.parse.quote(">=" + since), page))
@@ -189,6 +186,11 @@ class GitHub:
         check_release(self.release(release_id), tag, release_id, digests, draft)
 
 
+def title_of(inputs):
+    """The name that the workflow gives a run, with all of its inputs (run-name in the workflow file)."""
+    return "%s tag=%s source=%s tooling=%s draft=%s manifest=%s waive=%s" % tuple(inputs[k] for k in ("action", "release_tag", "expected_source_sha", "expected_tooling_sha", "expected_release_id", "expected_manifest_sha256", "waive_age"))
+
+
 def files_of(bundle, tag):
     """All five files of a checked bundle with their checksums."""
     digests = collect.check_bundle(bundle, tag)
@@ -210,25 +212,21 @@ def check_release(release, tag, release_id, digests, draft):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("commit", "draft", "attach", "inspect", "run"))
+    ap.add_argument("command", choices=("commit", "draft", "attach", "inspect"))
     ap.add_argument("--repo", required=True)
     ap.add_argument("--tag", required=True)
-    for name in ("commit", "id", "bundle", "action", "tooling", "since"):
+    for name in ("commit", "id", "bundle"):
         ap.add_argument("--" + name, dest="given_" + name)
     ap.add_argument("--published", action="store_true")
     a = ap.parse_args()
     try:
         hub = GitHub(a.repo, os.environ.get("GH_TOKEN"))
         require(a.command == "commit" or re.fullmatch(r"[0-9a-f]{40}", a.given_commit or ""), "--commit needs a full commit")
-        require(a.command in ("commit", "draft", "run") or (a.given_id and a.given_bundle), "--id and --bundle are needed")
+        require(a.command in ("commit", "draft") or (a.given_id and a.given_bundle), "--id and --bundle are needed")
         if a.command == "commit":
             print(hub.commit(a.tag))
         elif a.command == "draft":
             print(hub.draft(a.tag, a.given_commit))
-        elif a.command == "run":
-            require(a.given_action and a.given_tooling and bool(a.given_id) != bool(a.given_since), "--action, --tooling and one of --id and --since are needed")
-            r = hub.run(a.given_action, a.tag, a.given_commit, a.given_tooling, a.given_id, a.given_since)
-            print("%s attempt %s, %s, %s" % (r["id"], r["run_attempt"], r["status"], r["conclusion"] or "no conclusion yet"))
         elif a.command == "attach":
             hub.attach(a.tag, a.given_commit, a.given_id, a.given_bundle)
             print("the draft of %s holds the bundle; it is not published" % a.tag)
