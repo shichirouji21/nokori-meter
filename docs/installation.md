@@ -40,7 +40,7 @@ curl -fLO "$release/$archive" && curl -fLO "$release/SHA256SUMS" &&
   grep " $archive\$" SHA256SUMS | sha256 -c -
 ```
 
-Go on only when the last line is the name of the archive and `OK`. Then unpack it into a new directory. This stops when the directory exists already:
+Go on only when the last line is the name of the archive and `OK`. Then unpack it into a new directory. The command stops if the directory exists already:
 
 ```bash
 mkdir -p "$HOME/.local/opt" && mkdir "$directory" && tar -xzf "$archive" -C "$directory"
@@ -52,7 +52,9 @@ mkdir -p "$HOME/.local/opt" && mkdir "$directory" && tar -xzf "$archive" -C "$di
 mkdir -p "$HOME/.local/bin" && ln -s "$directory/bin/nokori" "$HOME/.local/bin/nokori"
 ```
 
-`ln` replaces nothing. If it says that the file exists, look at what is there. To go over to a new version, remove the link of the old one first.
+`ln` replaces nothing. If it says that the file exists, look at what is there. To switch to a new version, remove the link of the old one first.
+
+Try it:
 
 ```bash
 "$HOME/.local/bin/nokori" --version

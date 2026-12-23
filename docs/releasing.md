@@ -8,7 +8,7 @@ You need Python 3.9 or later, a `git` that can push to the repository, and [`gh`
 
 Rules for the whole procedure:
 
-- Every step that writes (`tag`, `draft`, `build`, `publish`, `verify`) needs its own authorization by the owner of the repository. A green run or a merged pull request is not an authorization.
+- Every step that writes (`tag`, `draft`, `build`, `rerun`, `publish`, `verify`) needs its own authorization by the owner of the repository. A green run or a merged pull request is not an authorization.
 - Nothing is ever moved, overwritten, forced or deleted: no tag, no release, no file of a release.
 - The tag is public from step 2 on. The release and its files are public from step 6 on, and final.
 
@@ -89,9 +89,9 @@ python3 .github/scripts/release/publish.py build --record "$RECORD" &&
   python3 .github/scripts/release/publish.py keep --record "$RECORD"
 ```
 
-`build` starts the workflow for this commit, these scripts and this draft, and prints the number of the run. It gives each run a short value of its own, which stands for its inputs and is part of its name; the workflow refuses a value that does not fit its inputs. A run is known by that, never by being the newest. `wait` ends when the run has ended, and refuses when any of the eight jobs `preflight`, `draft`, `build` (four), `collect` and `attach` was not good. The four builds take most of the time.
+`build` starts the workflow for this commit, these scripts and this draft, and prints the number of the run. Each run has a short value in its name that stands for its inputs, and the workflow refuses a value that does not fit them. `publish.py` knows a run by this value, never by being the newest. `wait` ends when the run has ended, and refuses when any of the eight jobs `preflight`, `draft`, `build` (four), `collect` and `attach` was not good. The four builds take most of the time.
 
-`keep` puts the five files, the receipts and the evidence of the run into the record. The public release is measured against them, and GitHub deletes them after 90 days. It prints `SHA256SUMS` and the checksum of `SHA256SUMS` itself, which the summary of the run shows as well.
+`keep` puts the five files, the receipts and the evidence of the run into the record. The public release is measured against them, and GitHub deletes its copies after 90 days. It prints `SHA256SUMS` and the checksum of `SHA256SUMS` itself, which the summary of the run shows as well.
 
 ## 5. Inspect the draft
 
@@ -145,7 +145,7 @@ This only reads. It shows the record, the tag, the release with its files, and t
 python3 .github/scripts/release/publish.py status --record "$RECORD"
 ```
 
-`publish.py` notes in the record that a write has begun before it makes it. When the answer to a write was lost, use the same command again: it looks for exactly what it began and goes on with that. It does not write a second time by itself. If it says that GitHub has nothing of the kind, and `status` says the same some minutes later, `--again` for `draft` and `build` starts once more.
+`publish.py` notes in the record that a write has begun before it makes it. When the answer to a write was lost, use the same command again: it looks for exactly what it began and goes on with that. It does not write a second time by itself. If it says that GitHub has nothing of the kind, and `status` still says so some minutes later, use `draft` or `build` with `--again` to start once more.
 
 Anything that is there and is not from the record is a question for the owner. Do not begin a second record to get around a refusal.
 
@@ -176,8 +176,8 @@ The files and the tag are final, even when a check fails. Say "published, verifi
 
 The procedure is tried in a scratch repository before it is used, at the commit that is to be released. The owner of the account authorizes the repository by name. These are the only differences:
 
-- Step 1 clones the scratch repository, names it with `--repo`, and says `--rehearsal` in the place of `--pr`. The commit is pushed directly to the scratch repository's `main`. The names of the archives and the tag stay.
-- The commands of the README and the installation guide are run with the scratch repository in the place of the real one; the record shows them as they ran.
+- Step 1 clones the scratch repository, names it with `--repo`, and says `--rehearsal` instead of `--pr`. The commit is pushed directly to the scratch repository's `main`. The names of the archives and the tag stay.
+- The commands of the README and the installation guide are run with the scratch repository instead of the real one; the record shows them as they ran.
 - In step 7, `verify --waive-age` lifts mise's age limit for the command without a version. The verdict stays `INCOMPLETE`, and the result says `passed, not as written`.
 
 A rehearsal shows that the steps work. It does not show the integration of the real repository, its addresses, or that a later build gives the same programs.
