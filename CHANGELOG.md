@@ -1,11 +1,20 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## Unreleased
+
+## 1.0.0
 
 Nokori Meter replaces ai-quota 0.1.0: the same three providers, rewritten
-as a native Haskell program, `nokori`, built and installed with Nix.
+as a native Haskell program, `nokori`. It installs with mise, from a release
+archive or with Nix. If you come from `ai-quota`, read
+[what changed](https://github.com/shichirouji21/nokori-meter/blob/v1.0.0/docs/upgrading-from-ai-quota.md) first.
 
 ### Added
+
+- Release archives for macOS (Apple Silicon and Intel) and Linux (ARM64 and
+  x86-64) that need nothing else installed besides the vendors' own clients.
+  Each brings its certificates, licences and sources, and `SHA256SUMS`
+  covers all four.
 
 - An optional configuration file, `~/.config/nokori-meter/config.toml`
   (or under `$XDG_CONFIG_HOME`), that switches each provider and each metric

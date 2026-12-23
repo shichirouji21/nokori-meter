@@ -23,9 +23,9 @@ tests =
     , testCase "the documented example is accepted" $
         fmap (claudeBilling . cfgClaude) (parseConfig documented)
           @?= Right (Just (Billing (Just "NOKORI_ANTHROPIC_ADMIN_KEY") (Just "user_01ExampleUser") (Just 100)))
-    , testCase "README's configuration example is accepted as written" $ do
-        readme <- TIO.readFile "README.md"
-        let block = T.unlines . takeWhile (/= "```") . drop 1 . dropWhile (/= "```toml") . drop 1 . dropWhile (/= "<!-- example: config -->") $ T.lines readme
+    , testCase "the configuration guide's example is accepted as written" $ do
+        guide <- TIO.readFile "docs/configuration.md"
+        let block = T.unlines . takeWhile (/= "```") . drop 1 . dropWhile (/= "```toml") . drop 1 . dropWhile (/= "<!-- example: config -->") $ T.lines guide
         assertBool "the example was found" ("[providers.claude.billing]" `T.isInfixOf` block)
         fmap (\c -> (codexFiveHour (cfgCodex c), claudeMode (cfgClaude c), claudeBilling (cfgClaude c))) (parseConfig block)
           @?= Right (False, ModeAuto, Just (Billing (Just "NOKORI_ANTHROPIC_ADMIN_KEY") (Just "user_01ExampleUser") (Just 100)))
