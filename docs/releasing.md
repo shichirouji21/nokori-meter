@@ -1,12 +1,12 @@
 # Releasing
 
-How an authorized maintainer turns an accepted commit into a published release with its four archives, checks it, and goes on when a step fails.
+How an authorized maintainer turns an accepted commit into a published release with its four archives, checks it, and recovers when a step fails.
 
-The commands are for `bash` or `zsh`. They need `git`, `curl`, Python 3.9 or later, and [`gh`](https://cli.github.com/) signed in as someone who may write to the repository. How the archives are built and what the checks show is in [the packaging notes](../.github/scripts/release/README.md).
+The commands are for `bash` or `zsh`. They need `curl`, Python 3.9 or later, a `git` that can push to the repository, and [`gh`](https://cli.github.com/) signed in as someone who may write to it. [The packaging notes](../.github/scripts/release/README.md) explain how the archives are built and what the checks show.
 
 Rules for the whole procedure:
 
-- Every write (tag, draft, dispatch, publication) needs its own authorization by the owner of the repository. A green run or a merged pull request is none.
+- Every write (tag, draft, dispatch, publication) needs its own authorization by the owner of the repository. A green run or a merged pull request is not an authorization.
 - Read the state of GitHub again before each write. When something is not as described here, stop and take [stock](#take-stock) instead of repeating a step.
 - Nothing is ever moved, overwritten, forced or deleted: no tag, no release, no file of a release.
 - The tag is public from step 2 on. The release and its files are public from step 6 on, and final.
@@ -22,11 +22,11 @@ This is done in the pull request, before the procedure starts:
   ```
 
 - The pull request has a green run of `Portable Release Assets`, which builds and checks the four archives of its head commit, and a green run of `CI`.
-- The owner integrates exactly that commit: the tip of `main` becomes the accepted commit itself, by a fast-forward. The merge, squash and rebase buttons of GitHub make another commit, for which there is no evidence.
+- The owner integrates exactly that commit: the tip of `main` becomes the accepted commit itself, by a fast-forward. The merge, squash and rebase buttons of GitHub can make another commit, for which there is no evidence. If a branch rule prevents the fast-forward, stop and ask the owner; do not work around it.
 
   ```bash
   git fetch origin
-  git merge-base --is-ancestor origin/main "$COMMIT" && git push origin "$COMMIT:refs/heads/main"
+  git merge-base --is-ancestor origin/main "$COMMIT" && git push origin "${COMMIT}:refs/heads/main"
   ```
 
 The handoff for the release names the values of step 1 and brings two files:
@@ -44,16 +44,21 @@ python3 .github/scripts/release/identities.py approve collection-*.json > approv
 
 ## 1. Set the values and check the integration
 
-Work in a fresh clone, and keep records in a directory that outlives it:
+Fill in the accepted commit, all 40 digits, and the number of its pull request:
 
 ```bash
 REPO=shichirouji21/nokori-meter
 TAG=v1.0.0
-COMMIT=        # the accepted commit, 40 digits
-PR=            # the number of its pull request
-RECORD=~/nokori-meter-release-$TAG
-mkdir -p "$RECORD" && cp approved.json "$RECORD/"
-git clone "https://github.com/$REPO.git" nokori-meter-release && cd nokori-meter-release
+COMMIT=ACCEPTED_COMMIT
+PR=PULL_REQUEST_NUMBER
+```
+
+Work in a fresh clone, and keep records in a directory that outlives it. Run this where `approved.json` is:
+
+```bash
+RECORD=$HOME/nokori-meter-release-$TAG
+mkdir -p "$RECORD" && cp approved.json "$RECORD/" &&
+  git clone "https://github.com/$REPO.git" nokori-meter-release && cd nokori-meter-release
 ```
 
 ```bash
@@ -89,8 +94,7 @@ If either exists, this is not a first attempt: go to [stock](#take-stock).
 ## 2. Tag the commit
 
 ```bash
-git tag -a "$TAG" -m "Nokori Meter $TAG" "$COMMIT"
-git push origin "refs/tags/$TAG"
+git tag -a "$TAG" -m "Nokori Meter $TAG" "$COMMIT" && git push origin "refs/tags/$TAG"
 test "$(python3 -B .github/scripts/release/github.py commit --repo "$REPO" --tag "$TAG")" = "$COMMIT" && echo "tagged $COMMIT"
 ```
 
@@ -103,8 +107,8 @@ The notes are the version's section of the changelog:
 ```bash
 python3 -B -c 'import sys; sys.path.insert(0, ".github/scripts/release"); import preflight
 print(preflight.changelog_section(open("CHANGELOG.md", encoding="utf-8").read(), sys.argv[1]), end="")' "${TAG#v}" > "$RECORD/notes.md"
-test -s "$RECORD/notes.md" && cat "$RECORD/notes.md"
-gh release create "$TAG" -R "$REPO" --draft --verify-tag --title "Nokori Meter $TAG" --notes-file "$RECORD/notes.md"
+test -s "$RECORD/notes.md" && cat "$RECORD/notes.md" &&
+  gh release create "$TAG" -R "$REPO" --draft --verify-tag --title "Nokori Meter $TAG" --notes-file "$RECORD/notes.md"
 ```
 
 GitHub may list a new draft only after some seconds. This finds the one empty draft for the tag and prints its number:
@@ -115,20 +119,20 @@ ID=$(python3 -B .github/scripts/release/github.py draft --repo "$REPO" --tag "$T
 
 ## 4. Build, check and attach
 
-`TOOLING` is the commit whose workflow and scripts run. For a first publication it is `$COMMIT`.
+`TOOLING` is the commit whose workflow and scripts run. For a first publication it is `$COMMIT`. The run starts only when `main` is still at that commit:
 
 ```bash
 TOOLING=$COMMIT
-test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$TOOLING"
 SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build-and-attach -f release_tag="$TAG" \
-  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING"
+test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$TOOLING" &&
+  gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build-and-attach -f release_tag="$TAG" \
+    -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING"
 ```
 
-`gh` prints the address of the new run, with its number at the end. Do not take the number from the top of a list of runs. This checks that the number is the run you started, by its workflow, commit and inputs:
+`gh` prints the address of the new run, with its number at the end. Do not take the number from the top of a list of runs. Fill it in; this checks by workflow, commit and inputs that it is the run you started:
 
 ```bash
-RUN=           # the number at the end of the address
+RUN=RUN_NUMBER
 python3 -B .github/scripts/release/github.py run --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --tooling "$TOOLING" \
   --action build-and-attach --id "$RUN" | tee "$RECORD/build-run"
 ```
@@ -142,10 +146,10 @@ gh run view "$RUN" -R "$REPO" --json attempt,conclusion,headSha,jobs --jq '.atte
 
 `preflight`, `draft`, the four `build` jobs, `collect` and `attach` are `success`; `public` and `verify` are `skipped`. Read the logs of the four builds as well: each ends with a receipt that says what was checked.
 
-Keep the trusted files now. They are what the public release is measured against, and GitHub deletes them after 90 days:
+Keep the trusted files now. The public release is measured against them, and GitHub deletes them after 90 days. `ATTEMPT` is the attempt printed above:
 
 ```bash
-ATTEMPT=1      # the attempt printed above
+ATTEMPT=1
 gh run download "$RUN" -R "$REPO" -n "release-bundle-$ATTEMPT" -D "$RECORD/bundle"
 gh run download "$RUN" -R "$REPO" -n "collection-$ATTEMPT" -D "$RECORD/collection"
 for t in macos-arm64 macos-x64 linux-arm64 linux-x64; do gh run download "$RUN" -R "$REPO" -n "evidence-$t-$ATTEMPT" -D "$RECORD/evidence-$t"; done
@@ -187,14 +191,15 @@ gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=verify-publ
   -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" -f expected_manifest_sha256="$MANIFEST"
 ```
 
-Take the number of the run as in step 4, check it with `--action verify-published`, and wait for it. `preflight`, `public` and the four `verify` jobs are `success`; `draft`, `build`, `collect` and `attach` are `skipped`. On each platform the run installs the release by the commands of the README and the [installation guide](installation.md), without a token: by hand, with mise and a version, and with mise without a version.
+Take the number of the run as in step 4, check it with `--action verify-published`, and wait for the run to end. `preflight`, `public` and the four `verify` jobs are `success`; `draft`, `build`, `collect` and `attach` are `skipped`. On each platform the run installs the release by the commands of the README and the [installation guide](installation.md), without a token: by hand, with mise and a version, and with mise without a version.
 
-Read the verdict of each platform, not only the colour of the run:
+Read the verdict of each platform, not only the color of the run. Fill in the number of this run, and its attempt if it is not the first:
 
 ```bash
-VERIFY=        # the number of this run
+VERIFY=RUN_NUMBER
+VERIFY_ATTEMPT=1
 for t in macos-arm64 macos-x64 linux-arm64 linux-x64; do
-  gh run download "$VERIFY" -R "$REPO" -n "public-$t-1" -D "$RECORD/public-$t"
+  gh run download "$VERIFY" -R "$REPO" -n "public-$t-$VERIFY_ATTEMPT" -D "$RECORD/public-$t"
   python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print(r["target"], r["verdict"], {k: v["state"] + (" until " + v["until"] if "until" in v else "") for k, v in r["routes"].items()})' "$RECORD/public-$t/public.json"
 done
 ```
@@ -217,7 +222,7 @@ mkdir "$RECORD/anonymous" && (cd "$RECORD/anonymous" && for f in $(cut -c67- "$R
 
 ## When a step fails
 
-First find out what is there. A command that ended with an error, or without an answer, may still have done its work.
+First find out what is there. A command that ended with an error or without an answer may still have done its work.
 
 ### Take stock
 
@@ -235,10 +240,10 @@ Compare the result with the handoff and with `$RECORD`. Go on from the first ste
 
 | What happened | What to do |
 | --- | --- |
-| A runner was lost, or a download host did not answer, and the log says so | Keep the log. With the owner's agreement run the whole workflow run again: `gh run rerun "$RUN" -R "$REPO"`. Not `--failed`: archives of different attempts are not collected together. The next attempt has the next number. |
+| A runner was lost, or a download host did not answer, and the log says so | Keep the log. With the owner's agreement, run all of its jobs again: `gh run rerun "$RUN" -R "$REPO"`. Do not use `--failed`, because archives of different attempts are not collected together. `ATTEMPT` is then the next number. |
 | GitHub limits requests (403 or 429, "rate limit") | Wait until the time that `gh api rate_limit` gives, then take stock. |
 | A test or a check failed | Do not run it again to get a pass. Leave the draft unpublished and report the failure with its evidence. |
-| `attach` stopped part of the way | The log lists what the draft holds. Do not send files again and do not delete any. Give the list to the owner. A draft with some of the files is not filled up by the workflow; how to go on is the owner's decision. |
+| `attach` stopped part of the way | The log lists what the draft holds. Do not send files again and do not delete any. Give the list to the owner. The workflow does not complete a draft that has some of the files; the owner decides how to go on. |
 | The tag, the draft or `main` changed meanwhile | Stop. Somebody else is at work. |
 | The workflow or its scripts are wrong | Correct them on `main` by a reviewed pull request with a green run. The tag stays. Then `TOOLING` is the new commit of `main` and `COMMIT` stays; the workflow takes both. The correction needs a new rehearsal of the steps it changes. |
 | The tagged source is wrong | The tag stays where it is and the draft stays unpublished. The owner decides on a new version. |
@@ -246,7 +251,7 @@ Compare the result with the handoff and with `$RECORD`. Go on from the first ste
 
 ### After the publication
 
-The files and the tag are final, also when a check fails. Say "published, verification failed" or "published, verification incomplete", never "not released".
+The files and the tag are final, even when a check fails. Say "published, verification failed" or "published, verification incomplete", never "not released".
 
 | What happened | What to do |
 | --- | --- |

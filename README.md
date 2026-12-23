@@ -7,7 +7,7 @@
 
 **See how much of your AI allowance is left.**
 
-`nokori` shows the usage windows of OpenAI Codex, the quotas of GitHub Copilot, and the windows and personal spend of Claude, for people who use them on macOS or Linux.
+`nokori` shows the usage windows of OpenAI Codex, the quotas of GitHub Copilot, and the windows and personal spend of Claude. It runs on macOS and Linux.
 
 </div>
 
@@ -15,7 +15,7 @@
 
 - **One command for three providers** — percentages, reset times and spend, side by side.
 - **Uses the logins you have** — it asks through the vendors' own signed-in tools and never logs in, refreshes a credential or sends a prompt.
-- **Honest about gaps** — a value that a vendor did not report is shown as missing, with a reason, and never as 0 %, $0 or unlimited.
+- **Honest about gaps** — if a vendor does not report a value, you see that it is missing and why, never 0 %, $0 or unlimited.
 - **Made for status bars and scripts** — a labelled one-line output, versioned JSON, and a cache that absorbs frequent polling.
 
 ## ⚙️ Tech Stack
@@ -26,20 +26,20 @@
 
 ## 🔗 Dependencies
 
-`nokori` reads your own accounts, so it needs the signed-in client of each provider you want to see. None of them is bundled, and you can switch off the providers you do not use.
+`nokori` reads your own accounts, so it needs the signed-in client of each provider you want to see. These clients are not bundled. You can switch off the providers you do not use.
 
 - **`codex`** — for the Codex windows.
 - **`gh`** — for the Copilot quotas.
 - **`claude`** — for the Claude windows and your spend; on macOS its login is read from the Keychain.
 
-Everything else that the program needs, including its list of trusted certificates, comes with the release archives and the Nix package. See [providers](docs/providers.md) for what is asked of each client.
+Everything else that the program needs, including its list of trusted certificates, comes with the release archives and the Nix package. The [provider guide](docs/providers.md) says what `nokori` asks each client for.
 
 ## 🖥️ Supported Platforms
 
-- **macOS** — Apple Silicon (ARM64) and Intel (x86-64), macOS 12 or later.
+- **macOS** — Apple Silicon (ARM64) and Intel (x86-64). Built for macOS 12 or later, tested on macOS 15.
 - **Linux** — ARM64 and x86-64.
 
-The release archives, which mise installs, are made for all four, from v1.0.0 on. The Nix flake covers all but Intel Macs.
+mise installs the release archives, which cover all four from v1.0.0 on. The Nix flake covers all but Intel Macs.
 
 ## 📦 Install
 
@@ -92,9 +92,9 @@ A status line looks like this:
 codex 5h:27% wk:59% | copilot premium:12% | claude 5h:n/a wk:54% fable:12% spend:$41.28/~$100.00
 ```
 
-Without a [configuration file](docs/configuration.md) every provider and every metric is on. For a status bar, run `nokori --statusline` as often as you like: the vendors are asked at most every 45 seconds. The [usage guide](docs/usage.md) has the other options, the exit status and a Waybar example.
+Without a [configuration file](docs/configuration.md) every provider and every metric is on. A status bar can run `nokori --statusline` as often as it likes, because the vendors are asked at most every 45 seconds. The [usage guide](docs/usage.md) has the other options, the exit status and a Waybar example.
 
-**Important:** an organization's admin key, which some spend figures need, is powerful. `nokori` only reads with it, but the key in your environment can do more. See [security](docs/security.md).
+**Important:** some spend figures need an organization's admin key. `nokori` only reads with it, but a key in your environment can do more than read. See [security](docs/security.md).
 
 ## 📚 Documentation
 

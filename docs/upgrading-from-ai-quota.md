@@ -7,8 +7,8 @@ What changed for users of the Python tool `ai-quota` 0.1.0, which `nokori` 1.0.0
 - The command is `nokori`, the package `nokori-meter`, the version 1.0.0.
 - The status line is self-describing (`codex 5h:27% wk:59% | ...`) instead of the positional `|a|b|c|`; scripts and bars that parse it must change.
 - JSON is `schema_version` 2: no `raw` provider data, money as exact decimal strings, typed absences instead of missing or zero values, Claude's dollar pool as a `spend` object instead of a `credits` quota, all instants in UTC.
-- Exit status 2 also for configuration errors, `--provider` on a disabled provider, nothing enabled, and a provider with every metric off.
-- Failures show reason codes and nokori's own messages; the last line of `gh`'s error output and Codex's error messages are no longer shown, also not with `--debug`.
+- Exit status 2 now also covers configuration errors, `--provider` on a disabled provider, nothing enabled, and a provider with every metric off.
+- Failures show reason codes and nokori's own messages; the last line of `gh`'s error output and Codex's error messages are no longer shown, not even with `--debug`.
 - Unlimited quotas are listed only in JSON.
 
 ## Values

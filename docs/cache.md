@@ -1,6 +1,6 @@
 # Cache and freshness
 
-How long a result is kept, for which login it counts, and how long a run can take.
+How long a result is kept, which login it belongs to, and how long a run can take.
 
 ## The cache
 

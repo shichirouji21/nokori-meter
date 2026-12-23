@@ -1,8 +1,8 @@
 # Providers
 
-What `nokori` asks of each vendor, and what has to be installed and signed in for it.
+What `nokori` asks each vendor for, and what you have to install and sign in to first.
 
-The vendors' clients are yours: `nokori` does not bundle, install, sign in or update them. It starts them from your `PATH`. Every request and message named here is all that is sent.
+The vendors' clients are yours: `nokori` does not bundle, install, sign in or update them. It starts them from your `PATH`. This page names every request and message that it sends.
 
 ## Codex
 

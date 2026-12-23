@@ -1,8 +1,8 @@
 # Installation
 
-How to install `nokori` with mise, from a release archive or with Nix, and what each way brings.
+How to install `nokori` with mise, from a release archive or with Nix, and what each of them includes.
 
-Whichever way you choose, `nokori` asks the vendors through your own signed-in `codex`, `gh` and `claude`. Install and sign in to the ones you want to see; [providers](providers.md) says what each is used for. No way of installing brings them, because they hold your logins.
+However you install it, `nokori` asks the vendors through your own signed-in `codex`, `gh` and `claude`. Install and sign in to the ones you want to see; [providers](providers.md) says what each is used for. They hold your logins, so no install method includes them.
 
 ## Install
 
@@ -14,7 +14,7 @@ mise use -g github:shichirouji21/nokori-meter
 
 Releases from v1.0.0 on carry an archive for each [supported platform](#tested-systems). mise picks the one for your machine, checks it against the release's `SHA256SUMS` and puts `nokori` on your `PATH`.
 
-By default mise offers a release to a command without a version only 24 hours after its publication (seen with mise 2026.12.16). To have it at once, or to stay on it, name the version.
+By default mise offers a release to a command without a version only 24 hours after its publication (seen with mise 2026.12.16). To get it at once, or to stay on it, name the version.
 
 ### mise, a fixed version
 
@@ -41,7 +41,7 @@ curl -fLO "$release/$archive" && curl -fLO "$release/SHA256SUMS" &&
   "$directory/bin/nokori" --version
 ```
 
-`nokori` is now installed, but your shell does not find it yet. Link it into a directory that is on your `PATH`, for example:
+`nokori` is now installed, but your shell cannot find it yet. Link it into a directory that is on your `PATH`, for example:
 
 ```bash
 mkdir -p "$HOME/.local/bin" &&
@@ -101,7 +101,7 @@ The [maintainer guide](maintainer.md) describes the development shell and the te
 
 The launcher sets `NOKORI_CA_BUNDLE` to the certificates of the archive when that variable is unset or empty, and then becomes the program. It changes nothing else. The order in which `nokori` looks for certificates is in [security](security.md#certificates).
 
-The archive needs nothing else to be installed besides the vendors' clients. It uses these parts of the system:
+Besides the vendors' clients, nothing else has to be installed. The program uses these parts of the system:
 
 - **macOS:** system libraries that every macOS has.
 - **Linux:** the kernel with `/proc` mounted, `/etc/resolv.conf` for resolving names, and the time zone in `/etc/localtime` when `TZ` is not set. The executables are static and do not use the C library of the distribution.
@@ -115,4 +115,4 @@ The archive needs nothing else to be installed besides the vendors' clients. It 
 
 These tests use stand-ins for the vendors' clients and no real account. [Limits](limits.md) says what was seen with real ones.
 
-The macOS executables are signed ad hoc and not notarized. Downloads with `curl` and with mise, as above, are tested. A browser marks its downloads as quarantined, and macOS may then refuse to run them; that way is not tested.
+The macOS executables are signed ad hoc and not notarized. Downloads with `curl` and with mise, as above, are tested. A browser marks its downloads as quarantined, and macOS may then refuse to run them; downloading with a browser is not tested.

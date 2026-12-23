@@ -49,7 +49,7 @@ A disabled provider is not contacted at all: no process, no file read, no reques
 - `billing.user_id` is the person whose spend is read (`user_...`). It is required for admin billing; nokori does not guess it from the login.
 - `billing.monthly_budget_usd` is a local, informational budget in US dollars, as a decimal string. It is compared with spend only when the provider reports no enforced limit, the spend is in USD and covers the calendar month. It is never sent anywhere and never enforced.
 
-[Providers](providers.md#claude-admin-billing) says which key each kind of billing needs, and [security](security.md) what to keep in mind with one.
+[Providers](providers.md#claude-admin-billing) says which key each kind of billing needs. Read [security](security.md) before you put one in your environment.
 
 ## Errors
 

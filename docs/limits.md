@@ -25,4 +25,4 @@ What `nokori` cannot do, what was never tried with a real account, and what may 
 
 When nokori itself is killed, it cannot stop the programs it started; a program that leaves its process group is not stopped either.
 
-[Cache and freshness](cache.md) says how old a value can be, and when a changed login shows.
+For how old a value can be, and how soon a changed login shows, see [cache and freshness](cache.md).
