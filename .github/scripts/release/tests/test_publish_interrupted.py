@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 import publish
-from common import read_text
+from common import read_text, write_text
 from publisher import ALL, Case, DISPATCH, Killed, TAG, WRITES
 
 
@@ -208,6 +208,35 @@ class Answers(Case):
         self.w.hub.releases[0]["body"] = "Other."
         self.refuses("settle", says="stays open")
         self.assertEqual((self.w.held("open")["what"], self.w.held("published")), ("publication", None))
+
+    def test_a_look_that_fails_is_not_a_look_at_nothing(self):
+        for step, before, lost, read in (("tag", "begin", "/git/tags$", r"/git/tags/\w+$"), ("draft", "tag", "/releases$", r"/releases\?per_page"), ("build", "draft", "/dispatches$", r"/runs\?event=\w+&created")):
+            for answer in ((500, {}), (200, b"no JSON"), (403, {})):
+                with self.subTest(step=step, answer=answer):
+                    self.setUp()
+                    self.up_to(before)
+                    self.w.hub.lose = ("request", lost)
+                    self.do(step, code=1)
+                    # `status`, which abandon shows first, reads the releases as well: the failure is for the look after it.
+                    seen = []
+                    self.w.hub.fault = {("GET", read): lambda h, _n: (seen.append(1) or len(seen) > (1 if step == "draft" else 0)) and (h.answer(*answer) or True)}
+                    self.refuses("abandon", "--decision", "a test")
+                    self.assertTrue(seen)
+                    self.assertIsNone(self.w.held("abandoned"))
+                    self.assertTrue(self.w.held("open"))
+                    self.w.hub.fault = {}
+                    self.do("abandon", "--decision", "a test")
+
+    def test_a_record_that_was_changed_settles_nothing(self):
+        self.up_to("tag")
+        self.w.hub.lose = ("answer", "/releases$")
+        self.do("draft", code=1)
+        notes = os.path.join(self.w.record, "notes.md")
+        write_text(notes, "Other.\n")
+        self.w.hub.releases[0]["body"] = "Other."
+        for step, more in (("settle", ()), ("abandon", ("--decision", "a test"))):
+            self.refuses(step, *more, says="notes.md in the record changed")
+        self.assertEqual((self.w.held("open")["what"], self.w.held("release")), ("draft", None))
 
     def test_two_that_fit_are_none(self):
         self.up_to("tag")

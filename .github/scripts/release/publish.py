@@ -121,7 +121,8 @@ class Remote:
         status, _headers, body = self.hub.request("GET", "%s/repos/%s/%s" % (self.hub.api, self.hub.repo, path))
         if status == 404:
             return None
-        require(status == 200, "GitHub: GET %s answers %d" % (path, status))
+        if status != 200:
+            raise github.NoAnswer("GitHub: GET %s answers %d" % (path, status))
         return json.loads(body)
 
     def home(self):
@@ -252,15 +253,20 @@ def nothing_open(r):
     require(not begun, "the write %r of %s is open: nobody knows how it ended. Use `settle`" % ((begun or {}).get("what"), (begun or {}).get("at")))
 
 
-def ready(r, remote):
-    """Nothing is open, and everything that a step rests on is as it was accepted."""
-    nothing_open(r)
+def unchanged(r):
+    """The clone and the record are as they were accepted."""
     package.check_source(CHECKOUT, r["tooling"])
     for file, digest in r["inputs"].items():
         path = os.path.join(r.dir, file)
         require(os.path.isfile(path) and sha256_file(path) == digest, "%s in the record changed" % file)
     if r.get("kept"):
         files_of_kept(r)
+
+
+def ready(r, remote):
+    """Nothing is open, and everything that a step rests on is as it was accepted."""
+    nothing_open(r)
+    unchanged(r)
     return remote.as_recorded()
 
 
@@ -423,14 +429,14 @@ def see(remote, begun, answer):
     try:
         return WRITES[begun["what"]][1](remote, begun, answer)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
-        raise Refused("GitHub's answer about the write %r cannot be read: %r" % (begun["what"], e))
+        raise github.NoAnswer("GitHub's answer about the write %r cannot be read: %r" % (begun["what"], e))
 
 
 def settle(r, remote, a):
     """Looks whether the open write was done. Reads only."""
     begun = r.get("open")
     require(begun, "no write is open")
-    package.check_source(CHECKOUT, r["tooling"])
+    unchanged(r)
     remote.home()
     try:
         close(r, remote)
@@ -445,10 +451,13 @@ def abandon(r, remote, a):
     begun = r.get("open")
     require(begun, "no write is open")
     require(filled_in(a.decision), "abandon needs --decision: who decided it after seeing `status`, when, and what")
+    unchanged(r)
     remote.home()
     seen, inventory = None, status(r, remote, a)
     try:
         see(remote, begun, None)
+    except github.NoAnswer:
+        raise  # nobody has seen that it is not there
     except Refused as e:
         seen = str(e)
     require(seen, "the write was done; use `settle`")

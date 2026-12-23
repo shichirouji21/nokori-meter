@@ -30,6 +30,10 @@ PAGES = 50
 WORKFLOW = ".github/workflows/release-binaries.yml"
 
 
+class NoAnswer(Refused):
+    """GitHub did not say what was asked. This says nothing about what is there."""
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_args):
         return None
@@ -55,16 +59,17 @@ class GitHub:
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
         except (OSError, http.client.HTTPException) as e:
-            raise Refused("GitHub: %s %s: no answer (%s)" % (method, url, e))
+            raise NoAnswer("GitHub: %s %s: no answer (%s)" % (method, url, e))
 
     def get(self, path):
         url = "%s/repos/%s" % (self.api, self.repo) + ("/" + path if path else "")
         status, _headers, body = self.request("GET", url)
-        require(status == 200, "GitHub: GET %s answers %d: %s" % (path, status, body[:200].decode("utf-8", "replace")))
+        if status != 200:
+            raise NoAnswer("GitHub: GET %s answers %d: %s" % (path, status, body[:200].decode("utf-8", "replace")))
         try:
             return json.loads(body)
         except ValueError:
-            raise Refused("GitHub: GET %s answers something that is not JSON" % path)
+            raise NoAnswer("GitHub: GET %s answers something that is not JSON" % path)
 
     def me(self):
         """The name of this login."""
