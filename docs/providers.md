@@ -14,7 +14,7 @@ The `gh` command on `PATH`, logged in (`gh auth login`). nokori runs `gh api /co
 
 ## Claude: windows and usage credits
 
-A Claude Code subscription login (Pro, Max, Ultra, Team or Enterprise seat).
+A Claude Code subscription login (Pro, Max, Ultra, Team or Enterprise seat). It is needed for the windows, and for spend when no admin billing is configured. With every window switched off and spend from admin billing, neither the login nor the `claude` command is used.
 
 On a cache miss nokori asks `claude auth status --json` which login is active, so `claude` must be on `PATH`, except with `mode = "subscription"`. It checks the login against the account in `~/.claude.json`, reads the stored token (on macOS from the Keychain item Claude Code uses, elsewhere from `~/.claude/.credentials.json`) and sends one request, `GET https://api.anthropic.com/api/oauth/usage`.
 

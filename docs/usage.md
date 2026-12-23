@@ -44,7 +44,7 @@ codex 5h:27% wk:59% | copilot premium:12% | claude 5h:n/a wk:54% fable:12% spend
 
 Each cell names its provider and each value names its metric, so switching a provider or a metric off never shifts the meaning of what remains. `--json` prints a versioned document (`schema_version` 2). Both are specified in the [output contract](output-contract.md), with examples that the test suite checks byte for byte.
 
-Any bar, widget or script can poll them. The cache absorbs frequent polling: a run every 15 seconds asks the vendors at most every 45 seconds.
+Any bar, widget or script can poll them. A good answer is kept for 45 seconds (15 minutes for admin billing), so with a run every 15 seconds most runs do not ask the vendors. That does not hold for failures and for some logins: [cache and freshness](cache.md#when-nothing-is-kept) says when every run asks.
 
 For example, a Waybar custom module:
 

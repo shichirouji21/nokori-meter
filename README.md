@@ -16,7 +16,7 @@
 - **One command for three providers** — percentages, reset times and spend, side by side.
 - **Uses the logins you have** — it asks through the vendors' own signed-in tools and never logs in, refreshes a credential or sends a prompt.
 - **Honest about gaps** — if a vendor does not report a value, you see that it is missing and why, never 0 %, $0 or unlimited.
-- **Made for status bars and scripts** — a labelled one-line output, versioned JSON, and a cache that absorbs frequent polling.
+- **Made for status bars and scripts** — a labelled one-line output, versioned JSON, and a short cache for repeated runs.
 
 ## ⚙️ Tech Stack
 
@@ -30,7 +30,7 @@
 
 - **`codex`** — for the Codex windows.
 - **`gh`** — for the Copilot quotas.
-- **`claude`** — for the Claude windows and your spend; on macOS its login is read from the Keychain.
+- **`claude`** — for the Claude windows and the usage credits of your login; on macOS that login is read from the Keychain. Spend that comes from an organization's admin key does not need it.
 
 Everything else that the program needs, including its list of trusted certificates, comes with the release archives and the Nix package. The [provider guide](docs/providers.md) says what `nokori` asks each client for.
 
@@ -39,7 +39,7 @@ Everything else that the program needs, including its list of trusted certificat
 - **macOS** — Apple Silicon (ARM64) and Intel (x86-64). Built for macOS 12 or later, tested on macOS 15.
 - **Linux** — ARM64 and x86-64.
 
-mise installs the release archives, which cover all four from v1.0.0 on. The Nix flake covers all but Intel Macs.
+mise installs the release archives, which cover all four from v1.0.0 on, once that version is on the [releases page](https://github.com/shichirouji21/nokori-meter/releases). The Nix flake covers all but Intel Macs and needs no release.
 
 ## 📦 Install
 
@@ -92,7 +92,7 @@ A status line looks like this:
 codex 5h:27% wk:59% | copilot premium:12% | claude 5h:n/a wk:54% fable:12% spend:$41.28/~$100.00
 ```
 
-Without a [configuration file](docs/configuration.md) every provider and every metric is on. A status bar can run `nokori --statusline` as often as it likes, because the vendors are asked at most every 45 seconds. The [usage guide](docs/usage.md) has the other options, the exit status and a Waybar example.
+Without a [configuration file](docs/configuration.md) every provider and every metric is on. A good answer is kept for 45 seconds, so a status bar that runs more often than that usually does not ask the vendors again; [the exceptions](docs/cache.md#when-nothing-is-kept) are in the cache guide. The [usage guide](docs/usage.md) has the other options, the exit status and a Waybar example.
 
 **Important:** some spend figures need an organization's admin key. `nokori` only reads with it, but a key in your environment can do more than read. See [security](docs/security.md).
 

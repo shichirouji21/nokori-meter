@@ -38,8 +38,8 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 | Check | What it shows |
 | --- | --- |
 | `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
-| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; every licence and source; no path of a build machine |
-| `controls.py` | about thirty faults planted in copies of the real archive, each refused for its own reason |
+| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no path of a build machine; every source against its pin or commit; every notice made again from those sources and compared byte for byte |
+| `controls.py` | faults planted in copies of the real archive, each refused for its own reason |
 | `runtime.py` | the launcher; versions, help and errors through every kind of link; which certificates are used, with and without the variables, and that a broken choice fails closed; Claude's login with a stand-in; the executable-level tests of the repository |
 | the whole test suite | the program's own tests, built from the locked packages, on this platform |
 
@@ -47,9 +47,11 @@ Every program runs in an environment made from nothing, without a network, and w
 
 "No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
 
-The receipt of an archive has its checksum, those of the programs inside, the commits, the run and attempt, and what was checked. `collect.py` takes four receipts of one attempt or none.
+The receipt of an archive has its checksum, those of the programs inside, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes four receipts of one attempt or none. It asks each for every check that belongs to its platform, asks all four for the same tests, and makes the static checks again on the archives.
 
-`selftest.py` tests the scripts themselves, against a stand-in for GitHub where they talk to it. It runs first in every run.
+After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything.
+
+`selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker and mise where they use them. It runs first in every run.
 
 ## Files
 
@@ -65,6 +67,7 @@ The receipt of an archive has its checksum, those of the programs inside, the co
 | `collect.py`, `identities.py` | the five files of a release; the comparison with the tested programs |
 | `github.py` | reads a release and fills an empty draft |
 | `published.py`, `documented.py` | installs a public release by the documented commands and checks it |
+| `publish.py` | the steps of [the release procedure](../../../docs/releasing.md), for the maintainer; the workflow never runs it |
 
 ## Building one locally
 
@@ -79,7 +82,7 @@ python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source
   --build "$OUT/build" --evidence "$OUT/evidence" --run '{"repository": "local", "run": 1, "attempt": 1, "mode": "build"}'
 ```
 
-A failed build leaves its fixed directory behind for reading. Remove it before the next one.
+A failed build on a Mac leaves `/private/tmp/nokori-meter-build` behind for reading, and the next one refuses to start while it is there. Remove it yourself when you have read it. On Linux the containers and the image of a build are removed in every case.
 
 ## Changing an input
 

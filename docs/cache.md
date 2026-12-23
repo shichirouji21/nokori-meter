@@ -8,7 +8,17 @@ Results are cached under `$XDG_CACHE_HOME/nokori-meter/` (otherwise `~/.cache/no
 
 An entry is used only while it is fresh: 45 seconds for the login-based sources, 15 minutes for admin billing. A run served entirely from the cache sends no request and starts no vendor tool.
 
-Failures are not cached, except that a rate-limited source (HTTP 429) is not asked again within its period. `--no-cache` neither reads nor writes the cache.
+## When nothing is kept
+
+In these cases every run asks the vendor again, however often you run it:
+
+- The last answer was a failure. The exception is a rate-limited source (HTTP 429), which is not asked again within its period.
+- Codex: `OPENAI_API_KEY` or `CODEX_API_KEY` is set, or there is no stored login file.
+- Copilot: `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` is set, or `gh` has no hosts file.
+- Claude: its account file or the state of its stored login cannot be read.
+- The cache directory cannot be used, or you say `--no-cache`, which neither reads nor writes the cache.
+
+If you poll often in one of these cases, choose a longer interval.
 
 ## Whose result it is
 
