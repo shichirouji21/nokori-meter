@@ -11,12 +11,14 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Control.Concurrent (threadDelay)
-import Control.Monad (forM_)
+import Control.Monad (forM_, join)
 import Data.Bits ((.&.))
 import Data.List (isPrefixOf, sortOn)
+import Data.Maybe (isJust)
 import GHC.Clock (getMonotonicTime)
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, findExecutable, listDirectory, makeAbsolute)
 import System.Posix.Files (fileMode, getFileStatus, modificationTimeHiRes)
+import Nokori.Provider.Claude (ClaudeEnv (claudeKeychainService), resolveClaudeEnv)
 import Test.Process (lockHeld)
 import Test.Stub (installStubs)
 import System.Environment (lookupEnv)
@@ -34,6 +36,23 @@ tests =
   testGroup
     "executable"
     $ endToEndTests <> [ testCase "--version" $ expect Nothing ["--version"] (ExitSuccess, "nokori 1.0.0\n", "")
+    , testCase "no environment of these tests selects a Keychain item, as the started program sees it" $
+        withSystemTempDirectory "nokori-stand-in" $ \dir -> do
+          installStubs dir
+          -- the environment that arrives in nokori's place, read by nokori's own rule
+          let selected envs = do
+                (code, out, _) <- invokeProgram (dir </> "stub-print-env") envs []
+                let received = [(T.unpack k, T.unpack (T.drop 1 v)) | l <- T.lines out, let (k, v) = T.breakOn "=" l]
+                code @?= ExitSuccess
+                lookup "HOME" received @?= lookup "HOME" envs
+                pure (claudeKeychainService <$> resolveClaudeEnv (`lookup` received))
+              unguarded = filter ((/= "CLAUDE_SECURESTORAGE_CONFIG_DIR") . fst)
+          hermetic <- withHermetic (const selected)
+          scene <- withScene (selected . sceneEnv)
+          (hermetic, scene) @?= (Just Nothing, Just Nothing)
+          -- control: without the guard variable an item is selected
+          withoutGuard <- withScene (selected . unguarded . sceneEnv)
+          assertBool "an item is selected without the guard" (isJust (join withoutGuard))
     , testCase "--help does not read an invalid configuration" $ do
         (code, out, err) <- runNokori (Just invalidConfig) ["--help"]
         (code, T.take 20 out, err) @?= (ExitSuccess, "Usage: nokori [OPTIO", "")
@@ -86,6 +105,12 @@ runNokori config args = withHermetic $ \home envs -> do
       BS.writeFile (home </> ".config" </> "nokori-meter" </> "config.toml") bytes
   invoke envs args
 
+-- | Set but empty, this variable makes nokori read no Keychain item at all.
+-- @security@ is started by its absolute path, so no PATH keeps it out: this
+-- does, also when a run gets further than its test expects.
+noKeychainItem :: (String, String)
+noKeychainItem = ("CLAUDE_SECURESTORAGE_CONFIG_DIR", "")
+
 -- | A fresh temporary home with every vendor and XDG location inside it.
 withHermetic :: (FilePath -> [(String, String)] -> IO a) -> IO a
 withHermetic action = withSystemTempDirectory "nokori-exe" $ \dir -> do
@@ -98,6 +123,7 @@ withHermetic action = withSystemTempDirectory "nokori-exe" $ \dir -> do
     , ("XDG_CACHE_HOME", dir </> "cache")
     , ("PATH", bin)
     , ("CLAUDE_CONFIG_DIR", home </> ".claude-test")
+    , noKeychainItem
     , ("CODEX_HOME", home </> ".codex-test")
     , ("GH_CONFIG_DIR", home </> ".gh-test")
     , ("LC_ALL", "C")
@@ -169,6 +195,7 @@ withScene act = withSystemTempDirectory "nokori-e2e" $ \dir -> do
           , ("CODEX_HOME", home </> ".codex")
           , ("GH_CONFIG_DIR", home </> ".gh")
           , ("CLAUDE_CONFIG_DIR", home </> ".claude-test")
+          , noKeychainItem
           , ("SSL_CERT_FILE", dir </> "no-such-bundle.pem")
           , ("LC_ALL", "C")
           , ("TERM", "dumb")

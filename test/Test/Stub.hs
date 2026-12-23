@@ -44,7 +44,7 @@ stubNames = ["stub", "codex", "gh", "claude", "security"]
 -- | @stub-<behavior>@ names select the behavior themselves; parameters
 -- come as arguments.
 byName :: [(String, String)]
-byName = [("stub-" <> b, b) | b <- ["print", "big", "env", "sleep", "ignore-term", "grandchild", "echo-lines", "hold", "detach", "detach-stderr", "exec-ignoring-sigchld", "leak"]]
+byName = [("stub-" <> b, b) | b <- ["print", "big", "env", "print-env", "sleep", "ignore-term", "grandchild", "echo-lines", "hold", "detach", "detach-stderr", "exec-ignoring-sigchld", "leak"]]
 
 -- | Links to the test executable under every stub name, in the directory.
 installStubs :: FilePath -> IO ()
@@ -112,6 +112,10 @@ runStub chosen = do
     "env" -> do
       vars <- getEnvironment
       BS.writeFile (arg 0) (BC.unlines (map (BC.pack . fst) (sort vars)))
+    -- the whole environment as received, one NAME=VALUE a line
+    "print-env" -> do
+      vars <- getEnvironment
+      BS.hPut stdout (BC.unlines [BC.pack (k <> "=" <> v) | (k, v) <- sort vars])
     -- say ready, then never end
     "sleep" -> BC.putStrLn "ready" >> sleepForever
     -- ignore SIGTERM, hold a write lock on the file named by the first
