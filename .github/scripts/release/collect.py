@@ -1,11 +1,13 @@
 """Turns the four checked archives of one run into the five files of a release.
 
-  python3 collect.py --input DIR --bundle DIR --evidence DIR --source-sha SHA --tooling-sha SHA --tag vX.Y.Z
-                     --state candidate|tagged --run RUN_JSON
+  python3 collect.py --input DIR --bundle DIR --evidence DIR --source CHECKOUT --source-sha SHA --tooling-sha SHA
+                     --tag vX.Y.Z --state candidate|tagged --run RUN_JSON
 
 --input has one directory for each target, with that target's archive and its receipt, as their jobs left them.
 They are taken only together: the same run and attempt, commits, tag and state, one for each target, and bytes
-that are still those of the receipt. The bundle is the archives and SHA256SUMS; the receipts go to --evidence."""
+that are still those of the receipt. A receipt has to name every check that belongs to its target, and the static
+checks are made again here on each archive. The bundle is the archives and SHA256SUMS; the receipts go to
+--evidence."""
 
 import argparse
 import json
@@ -14,12 +16,19 @@ import re
 import shutil
 import sys
 import tarfile
+import tempfile
 
+import archive
+import build
+import controls
 import package
+import runtime
 import verify
 from common import PRODUCT, TARGETS, Refused, read_text, require, sha256_bytes, sha256_file, write_json, write_text
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
+# Fewer tests than this were not the whole suite.
+SUITE = 600
 
 
 def manifest(digests):
@@ -46,9 +55,33 @@ def check_receipt(receipt, target, expected):
     wrong = sorted(k for k, v in wanted.items() if receipt.get(k) != v)
     require(not wrong, "the receipt for %s is about something else: %s" % (target, ", ".join("%s is %s" % (k, json.dumps(receipt.get(k), sort_keys=True)) for k in wrong)))
     require(isinstance(receipt.get("sha256"), str) and SHA256.fullmatch(receipt["sha256"]), "the receipt for %s has no checksum" % target)
-    checks = receipt.get("checks")
-    require(isinstance(checks, dict) and checks.get("relinked") is True and all(isinstance(checks.get(k), int) and not isinstance(checks[k], bool) and checks[k] > 0 for k in ("controls", "suite"))
-            and isinstance(checks.get("runtime"), dict) and checks["runtime"], "the receipt for %s does not say what was checked" % target)
+    require(isinstance(receipt.get("programs"), dict) and set(receipt["programs"]) == {verify.LAUNCHER, verify.PROGRAM, verify.BUNDLE}, "the receipt for %s does not name the programs" % target)
+    build.check_tools(receipt.get("tools"), target)
+    check_checks(receipt.get("checks"), target)
+
+
+def check_checks(checks, target):
+    """Refuses a list of checks that is not all of them, by their names."""
+    lacks = lambda what: "the receipt for %s does not show all checks: %s" % (target, what)
+    names = lambda v: isinstance(v, list) and all(isinstance(n, str) and n for n in v) and len(set(v)) == len(v)
+    require(isinstance(checks, dict) and set(checks) == {"controls", "notices", "suite", "relinked", "runtime"}, lacks("the parts"))
+    require(checks["controls"] == [n for n, _change, _reason in controls.planted(target)], lacks("the planted faults"))
+    require(isinstance(checks["notices"], str) and SHA256.fullmatch(checks["notices"]), lacks("the notices"))
+    require(checks["relinked"] == list(runtime.RELINKED), lacks("the relinked program"))
+    suite, ran = checks["suite"], checks["runtime"]
+    require(names(suite) and len(suite) >= SUITE, lacks("the whole suite"))
+    executable = [n for n in suite if n.startswith(runtime.EXECUTABLE)]
+    places = [name for name, _image in runtime.places(target)]
+    require(isinstance(ran, dict) and sorted(ran) == sorted(["launcher"] + places) and ran["launcher"] == list(runtime.LAUNCHER), lacks("the places"))
+    for place in places:
+        wanted = {"commands": list(runtime.COMMANDS), "trust": list(runtime.TRUST), "claude": list(runtime.CLAUDE), "suite": executable}
+        wrong = sorted(k for k in wanted if not isinstance(ran[place], dict) or ran[place].get(k) != wanted[k])
+        require(executable and not wrong and set(ran[place]) == set(wanted), lacks("%s: %s" % (place, ", ".join(wrong) or "other parts")))
+
+
+def digest_of(notices):
+    """One checksum for {path: checksum} of the notices of an archive."""
+    return sha256_bytes("".join("%s  %s\n" % (notices[p], p) for p in sorted(notices)).encode("utf-8"))
 
 
 def inner_programs(path):
@@ -61,7 +94,18 @@ def inner_programs(path):
             raise Refused("%s is not an archive of this product: %s" % (os.path.basename(path), e))
 
 
-def collect(source, bundle, evidence, expected):
+def examine_with(checkout, expected):
+    """The static checks of verify.py on an archive, whatever system it is for."""
+    def examine(path, target):
+        with tempfile.TemporaryDirectory() as d:
+            tree = os.path.join(d, "tree")
+            archive.unpack(path, tree)
+            info, notices = verify.check_tree(tree, target, expected["tag"][1:], expected["state"], expected["source_sha"], expected["tooling_sha"], checkout)
+            return info["sha256"], info["tools"], digest_of(notices)
+    return examine
+
+
+def collect(source, bundle, evidence, expected, examine):
     found = sorted(os.listdir(source))
     require(found == sorted(TARGETS), "the input is for %s; exactly %s is needed" % (", ".join(found) or "nothing", ", ".join(TARGETS)))
     taken, receipts = {}, {}
@@ -76,11 +120,15 @@ def collect(source, bundle, evidence, expected):
         check_receipt(receipt, target, expected)
         digest = sha256_file(os.path.join(directory, name))
         require(digest == receipt["sha256"], "the archive for %s is not the one that was checked" % target)
-        programs, info = inner_programs(os.path.join(directory, name))
-        require(programs == receipt.get("programs"), "the programs in the archive for %s are not those of its receipt" % target)
-        require((info.get("target"), info.get("source_sha"), info.get("tooling_sha")) == (target, expected["source_sha"], expected["tooling_sha"]), "the archive for %s says it is another build" % target)
+        programs, tools, notices = examine(os.path.join(directory, name), target)
+        require(programs == receipt["programs"], "the programs in the archive for %s are not those of its receipt" % target)
+        require(tools == receipt["tools"], "the archive for %s was built with other tools than its receipt says" % target)
+        require(notices == receipt["checks"]["notices"], "the notices in the archive for %s are not those of its receipt" % target)
         taken[name], receipts[target] = digest, receipt
     require(len(set(taken.values())) == len(TARGETS), "two targets have the same archive")
+    suites = {t: receipts[t]["checks"]["suite"] for t in TARGETS}
+    different = sorted(set.union(*map(set, suites.values())) - set.intersection(*map(set, suites.values())))
+    require(not different, "the test suites of the targets are not the same: %s" % ", ".join(different[:3]))
     os.makedirs(bundle)
     for target in TARGETS:
         name = package.asset_name(expected["tag"], target)
@@ -106,12 +154,14 @@ def check_bundle(directory, tag):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("input", "bundle", "evidence", "source-sha", "tooling-sha", "tag", "run"):
+    for name in ("input", "bundle", "evidence", "source", "source-sha", "tooling-sha", "tag", "run"):
         ap.add_argument("--" + name, required=True)
     ap.add_argument("--state", choices=("candidate", "tagged"), required=True)
     a = ap.parse_args()
     try:
-        summary = collect(a.input, a.bundle, a.evidence, {"tag": a.tag, "state": a.state, "source_sha": a.source_sha, "tooling_sha": a.tooling_sha, "run": json.loads(a.run)})
+        expected = {"tag": a.tag, "state": a.state, "source_sha": a.source_sha, "tooling_sha": a.tooling_sha, "run": json.loads(a.run)}
+        package.check_source(a.source, a.source_sha)
+        summary = collect(a.input, a.bundle, a.evidence, expected, examine_with(os.path.abspath(a.source), expected))
         print(read_text(os.path.join(a.bundle, "SHA256SUMS")) + "SHA256SUMS itself: " + summary["manifest_sha256"])
     except Refused as e:
         sys.exit("collect: %s" % e)

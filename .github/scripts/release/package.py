@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -46,12 +47,32 @@ def check_source(checkout, sha):
     require(not changed, "the checkout is not clean:\n%s" % changed)
 
 
-def export(checkout, tree, prefix, path):
-    """The files of a commit, or of COMMIT:DIRECTORY, below PREFIX, as a .tar.gz that is the same each time."""
+def git_archive(checkout, tree, prefix):
     p = subprocess.run(["git", "-C", checkout, "archive", "--format=tar", "--prefix=%s/" % prefix, tree], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     require(p.returncode == 0 and p.stdout, "git archive ended with status %d: %s" % (p.returncode, p.stderr.decode("utf-8", "replace")))
+    return p.stdout
+
+
+def write_gzip(data, path):
     with open(path, "xb") as raw, gzip.GzipFile("", "wb", 9, raw, 0) as z:
-        z.write(p.stdout)
+        z.write(data)
+
+
+def export(checkout, commit, prefix, path):
+    """The files of a commit, below PREFIX, as a .tar.gz with the same content each time."""
+    write_gzip(git_archive(checkout, commit, prefix), path)
+
+
+def export_scripts(tooling_sha, path):
+    """The scripts as they are in the tooling commit, from the checkout that this file is in, below release/."""
+    checkout = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+    plain = io.BytesIO()
+    # git gives the files of a directory the present time.
+    with tarfile.open(fileobj=io.BytesIO(git_archive(checkout, "%s:%s" % (tooling_sha, SCRIPTS), "release"))) as given, tarfile.open(fileobj=plain, mode="w", format=tarfile.USTAR_FORMAT) as same:
+        for m in given:
+            m.mtime = archive.TIME
+            same.addfile(m, given.extractfile(m) if m.isreg() else None)
+    write_gzip(plain.getvalue(), path)
 
 
 MARKER = "nokori: this program has a changed GMP"
@@ -85,24 +106,65 @@ __attribute__((constructor)) static void nokori_relinking_check(void)
 
 def compile_offline(target, downloads, source, out, changed_gmp):
     arguments = ["build", "--downloads", downloads, "--source", source, "--out", out, "--no-network", "--relink", changed_gmp]
+    script = os.path.join(HERE, "build.py")
     if target.startswith("macos-"):
-        run(["/usr/bin/sandbox-exec", "-p", OFFLINE, sys.executable, "-B", os.path.join(HERE, "build.py"), *arguments])
-        shutil.rmtree(build.WORK["macos"])
+        # The directory is the same for everybody on this machine: only the one that this build made is removed.
+        token = secrets.token_hex(16)
+        run(["/usr/bin/sandbox-exec", "-p", OFFLINE, sys.executable, "-B", script, *arguments, "--owner", token])
+        remove_owned(build.WORK["macos"], token)
         return
-    name = "%s-build-%d" % (PRODUCT, os.getpid())
     ledger = os.path.join(downloads, "acquisitions.jsonl")
     acquire_by(["docker", "pull", "--quiet", pins.ALPINE_IMAGE], ledger)
-    try:
-        run(["docker", "create", "--name", name, pins.ALPINE_IMAGE, "sleep", "600"])
-        run(["docker", "start", name])
-        acquire_by(["docker", "exec", name, "apk", "add", "--no-progress", *pins.ALPINE_PACKAGES], ledger)
-        run(["docker", "commit", name, name])
-        run(["docker", "run", "--rm", "--network", "none", "-v", "%s:%s:ro" % (HERE, HERE), "-v", "%s:%s:ro" % (downloads, downloads),
-             "-v", "%s:%s:ro" % (source, source), "-v", "%s:%s:ro" % (changed_gmp, changed_gmp), "-v", "%s:%s" % (out, out), name, "sh", "-c",
-             'python3 -B "$@"; status=$?; chown -R %d:%d "%s"; exit $status' % (os.getuid(), os.getgid(), out), "sh", os.path.join(HERE, "build.py"), *arguments])
-    finally:
-        subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["docker", "rmi", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with Owned() as own:
+        prepared = own.container(["docker", "create", pins.ALPINE_IMAGE, "sleep", "1800"])
+        run(["docker", "start", prepared])
+        acquire_by(["docker", "exec", prepared, "apk", "add", "--no-progress", *pins.ALPINE_PACKAGES], ledger)
+        image = own.image(["docker", "commit", prepared])
+        mounts = [x for path in (HERE, downloads, source, changed_gmp) for x in ("-v", "%s:%s:ro" % (path, path))]
+        builder = own.container(["docker", "create", "--network", "none", *mounts, "-v", "%s:%s" % (out, out), image, "sh", "-c",
+                                 'python3 -B "$@"; status=$?; chown -R %d:%d "%s"; exit $status' % (os.getuid(), os.getgid(), out), "sh", script, *arguments])
+        run(["docker", "start", "--attach", builder])
+
+
+class Owned:
+    """The containers and the image of one build, by the ids that Docker gave them when they were made. Nothing is
+    looked for by name, so nothing of anybody else can be used or removed."""
+
+    def __init__(self):
+        self.made = []
+
+    def container(self, argv):
+        return self.keep("container", run(argv), r"[0-9a-f]{64}")
+
+    def image(self, argv):
+        return self.keep("image", run(argv), r"sha256:[0-9a-f]{64}")
+
+    def keep(self, kind, said, form):
+        made = said.strip()
+        require(re.fullmatch(form, made), "docker names no %s: %r" % (kind, made))
+        self.made.append((kind, made))
+        return made
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, _value, _trace):
+        left = []
+        for what, made in reversed(self.made):
+            argv = ["docker", "rm", "--force", made] if what == "container" else ["docker", "rmi", made]
+            p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if p.returncode != 0:
+                left.append("%s %s: %s" % (what, made, p.stdout.decode("utf-8", "replace").strip()))
+        if left and kind is None:
+            raise Refused("the build left something behind: %s" % "; ".join(left))
+        if left:
+            print("also left behind: %s" % "; ".join(left), file=sys.stderr)
+
+
+def remove_owned(directory, token):
+    mark = os.path.join(directory, build.OWNER)
+    require(not os.path.islink(directory) and os.path.isfile(mark) and read_text(mark) == token, "%s is not the directory that this build made; it stays" % directory)
+    shutil.rmtree(directory)
 
 
 def relinking():
@@ -139,14 +201,14 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     plan = json.loads(read_text(os.path.join(out, "plan.json")))
     built = json.loads(read_text(os.path.join(out, "build-info.json")))
     macos = target.startswith("macos-")
-    with open(os.path.join(out, "nokori.map"), encoding="utf-8", errors="replace") as f:
-        observed = inventory.observe(f.read(), macos, build.WORK[target.split("-")[0]], plan)
-    inventory.check_observed(observed, target, hackage, pins.GHC_LIBRARIES)
-    write_text(os.path.join(out, "observed.tsv"), inventory.observed_table(observed))
-    if not macos:
-        for package, upstream in pins.ALPINE_REVIEWED.items():
-            installed = built["tools"]["alpine-packages"].get(package, "none")
-            require(re.fullmatch(re.escape(upstream) + r"-r\d+", installed), "Alpine's %s is %s; %s was read" % (package, installed, upstream))
+    observed = {}
+    for part in ("nokori", "launcher"):
+        with open(os.path.join(out, part + ".map"), encoding="utf-8", errors="replace") as f:
+            observed[part] = inventory.observe(f.read(), macos, build.WORK[target.split("-")[0]], plan)
+        write_text(os.path.join(out, "observed-%s.tsv" % part), inventory.observed_table(observed[part]))
+    inventory.check_observed(observed["nokori"], target, hackage, pins.GHC_LIBRARIES)
+    inventory.check_launcher(observed["launcher"], target)
+    build.check_tools(built["tools"], target)
 
     for source, place in (("launcher", "bin/nokori"), ("nokori", "libexec/nokori-meter/nokori")):
         os.makedirs(os.path.dirname(os.path.join(tree, place)))
@@ -155,15 +217,21 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     shutil.copy(os.path.join(downloads, "ca-bundle.crt"), os.path.join(tree, "share/nokori-meter/ca-bundle.crt"))
 
     licences = os.path.join(tree, "licenses")
-    found = inventory.write_licences(tree, target, downloads, out, hackage, pins.GHC_LIBRARIES, os.path.join(checkout, "LICENSE"))
-    write_text(os.path.join(licences, "COMPONENTS.tsv"), inventory.table(found, version))
-    write_text(os.path.join(licences, "NOTICE.md"), notice(version, target))
-    write_text(os.path.join(licences, "RELINKING.md"), relinking())
+    def ghc_text(library):
+        # The compiler's licence covers its runtime system.
+        with open(os.path.join(out, "ghc-licences", "ghc-" + pins.GHC_VERSION if library.startswith("rts-") else library), "rb") as f:
+            return f.read()
+    with open(os.path.join(checkout, "LICENSE"), "rb") as f:
+        files = inventory.licence_files(target, version, downloads, ghc_text, f.read(), notice(version, target), relinking())
+    for path, data in files.items():
+        os.makedirs(os.path.dirname(os.path.join(licences, path)), exist_ok=True)
+        with open(os.path.join(licences, path), "xb") as f:
+            f.write(data)
     sources = os.path.join(licences, "sources")
     shutil.copytree(os.path.join(downloads, "packages"), os.path.join(sources, "packages"))
     shutil.copy(os.path.join(downloads, pins.GMP_SOURCE), sources)
     shutil.copy(source_archive, os.path.join(sources, "nokori-meter-source.tar.gz"))
-    export(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "%s:%s" % (tooling_sha, SCRIPTS), "release", os.path.join(sources, "release-scripts.tar.gz"))
+    export_scripts(tooling_sha, os.path.join(sources, "release-scripts.tar.gz"))
     write_json(os.path.join(licences, "BUILD-INFO.json"), {
         "product": PRODUCT, "command": COMMAND, "version": version, "target": target, "state": state, "tag": tag if state == "tagged" else None,
         "source_sha": source_sha, "tooling_sha": tooling_sha, "macos_minimum": pins.MACOS_MINIMUM if macos else None, "tools": built["tools"],

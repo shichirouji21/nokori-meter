@@ -3,6 +3,7 @@ that is not seen to refuse shows nothing when it is silent."""
 
 import json
 import os
+import re
 import shutil
 import struct
 
@@ -79,12 +80,12 @@ def planted(target):
             write_text(path, "\n".join(change(lines)) + "\n")
         return apply
 
-    def info(key, value):
+    def info(key, value, **tools):
         def apply(tree):
             path = os.path.join(tree, lic + "BUILD-INFO.json")
             with open(path, encoding="utf-8") as f:
                 held = json.load(f)
-            held[key] = value
+            held[key] = dict(held[key], **tools) if tools else value
             write_text(path, json.dumps(held))
         return apply
 
@@ -115,21 +116,32 @@ def planted(target):
         ("a path of a package manager", at(program, append(b"/nix/store/abc")), program + " names a place of a build machine: /nix/store/"),
         ("a path of a home directory", at(launcher, append(b"/Users/someone")), launcher + " names a place of a build machine: /Users/"),
         ("other certificates", at(verify.BUNDLE, append(b"\n")), "the certificates are not the pinned ones"),
-        ("no licence text of a package", lambda t: shutil.rmtree(os.path.join(t, lic + "haskell/tls-2.1.8")), "no licence text for haskell/tls-2.1.8"),
-        ("an empty licence text", at(lic + "works/xxHash/LICENSE", lambda d: d.clear()), "no licence text for works/xxHash"),
-        ("another licence text", at(lic + "works/xxHash/LICENSE", append(b"x")), "the licence text of xxHash is another one"),
-        ("no licence text of GMP", lambda t: shutil.rmtree(os.path.join(t, lic + "gmp")), "no licence text for gmp"),
-        ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "COMPONENTS.tsv is not the inventory: gmp"),
-        ("a component listed that is not there", row(lambda l: l + ["ghost\t1\tMIT\tx\tlicenses/ghost"]), "COMPONENTS.tsv is not the inventory: ghost"),
-        ("another version listed", row(lambda l: [x.replace("tls\t2.1.8", "tls\t2.1.7") for x in l]), "COMPONENTS.tsv is not the inventory: tls"),
+        ("no licence text of a package", lambda t: shutil.rmtree(os.path.join(t, lic + "haskell/tls-2.1.8")), "missing from the archive: licenses/haskell/tls-2.1.8/LICENSE"),
+        ("no licence text of one of GHC's libraries", lambda t: shutil.rmtree(os.path.join(t, lic + "ghc/base-4.20.2.0")), "missing from the archive: licenses/ghc/base-4.20.2.0/LICENSE"),
+        ("another licence text of one of GHC's libraries", at(lic + "ghc/base-4.20.2.0/LICENSE", append(b"x")), "the licence text of GHC's library base-4.20.2.0 is another one"),
+        ("an empty licence text", at(lic + "works/xxHash/LICENSE", lambda d: d.clear()), "not what the verified sources give: licenses/works/xxHash/LICENSE"),
+        ("another licence text", at(lic + "works/xxHash/LICENSE", append(b"x")), "not what the verified sources give: licenses/works/xxHash/LICENSE"),
+        ("no licence texts of GMP", lambda t: shutil.rmtree(os.path.join(t, lic + "gmp")), "missing from the archive: licenses/gmp/AUTHORS"),
+        ("one licence text of GMP less", remove(lic + "gmp/COPYING.LESSERv3"), "missing from the archive: licenses/gmp/COPYING.LESSERv3"),
+        ("one generator's licence less", remove(lic + "haskell/toml-parser-templates/LICENSE-alex"), "missing from the archive: licenses/haskell/toml-parser-templates/LICENSE-alex"),
+        ("no notices from a source", remove(lic + "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"), "missing from the archive: licenses/haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"),
+        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "not what the verified sources give: licenses/NOTICE.md"),
+        ("a text that nobody expects", lambda t: write_text(os.path.join(t, lic + "works/xxHash/MORE"), "x"), "not expected in the archive: licenses/works/xxHash/MORE"),
+        ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "not what the verified sources give: licenses/COMPONENTS.tsv"),
+        ("another licence listed", row(lambda l: [re.sub(r"LGPL-3\.0\S*", "MIT", x) for x in l]), "not what the verified sources give: licenses/COMPONENTS.tsv"),
+        ("another version listed", row(lambda l: [x.replace("tls\t2.1.8", "tls\t2.1.7") for x in l]), "not what the verified sources give: licenses/COMPONENTS.tsv"),
+        ("empty release scripts", at(lic + "sources/release-scripts.tar.gz", lambda d: d.clear()), "the release scripts are not those of"),
+        ("release scripts of something else", lambda t: shutil.copy(os.path.join(t, lic + "sources/nokori-meter-source.tar.gz"), os.path.join(t, lic + "sources/release-scripts.tar.gz")), "the release scripts are not those of"),
         ("no source of GMP", remove(lic + "sources/" + pins.GMP_SOURCE), "missing from the archive: licenses/sources/" + pins.GMP_SOURCE),
         ("another source of GMP", at(lic + "sources/" + pins.GMP_SOURCE, append(b"x")), "the source of GMP is not the pinned one"),
         ("no relinking instructions", remove(lic + "RELINKING.md"), "missing from the archive: licenses/RELINKING.md"),
         ("no source of a package", remove(package), "missing from the archive: " + package),
         ("another source of a package", at(package, append(b"x")), "the source tls-2.1.8.tar.gz is not the locked one"),
-        ("another source of nokori", at(lic + "sources/nokori-meter-source.tar.gz", append(b"x")), "the source of nokori is not that of"),
+        ("another source of nokori", lambda t: shutil.copy(os.path.join(t, lic + "sources/release-scripts.tar.gz"), os.path.join(t, lic + "sources/nokori-meter-source.tar.gz")), "the source of nokori is not that of"),
         ("another version", info("version", "1.0.1"), "BUILD-INFO.json is about another build: version is '1.0.1'"),
         ("another commit", info("source_sha", "0" * 40), "BUILD-INFO.json is about another build: source_sha is"),
+        ("nothing about what built it", info("tools", {}), "the record of the tools is not whole"),
+        ("another compiler", info("tools", None, ghc="GHC, version 9.10.2"), "another GHC: GHC, version 9.10.2"),
         ("a program changed after the build", at(program, append(b"\0")), program + " is not the file that was built"),
     ]
     if target.startswith("linux-"):

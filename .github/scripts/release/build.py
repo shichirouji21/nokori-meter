@@ -34,6 +34,8 @@ BIGNUM_OWN = {n + ".o" for n in "Backend BigNat GMP Integer Native Natural Primi
 TRIPLE = {"macos-arm64": "aarch64-apple-darwin", "macos-x64": "x86_64-apple-darwin",
           "linux-arm64": "aarch64-unknown-linux-musl", "linux-x64": "x86_64-unknown-linux-musl"}
 IDENTIFIER = "io.github.shichirouji21.nokori-meter"
+# In WORK: whose it is, so that nobody removes the directory of another build.
+OWNER = "owner"
 
 
 def asset(pin):
@@ -209,6 +211,21 @@ class Build:
         return found
 
 
+def check_tools(tools, target):
+    """The record of what built an archive is whole, and the pinned tools are the pinned ones."""
+    require(isinstance(tools, dict), "nothing says what built this")
+    system = target.split("-")[0]
+    names = {"ghc", "cabal", "c"} | ({"macos", "sdk"} if system == "macos" else {"alpine", "alpine-packages"})
+    require(set(tools) == names and all(tools.values()), "the record of the tools is not whole: %s" % ", ".join(sorted(set(tools) ^ names) or sorted(k for k in names if not tools[k])))
+    require(str(tools["ghc"]).endswith(" version " + pins.GHC_VERSION), "another GHC: %s" % tools["ghc"])
+    require(str(tools["cabal"]).split()[:3] == ["cabal-install", "version", pins.CABAL_VERSION], "another cabal: %s" % tools["cabal"])
+    if system == "linux":
+        installed = tools["alpine-packages"]
+        require(isinstance(installed, dict) and set(pins.ALPINE_PACKAGES) | set(pins.ALPINE_REVIEWED) <= set(installed), "the record of Alpine's packages is not whole")
+        for package, upstream in pins.ALPINE_REVIEWED.items():
+            require(re.fullmatch(re.escape(upstream) + r"-r\d+", installed[package]), "Alpine's %s is %s; the licence of %s was read" % (package, installed[package], upstream))
+
+
 # ------------------------------------------------------------------ commands
 
 def network_is_denied():
@@ -219,7 +236,7 @@ def network_is_denied():
         return True
 
 
-def build(target, downloads, source, out, work, gmp, no_network, again):
+def build(target, downloads, source, out, work, gmp, no_network, again, owner):
     require(target == host_target(), "a build of %s was asked for on %s; every build is native" % (target, host_target()))
     require(not no_network or network_is_denied(), "the network can be reached; this build was to run without it")
     packages = lock.read_lock()
@@ -227,6 +244,7 @@ def build(target, downloads, source, out, work, gmp, no_network, again):
     require(not os.path.exists(work), "%s exists; a build starts from nothing" % work)
     require(not os.listdir(out), "%s is not empty" % out)
     os.mkdir(work, 0o700)
+    write_text(os.path.join(work, OWNER), owner)
     b = Build(target, downloads, work)
     try:
         steps(b, source, out, gmp, no_network, again)
@@ -264,6 +282,7 @@ def main():
     ap.add_argument("--work")
     ap.add_argument("--gmp")
     ap.add_argument("--relink")
+    ap.add_argument("--owner", default="")
     ap.add_argument("--no-network", action="store_true")
     a = ap.parse_args()
     try:
@@ -275,7 +294,7 @@ def main():
         os.makedirs(a.out, exist_ok=True)
         work = os.path.abspath(a.work) if a.work else WORK[target.split("-")[0]]
         whole = lambda path: path and os.path.abspath(path)
-        build(target, a.downloads, whole(a.source), whole(a.out), work, whole(a.gmp), a.no_network, whole(a.relink))
+        build(target, a.downloads, whole(a.source), whole(a.out), work, whole(a.gmp), a.no_network, whole(a.relink), a.owner)
     except Refused as e:
         sys.exit("build: %s" % e)
 

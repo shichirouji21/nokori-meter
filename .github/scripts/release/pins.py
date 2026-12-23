@@ -22,15 +22,36 @@ CABAL = {
     "linux-x64": (_CABAL + "cabal-install-3.16.1.0-x86_64-linux-alpine3_12.tar.xz", "5ebe58932e7856dd08e5617414597c5d07799d72796faf24d23f2355ca37b3df"),
 }
 
-# GHC's own libraries that the program depends on.
-GHC_LIBRARIES = (
-    "array-0.5.8.0", "base-4.20.2.0", "binary-0.8.9.3", "bytestring-0.12.2.0", "containers-0.7",
-    "deepseq-1.5.0.0", "directory-1.3.8.5", "exceptions-0.10.9", "filepath-1.5.4.0", "ghc-bignum-1.3",
-    "ghc-boot-th-9.10.3", "ghc-internal-9.1003.0", "ghc-prim-0.12.0", "integer-gmp-1.1", "mtl-2.3.1",
-    "os-string-2.0.7", "parsec-3.1.18.0", "pretty-1.1.3.6", "process-1.6.26.1", "rts-1.0.2",
-    "stm-2.5.3.1", "template-haskell-2.22.0.0", "text-2.1.3", "time-1.12.2", "transformers-0.6.1.1",
-    "unix-2.8.7.0",
-)
+# GHC's own libraries that the program depends on, with the checksum of the licence text that GHC's distribution has
+# for each. The runtime system is covered by the licence of the compiler.
+GHC_LIBRARIES = {
+    "array-0.5.8.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "base-4.20.2.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "binary-0.8.9.3": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "bytestring-0.12.2.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "containers-0.7": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "deepseq-1.5.0.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "directory-1.3.8.5": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "exceptions-0.10.9": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "filepath-1.5.4.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "ghc-bignum-1.3": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "ghc-boot-th-9.10.3": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "ghc-internal-9.1003.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "ghc-prim-0.12.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "integer-gmp-1.1": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "mtl-2.3.1": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "os-string-2.0.7": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "parsec-3.1.18.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "pretty-1.1.3.6": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "process-1.6.26.1": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "rts-1.0.2": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "stm-2.5.3.1": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "template-haskell-2.22.0.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "text-2.1.3": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "time-1.12.2": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "transformers-0.6.1.1": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+    "unix-2.8.7.0": "e06c13b8a117652621781c15d622bd4c62c568307954f7136955b4b656d14ec1",
+}
 
 # GMP, linked into the program on every target and shipped as source (LGPL).
 GMP_VERSION = "6.3.0"

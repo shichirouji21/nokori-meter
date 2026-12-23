@@ -1,3 +1,6 @@
+import os
+import shutil
+import tempfile
 import unittest
 
 import preflight
@@ -5,8 +8,8 @@ from common import Refused
 
 HEAD, TAGGED, OTHER, KEPT = "a" * 40, "b" * 40, "c" * 40, "d" * 64
 REAL = "shichirouji21/nokori-meter"
-NOTHING = dict(event="workflow_dispatch", repository=REAL, ref="refs/heads/main", sha=HEAD, default_branch="main", pr_sha="", pr_repo="", action="", tag="", source="", tooling="", manifest="", waive_age=False)
-ATTACH = dict(action="build-and-attach", tag="v1.0.0", source=TAGGED, tooling=HEAD)
+NOTHING = dict(event="workflow_dispatch", repository=REAL, ref="refs/heads/main", sha=HEAD, default_branch="main", pr_sha="", pr_repo="", action="", tag="", source="", tooling="", manifest="", release_id="", waive_age=False)
+ATTACH = dict(action="build-and-attach", tag="v1.0.0", source=TAGGED, tooling=HEAD, release_id="123")
 VERIFY = dict(action="verify-published", tag="v1.0.0", source=TAGGED, tooling=HEAD, manifest=KEPT)
 PULL = dict(event="pull_request", ref="refs/pull/2/merge", pr_sha=OTHER, pr_repo="somebody/nokori-meter")
 
@@ -28,7 +31,7 @@ class Decide(unittest.TestCase):
         self.assertEqual((d["mode"], d["state"], d["source_sha"], d["source_repo"], d["tooling_sha"], d["tooling_repo"]), ("build", "candidate", OTHER, "somebody/nokori-meter", OTHER, "somebody/nokori-meter"))
 
     def test_a_pull_request_cannot_ask_for_more(self):
-        for more in (dict(action="build-and-attach"), dict(tag="v1.0.0"), dict(manifest=KEPT), dict(waive_age=True), dict(pr_sha=""), dict(pr_sha="main"), dict(pr_repo="")):
+        for more in (dict(action="build-and-attach"), dict(tag="v1.0.0"), dict(manifest=KEPT), dict(release_id="1"), dict(waive_age=True), dict(pr_sha=""), dict(pr_sha="main"), dict(pr_repo="")):
             with self.subTest(more), self.assertRaises(Refused):
                 self.decide(PULL, more)
 
@@ -51,6 +54,14 @@ class Decide(unittest.TestCase):
                 with self.subTest(action=base["action"], more=more), self.assertRaises(Refused):
                     self.decide(base, more)
 
+    def test_attach_needs_the_number_of_the_draft(self):
+        for number in ("", "0", "12x", "-1", "1 2", "latest"):
+            with self.subTest(number), self.assertRaises(Refused):
+                self.decide(ATTACH, dict(release_id=number))
+        for base in (VERIFY, dict(action="build")):
+            with self.subTest(base["action"]), self.assertRaises(Refused):
+                self.decide(base, dict(release_id="123"))
+
     def test_verify_needs_the_kept_checksum(self):
         for manifest in ("", KEPT[:-1], KEPT.upper(), "x" * 64):
             with self.subTest(manifest), self.assertRaises(Refused):
@@ -72,6 +83,48 @@ class Decide(unittest.TestCase):
         self.assertIs(preflight.read({})["waive_age"], False)
         with self.assertRaises(Refused):
             preflight.read({"INPUT_WAIVE_AGE": "yes"})
+
+
+class Versions(unittest.TestCase):
+    """The checkout that these tests are in, copied, with one stale place at a time."""
+
+    ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../.."))
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.copy = os.path.join(d.name, "copy")
+        shutil.copytree(self.ROOT, self.copy, ignore=shutil.ignore_patterns(".git", "dist-newstyle", "result*", "scripts"))
+        self.version = preflight.package.declared_version(self.copy)
+
+    def edit(self, name, change):
+        path = os.path.join(self.copy, name)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        changed = change(text)
+        self.assertNotEqual(changed, text, "the fault was not planted in %s" % name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(changed)
+
+    def test_the_checkout_agrees_with_itself(self):
+        preflight.check_versions(self.copy, self.version)
+
+    def test_one_stale_place_is_found_and_named(self):
+        old = lambda text: text.replace(self.version, "0.9.9", 1)
+        places = dict({name: old for name in preflight.EXPECTATIONS}, **{
+            "README.md": old, "docs/installation.md": lambda t: t.replace("version=" + self.version, "version=0.9.9"), "CHANGELOG.md": lambda t: t.replace("## " + self.version, "## 0.9.9"),
+            "nix/package.nix": lambda t: t.replace("inherit version src;", 'version = "%s"; inherit src;' % self.version), "src/Nokori/Version.hs": lambda t: t.replace("showVersion Paths.version", '"%s"' % self.version),
+            "src/Nokori/Provider/Codex.hs": lambda t: t + '\n-- nokori-meter/%s\n' % self.version, "test/Test/Process.hs": lambda t: t + '\n-- nokori %s\n' % self.version,
+            "nokori-meter.cabal": lambda t: t.replace("version:            " + self.version, "version:            0.9.9")})
+        for name, change in places.items():
+            with self.subTest(name):
+                with open(os.path.join(self.copy, name), encoding="utf-8") as f:
+                    held = f.read()
+                self.edit(name, change)
+                with self.assertRaises(Refused):
+                    preflight.check_versions(self.copy, self.version)
+                with open(os.path.join(self.copy, name), "w", encoding="utf-8") as f:
+                    f.write(held)
 
 
 class Notes(unittest.TestCase):

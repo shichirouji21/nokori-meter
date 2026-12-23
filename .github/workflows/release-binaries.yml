@@ -10,8 +10,8 @@
 # No run makes a tag or a release, publishes, replaces or deletes anything. Only the jobs `draft` and `attach` can
 # write; they run the reviewed scripts and nothing of an archive, a tag's checkout or a pull request.
 name: Portable Release Assets
-# The inputs are in the name: GitHub shows them nowhere else, and docs/releasing.md finds a run by it.
-run-name: "${{ inputs.action || 'candidate' }} ${{ inputs.release_tag || 'untagged' }} ${{ inputs.expected_source_sha || github.event.pull_request.head.sha || github.sha }}"
+# All inputs are in the name. GitHub shows them nowhere else, and publish.py knows its runs by them.
+run-name: "${{ github.event_name == 'pull_request' && format('candidate {0}', github.event.pull_request.head.sha) || format('{0} tag={1} source={2} tooling={3} draft={4} manifest={5} waive={6}', inputs.action, inputs.release_tag, inputs.expected_source_sha, inputs.expected_tooling_sha, inputs.expected_release_id, inputs.expected_manifest_sha256, inputs.waive_age) }}"
 
 on:
   pull_request:
@@ -37,6 +37,10 @@ on:
         default: ""
       expected_manifest_sha256:
         description: Checksum of SHA256SUMS, kept from before the publication (verify-published only)
+        type: string
+        default: ""
+      expected_release_id:
+        description: Number of the empty draft that the files are for (build-and-attach only)
         type: string
         default: ""
       waive_age:
@@ -93,10 +97,11 @@ jobs:
           INPUT_SOURCE_SHA: ${{ inputs.expected_source_sha }}
           INPUT_TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
           INPUT_MANIFEST: ${{ inputs.expected_manifest_sha256 }}
+          INPUT_RELEASE_ID: ${{ inputs.expected_release_id }}
           INPUT_WAIVE_AGE: ${{ inputs.waive_age }}
         run: |
           python3 -B "$SCRIPTS/preflight.py" decide > "$RUNNER_TEMP/decided"
-          grep -qx "tooling_sha=$(git -C tooling rev-parse HEAD)" "$RUNNER_TEMP/decided"
+          test "$(git -C tooling rev-parse HEAD)" = "$(sed -n 's/^tooling_sha=//p' "$RUNNER_TEMP/decided")"
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/decided"
       - name: Check out the source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,31 +120,33 @@ jobs:
           python3 -B "$SCRIPTS/preflight.py" source source "$INPUT_TAG" > "$RUNNER_TEMP/source"
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/source"
 
+  # The two jobs that can write do not go by what an earlier job says it is for: a pull request can change what a job
+  # says. They go by the event, its inputs and the branch, and run the scripts of the commit it was dispatched on.
   draft:
     needs: preflight
-    if: needs.preflight.outputs.mode == 'build-and-attach'
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'build-and-attach' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.preflight.result == 'success' && needs.preflight.outputs.mode == 'build-and-attach' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write # GitHub shows a draft only to who may write
-    outputs:
-      release_id: ${{ steps.find.outputs.release_id }}
     steps:
       - name: Check out the scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.tooling_sha }}
+          ref: ${{ github.sha }}
           path: tooling
           persist-credentials: false
       - name: Find the empty draft before anything is built for it
-        id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.preflight.outputs.release_tag }}
-          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
+          RELEASE_ID: ${{ inputs.expected_release_id }}
         run: |
+          test "$(git -C tooling rev-parse HEAD)" = "$GITHUB_SHA" && test "$GITHUB_SHA" = "$TOOLING_SHA"
           id=$(python3 -B "$SCRIPTS/github.py" draft --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA")
-          echo "release_id=$id" | tee -a "$GITHUB_OUTPUT"
+          test "$id" = "$RELEASE_ID" || { echo "The draft of $TAG is $id, not $RELEASE_ID"; exit 1; }
 
   build:
     name: build (${{ matrix.target }})
@@ -179,7 +186,7 @@ jobs:
           persist-credentials: false
       - name: Build and pack
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA"
+          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA" && test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")" = "$TARGET"
           python3 -B "$SCRIPTS/package.py" --source source --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" --tag "$TAG" --state "$STATE" \
             --downloads "$RUNNER_TEMP/downloads" --build "$RUNNER_TEMP/build" --dist dist
@@ -230,6 +237,13 @@ jobs:
           ref: ${{ needs.preflight.outputs.tooling_sha }}
           path: tooling
           persist-credentials: false
+      - name: Check out the source, to compare the archives with it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.preflight.outputs.source_repo }}
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          path: source
+          persist-credentials: false
       - name: Get what this attempt's jobs packed, each apart
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -239,12 +253,13 @@ jobs:
       - name: Check the four receipts and make the five files
         id: collect
         run: |
+          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA" && test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           mkdir packed
           for directory in downloaded/*; do
             target=${directory#downloaded/packaged-}
             mv "$directory" "packed/${target%-"$GITHUB_RUN_ATTEMPT"}"
           done
-          python3 -B "$SCRIPTS/collect.py" --input packed --bundle bundle --evidence collected --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" \
+          python3 -B "$SCRIPTS/collect.py" --input packed --bundle bundle --evidence collected --source source --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" \
             --tag "$TAG" --state "$STATE" --run "$THIS_RUN"
           (cd bundle && sha256sum --strict -c SHA256SUMS)
           manifest=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)
@@ -267,7 +282,7 @@ jobs:
 
   attach:
     needs: [preflight, draft, collect]
-    if: ${{ !cancelled() && needs.preflight.outputs.mode == 'build-and-attach' && needs.draft.result == 'success' && needs.collect.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.action == 'build-and-attach' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.preflight.result == 'success' && needs.preflight.outputs.mode == 'build-and-attach' && needs.draft.result == 'success' && needs.collect.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -276,7 +291,7 @@ jobs:
       - name: Check out the scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.tooling_sha }}
+          ref: ${{ github.sha }}
           path: tooling
           persist-credentials: false
       - name: Get the five files
@@ -287,11 +302,13 @@ jobs:
       - name: Attach them to the draft, download them again and compare
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.preflight.outputs.release_tag }}
-          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
-          RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+          TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
+          RELEASE_ID: ${{ inputs.expected_release_id }}
           MANIFEST: ${{ needs.collect.outputs.manifest }}
         run: |
+          test "$(git -C tooling rev-parse HEAD)" = "$GITHUB_SHA" && test "$GITHUB_SHA" = "$TOOLING_SHA"
           test "$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)" = "$MANIFEST"
           python3 -B "$SCRIPTS/github.py" attach --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --id "$RELEASE_ID" --bundle bundle
           echo "The draft $RELEASE_ID holds the five files. It is not published." >> "$GITHUB_STEP_SUMMARY"
@@ -313,8 +330,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.preflight.outputs.release_tag }}
           SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
           MANIFEST: ${{ inputs.expected_manifest_sha256 }}
         run: |
+          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA"
           mkdir state
           python3 -B "$SCRIPTS/published.py" look --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" --out state/release.json
       - name: Keep the state of the release
@@ -343,6 +362,7 @@ jobs:
       TARGET: ${{ matrix.target }}
       TAG: ${{ needs.preflight.outputs.release_tag }}
       SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+      TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
       MANIFEST: ${{ inputs.expected_manifest_sha256 }}
       WAIVE_AGE: ${{ needs.preflight.outputs.waive_age }}
     steps:
@@ -365,6 +385,7 @@ jobs:
           path: state
       - name: Install by the documented commands, without a token, and check what is installed
         run: |
+          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA" && test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")" = "$TARGET"
           python3 -B "$SCRIPTS/published.py" install --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" \
             --state-of-release state/release.json --source source --tools "$RUNNER_TEMP/client" --evidence evidence ${WAIVE_AGE:+--waive-age} | tee result

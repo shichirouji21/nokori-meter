@@ -10,15 +10,14 @@ Three questions, each answered from a different observation:
 README.md, "Whose code is inside", says what this shows and where it ends."""
 
 import collections
-import glob
 import io
 import os
 import re
-import shutil
 import tarfile
 
+import lock
 import pins
-from common import PRODUCT, require, sha256_file, write_text
+from common import PRODUCT, require, sha256_bytes, sha256_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEXTS = os.path.join(HERE, "licences")
@@ -107,6 +106,13 @@ def observe(map_text, macos, work, plan):
     return {owner(f, macos, work, units) for f in linked_files(map_text, macos)}
 
 
+def check_launcher(observed, target):
+    """The launcher is its own source and the C library, and nothing else."""
+    kinds = {k for k, _n in observed}
+    wanted = {"own", "system"} if target.startswith("macos-") else {"own", "musl", "gcc"}
+    require(kinds == wanted, "the launcher is linked from: %s" % ", ".join(sorted(kinds)))
+
+
 def check_observed(observed, target, hackage, ghc):
     """Refuses a link that has something outside the inventory, or lacks what must be there."""
     known = {"hackage": set(hackage), "ghc": set(ghc)}
@@ -173,67 +179,55 @@ def notices_in_source(archive):
     return out.getvalue()
 
 
-def write_licences(tree, target, downloads, out, hackage, ghc, source_licence):
-    """Fills TREE/licenses for the components of this target and returns them with their licences."""
-    base = os.path.join(tree, "licenses")
-    done = []
-    texts_of = {n: text for n, _v, _l, _w, text, _on in WORKS}
-    gmp = os.path.join(downloads, pins.GMP_SOURCE)
-    for c in components(target, hackage, ghc):
-        place = os.path.join(base, c.place)
-        os.makedirs(place)
+def licence_files(target, version, sources, ghc_text, own_licence, notice, relinking):
+    """Everything in licenses/ but the sources and BUILD-INFO.json, as {path: bytes}. It follows from verified inputs
+    alone: package.py writes these files, and verify.py makes them again and compares.
+
+    `sources` has GMP's archive and packages/; `ghc_text` gives the licence text of one of GHC's libraries."""
+    files, listed = {}, []
+    tracked = lambda name: open(os.path.join(TEXTS, name), "rb").read()
+    works = {n: text for n, _v, _l, _w, text, _on in WORKS}
+    hackage = ["%s-%s" % (p.name, p.version) for p in lock.read_lock() if p.use == "program"]
+    with tarfile.open(os.path.join(sources, pins.GMP_SOURCE)) as t:
+        for name in ("COPYING", "COPYING.LESSERv3", "COPYINGv2", "COPYINGv3", "README", "AUTHORS"):
+            files["gmp/" + name] = t.extractfile("gmp-%s/%s" % (pins.GMP_VERSION, name)).read()
+    for c in components(target, hackage, pins.GHC_LIBRARIES):
         licence = c.licence
         if c.name == PRODUCT:
-            shutil.copy(source_licence, os.path.join(place, "LICENSE"))
-        elif c.name == "gmp" and c.place == "gmp":
-            with tarfile.open(gmp) as t:
-                for name in ("COPYING", "COPYING.LESSERv3", "COPYINGv2", "COPYINGv3", "README", "AUTHORS"):
-                    data = t.extractfile("gmp-%s/%s" % (pins.GMP_VERSION, name)).read()
-                    with open(os.path.join(place, name), "wb") as f:
-                        f.write(data)
+            files[c.place + "/LICENSE"] = own_licence
         elif c.place == "mozilla-ca-certificates":
-            shutil.copy(os.path.join(TEXTS, "mpl-2.0.txt"), os.path.join(place, "LICENSE"))
+            files[c.place + "/LICENSE"] = tracked("mpl-2.0.txt")
         elif c.place.startswith("haskell/"):
-            archive = os.path.join(downloads, "packages", "%s-%s.tar.gz" % (c.name, c.version))
+            archive = os.path.join(sources, "packages", "%s-%s.tar.gz" % (c.name, c.version))
             licence, texts = licence_of(archive)
             require(licence and texts, "%s-%s has no licence text" % (c.name, c.version))
-            for name, data in texts.items():
-                with open(os.path.join(place, name), "wb") as f:
-                    f.write(data)
-            notices = notices_in_source(archive)
-            if notices:
-                write_text(os.path.join(place, "NOTICES-IN-SOURCE.txt"), notices)
+            files.update(("%s/%s" % (c.place, name), data) for name, data in texts.items())
+            found = notices_in_source(archive)
+            if found:
+                files[c.place + "/NOTICES-IN-SOURCE.txt"] = found.encode("utf-8")
         elif c.place.startswith("ghc/"):
-            # The compiler's licence covers its runtime system.
-            text = os.path.join(out, "ghc-licences", "ghc-" + pins.GHC_VERSION if c.name == "rts" else "%s-%s" % (c.name, c.version))
-            require(os.path.isfile(text), "GHC's distribution has no licence text of %s-%s" % (c.name, c.version))
-            shutil.copy(text, os.path.join(place, "LICENSE"))
-            licence = "BSD-3-Clause"
+            library = "%s-%s" % (c.name, c.version)
+            data = ghc_text(library)
+            require(sha256_bytes(data) == pins.GHC_LIBRARIES[library], "the licence text of GHC's library %s is another one" % library)
+            files[c.place + "/LICENSE"], licence = data, "BSD-3-Clause"
         elif c.name == "gcc-runtime":
-            shutil.copy(os.path.join(TEXTS, "gcc-runtime-exception-3.1.txt"), os.path.join(place, "COPYING.RUNTIME"))
-            shutil.copy(os.path.join(base, "gmp", "COPYINGv3"), os.path.join(place, "COPYING3"))
-        else:
-            shutil.copy(os.path.join(TEXTS, texts_of[c.name]), os.path.join(place, "LICENSE"))
-        done.append(c._replace(licence=licence))
+            files[c.place + "/COPYING.RUNTIME"], files[c.place + "/COPYING3"] = tracked("gcc-runtime-exception-3.1.txt"), files["gmp/COPYINGv3"]
+        elif c.place != "gmp":
+            files[c.place + "/LICENSE"] = tracked(works[c.name])
+        listed.append(c._replace(licence=licence))
     # The generators' templates are in the parser of toml-parser. happy-lib is happy's own library, without a licence file.
-    place = os.path.join(base, "haskell/toml-parser-templates")
-    os.makedirs(place)
-    for generator in GENERATORS:
-        archive = glob.glob(os.path.join(downloads, "packages", generator + "-[0-9]*.tar.gz"))
-        require(len(archive) == 1, "no source of %s" % generator)
-        licence, texts = licence_of(archive[0])
-        require(texts or generator == "happy-lib", "%s has no licence text" % generator)
-        for data in texts.values():
-            with open(os.path.join(place, "LICENSE-" + generator), "wb") as f:
-                f.write(data)
-    done.append(Component("happy-and-alex-templates", "as in the lock", "BSD-2-Clause and BSD-3-Clause", "parser code that happy and alex generate into the package toml-parser", "haskell/toml-parser-templates"))
-    return done
-
-
-def table(found, version):
-    rows = ["component\tversion\tlicence\twhat it is\ttext"]
-    rows += ["\t".join((c.name, c.version or version, c.licence, c.origin, "licenses/" + c.place)) for c in found]
-    return "\n".join(rows) + "\n"
+    for p in lock.read_lock():
+        if p.name in GENERATORS:
+            _licence, texts = licence_of(os.path.join(sources, "packages", "%s-%s.tar.gz" % (p.name, p.version)))
+            require(texts or p.name == "happy-lib", "%s has no licence text" % p.name)
+            files.update(("haskell/toml-parser-templates/%s-%s" % (name, p.name), data) for name, data in texts.items())
+    listed.append(Component("happy-and-alex-templates", "as in the lock", "BSD-2-Clause and BSD-3-Clause", "parser code that happy and alex generate into the package toml-parser", "haskell/toml-parser-templates"))
+    rows = ["component\tversion\tlicence\twhat it is\ttext"] + ["\t".join((c.name, c.version or version, c.licence, c.origin, "licenses/" + c.place)) for c in listed]
+    files["COMPONENTS.tsv"] = ("\n".join(rows) + "\n").encode("utf-8")
+    files["NOTICE.md"], files["RELINKING.md"] = notice.encode("utf-8"), relinking.encode("utf-8")
+    empty = sorted(f for f, data in files.items() if len(data) < 60)
+    require(not empty, "no text in %s" % ", ".join(empty))
+    return files
 
 
 def reviewed(lock_path):

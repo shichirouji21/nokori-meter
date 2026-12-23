@@ -29,21 +29,41 @@ IMAGES = {
 
 
 class Place:
-    """Somewhere to run a command: this Mac without a network, or a container without one."""
+    """Somewhere to run a command: this Mac without a network, or a container without one. The container is known by
+    the id that Docker gave it, and it is gone when the place is left, also when entering it failed."""
 
-    def __init__(self, name, image, shared, checkout, rule=OFFLINE):
-        self.name, self.image, self.shared, self.checkout, self.rule, self.container = name, image, shared, checkout, rule, None
+    def __init__(self, name, image, shared, readable=None, rule=OFFLINE):
+        self.name, self.image, self.shared, self.readable, self.rule, self.container = name, image, shared, readable, rule, None
 
     def __enter__(self):
         if self.image:
-            self.container = run(["docker", "run", "-d", "--rm", "--init", "--network", "none", "--user", "%d:%d" % (os.getuid(), os.getgid()),
-                                  "-v", "%s:%s" % (self.shared, self.shared), "-v", "%s:%s:ro" % (self.checkout, self.checkout), self.image, "sleep", "1800"]).strip()
-        self.no_network()
+            mounts = ["-v", "%s:%s" % (self.shared, self.shared)]
+            if self.readable:
+                mounts += ["-v", "%s:%s:ro" % (self.readable, self.readable)]
+            made = run(["docker", "create", "--init", "--network", "none", "--user", "%d:%d" % (os.getuid(), os.getgid())] + mounts + [self.image, "sleep", "1800"]).strip()
+            require(re.fullmatch(r"[0-9a-f]{64}", made), "docker names no container: %r" % made)
+            self.container = made
+        try:
+            if self.image:
+                run(["docker", "start", self.container])
+            self.no_network()
+        except BaseException:
+            self.leave(failed=True)
+            raise
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, kind, _value, _trace):
+        self.leave(failed=kind is not None)
+
+    def leave(self, failed):
         if self.container:
-            subprocess.run(["docker", "kill", self.container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            p = subprocess.run(["docker", "rm", "--force", self.container], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            left, self.container = self.container, None
+            if p.returncode != 0:
+                said = "the container %s could not be removed: %s" % (left, p.stdout.decode("utf-8", "replace").strip())
+                if not failed:
+                    raise Refused(said)
+                print(said, file=sys.stderr)  # the failure that came first is the one to report
 
     def command(self, env, argv, cwd):
         # Never through a search: the PATH of a test is part of the test.
@@ -60,13 +80,13 @@ class Place:
 
     def no_network(self):
         if self.image:
-            _code, out, _err = self.run({}, ["/bin/ls", "/sys/class/net"])
-            require(out.split() == ["lo"], "the container %s has a network: %r" % (self.name, out))
+            code, out, err = self.run({}, ["/bin/ls", "/sys/class/net"])
+            require(code == 0 and out.split() == ["lo"], "the container %s has a network, or does not say: %r" % (self.name, (code, out, err)))
         else:
             # An address that is reserved for documentation: with the sandbox nothing may even ask for it.
             probe = "import socket\ntry: socket.create_connection(('192.0.2.1', 9), 5)\nexcept PermissionError: print('denied')\nexcept OSError as e: print(e)"
-            _code, out, err = self.run({"PATH": "/usr/bin:/bin"}, [sys.executable, "-I", "-c", probe])
-            require(out.strip() == "denied", "the sandbox does not deny the network: %s%s" % (out, err))
+            code, out, err = self.run({"PATH": "/usr/bin:/bin"}, [sys.executable, "-I", "-c", probe])
+            require(code == 0 and out.strip() == "denied", "the sandbox does not deny the network: %r" % ((code, out, err),))
 
 
 def fetch_images(target, ledger):
@@ -133,6 +153,23 @@ def reason(answer, provider="claude"):
         raise Refused("no reason code in the answer (%s): %s%s" % (e, out[-300:], err[-300:]))
 
 
+# What has to run in every place, by name. A receipt lists what ran, and collect.py compares it with this.
+COMMANDS = ("--version", "through an absolute link", "through a chain of links", "through a relative link", "through a link to its directory", "by PATH, through a link",
+            "by PATH, in bin", "by a relative path", "without a PATH", "--help", "a wrong option", "a wrong configuration")
+TRUST = ("the archive's certificates", "both variables empty", "SSL_CERT_FILE unusable", "SSL_CERT_FILE missing", "NOKORI_CA_BUNDLE unusable", "SSL_CERT_FILE unusable, NOKORI_CA_BUNDLE good",
+         "SSL_CERT_FILE good, NOKORI_CA_BUNDLE unusable", "the archive's certificates broken", "the archive's certificates broken, SSL_CERT_FILE good",
+         "the archive's certificates broken, NOKORI_CA_BUNDLE good", "the archive's certificates missing")
+CLAUDE = ("signed out", "signed in")
+LAUNCHER = ("NOKORI_CA_BUNDLE unset", "NOKORI_CA_BUNDLE empty", "NOKORI_CA_BUNDLE set", "ended by a signal", "without its program")
+RELINKED = ("the changed GMP runs", "the shipped program has none of it")
+EXECUTABLE = "nokori.executable."
+
+
+def all_of(done, wanted):
+    require(tuple(done) == wanted, "not every check ran: %s" % ", ".join(sorted(set(wanted) ^ set(done)) or ["another order"]))
+    return list(done)
+
+
 def expect(what, got, wanted):
     require(got == wanted, "%s: %r, expected %r" % (what, got, wanted))
 
@@ -151,20 +188,26 @@ def check_commands(place, base, tree, version):
     os.symlink(os.path.relpath(nokori, links), os.path.join(links, "relative"))
     os.symlink(os.path.join(tree, "bin"), os.path.join(links, "directory"))
     os.symlink(nokori, os.path.join(s.bin, "nokori"))
-    expect("--version", place.run(s.env, [nokori, "--version"]), line)
-    for name in ("absolute", "chain", "relative", "directory/nokori"):
-        expect("--version through the link %s" % name, place.run(s.env, [os.path.join(links, name), "--version"]), line)
-    expect("--version by PATH, through a link", place.run(s.env, ["nokori", "--version"]), line)
-    expect("--version by PATH, in bin", place.run(dict(s.env, PATH=os.path.join(tree, "bin")), ["nokori", "--version"]), line)
-    expect("--version by a relative path", place.run(s.env, ["bin/nokori", "--version"], cwd=tree), line)
-    expect("--version without a PATH", place.run({k: v for k, v in s.env.items() if k != "PATH"}, [nokori, "--version"]), line)
+    done = []
+
+    def case(name, got, wanted):
+        expect(name, got, wanted)
+        done.append(name)
+    version_by = lambda argv, env=s.env, **more: place.run(env, argv + ["--version"], **more)
+    case("--version", version_by([nokori]), line)
+    for name, link in (("through an absolute link", "absolute"), ("through a chain of links", "chain"), ("through a relative link", "relative"), ("through a link to its directory", "directory/nokori")):
+        case(name, version_by([os.path.join(links, link)]), line)
+    case("by PATH, through a link", version_by(["nokori"]), line)
+    case("by PATH, in bin", version_by(["nokori"], dict(s.env, PATH=os.path.join(tree, "bin"))), line)
+    case("by a relative path", version_by(["bin/nokori"], cwd=tree), line)
+    case("without a PATH", version_by([nokori], {k: v for k, v in s.env.items() if k != "PATH"}), line)
     code, out, err = place.run(s.env, [nokori, "--help"])
-    require((code, err) == (0, "") and out.startswith("Usage: nokori [OPTIONS]"), "--help: %r" % ((code, out[:80], err),))
-    expect("a wrong option", place.run(s.env, [nokori, "--bogus"]), (2, "", "nokori: unknown option --bogus\nTry 'nokori --help'.\n"))
+    case("--help", (code, out[:23], err), (0, "Usage: nokori [OPTIONS]", ""))
+    case("a wrong option", place.run(s.env, [nokori, "--bogus"]), (2, "", "nokori: unknown option --bogus\nTry 'nokori --help'.\n"))
     bad = Scene(base, "bad-config", "[providers.claude]\nmode = \"team\"\n")
     code, out, err = place.run(bad.env, [nokori])
-    require((code, out) == (2, "") and "config.toml:2:8: providers.claude.mode" in err, "a wrong configuration: %r" % ((code, out, err),))
-    return 13
+    case("a wrong configuration", (code, out, "config.toml:2:8: providers.claude.mode" in err), (2, "", True))
+    return all_of(done, COMMANDS)
 
 
 def check_trust(place, base, tree):
@@ -177,12 +220,13 @@ def check_trust(place, base, tree):
     shutil.copy(bundle, good)
     write_text(bad, "no certificate\n")
     works, fails = "network_error", "tls_trust_unavailable"
-    nokori = os.path.join(tree, verify.LAUNCHER)
+    nokori, done = os.path.join(tree, verify.LAUNCHER), []
 
     def case(what, wanted, **more):
         answer = place.run(dict(env, **more), [nokori, "--json", "--no-cache"])
         expect(what, reason(answer), wanted)
         require(not any(x in answer[1] + answer[2] for x in SECRETS), "%s: the answer has a secret" % what)
+        done.append(what)
 
     case("the archive's certificates", works)
     case("both variables empty", works, SSL_CERT_FILE="", NOKORI_CA_BUNDLE="")
@@ -202,7 +246,7 @@ def check_trust(place, base, tree):
     finally:
         with open(bundle, "wb") as f:
             f.write(held)
-    return 11
+    return all_of(done, TRUST)
 
 
 def check_claude(place, base, tree, target):
@@ -217,7 +261,7 @@ def check_claude(place, base, tree, target):
         require(not any(x in answer[1] + answer[2] for x in SECRETS), "Claude, %s: the answer has a secret" % name)
         with open(os.path.join(s.dir, "claude.calls"), encoding="utf-8") as f:
             expect("Claude, %s: what was asked of claude" % name, f.read(), "auth status --json\n")
-    return len(cases)
+    return all_of([c[0] for c in cases], CLAUDE)
 
 
 def check_suite(place, base, tree, suite, checkout, pattern):
@@ -232,6 +276,7 @@ def check_suite(place, base, tree, suite, checkout, pattern):
     code, out, err = place.run(env, [suite, "--color=never"] + chosen, cwd=checkout, timeout=600)
     require(code == 0 and re.search(r"^All %d tests passed" % len(names), out, re.M), "the test suite failed in %s:\n%s%s" % (place.name, out[-3000:], err[-1000:]))
     require(not re.search(r"\bSKIP", out), "the test suite skipped a test")
+    require(len(set(names)) == len(names) and (not pattern or all(n.startswith(EXECUTABLE) for n in names)), "the test program lists other tests than were asked for")
     return names
 
 
@@ -269,6 +314,7 @@ def check_launcher(base, tree):
         expect("the other variables", {k: v for k, v in ours.items() if k != "NOKORI_CA_BUNDLE"}, {k: v for k, v in env.items() if k != "NOKORI_CA_BUNDLE"})
         return status, got.get("NOKORI_CA_BUNDLE")
 
+    # In the order of LAUNCHER.
     expect("without NOKORI_CA_BUNDLE", start(["a b", "", "--x=*", "caf\u00e9"]), (7, bundle))
     expect("with NOKORI_CA_BUNDLE empty", start([], NOKORI_CA_BUNDLE=""), (7, bundle))
     expect("with NOKORI_CA_BUNDLE set", start([], NOKORI_CA_BUNDLE="/mine"), (7, "/mine"))
@@ -277,11 +323,11 @@ def check_launcher(base, tree):
     p = subprocess.run([launcher], env={}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     require(p.returncode == 127 and b"the files of the archive belong together" in p.stderr, "a launcher without its program: %r" % p)
     shutil.rmtree(copy)
-    return 5
+    return list(LAUNCHER)
 
 
 def check_all(tree, target, version, scratch, suite, checkout):
-    """Every check, with the tree moved to a directory with an unusual name. Returns what ran, for the receipt."""
+    """Every check, with the tree moved to a directory with an unusual name. Returns the names of what ran."""
     moved = os.path.join(scratch, "moved to caf\u00e9 a b")
     shutil.copytree(tree, moved)
     inside = os.path.join(scratch, "nokori-test")

@@ -20,14 +20,12 @@ import time
 import archive
 import binary
 import build
+import collect
 import controls
 import package
 import runtime
 import verify
-from common import PRODUCT, Refused, host_target, read_text, require, sha256_file, write_json, write_text
-
-FULL_SUITE = 600
-
+from common import PRODUCT, Refused, host_target, require, sha256_file, write_json, write_text
 
 def check_relinked(out, shipped, place, scratch, version):
     """The program that was linked with a changed GMP runs that GMP, and neither program has another one."""
@@ -37,11 +35,14 @@ def check_relinked(out, shipped, place, scratch, version):
     said = (0, "nokori %s\n" % version)
     runtime.expect("the program linked with a changed GMP", place.run(env, [program, "--version"]), said + (package.MARKER + "\n",))
     runtime.expect("the shipped program", place.run(env, [shipped, "--version"]), said + ("",))
+    # The two runs above, by name.
+    named = list(runtime.RELINKED)
     for which, path in (("shipped", os.path.join(out, "nokori.map")), ("relinked", os.path.join(out, "relinked/nokori.map"))):
         with open(path, encoding="utf-8", errors="replace") as f:
             members = set(re.findall(r"libHSghc-bignum-[^/ ]*\.a\(([^)]+)\)", f.read()))
         require(members and members <= build.BIGNUM_OWN, "the %s program has another GMP from GHC's own library" % which)
     require(not binary.read_program(program).deferred, "the relinked program lacks code that it needs")
+    return named
 
 
 def suite_and_relinked(target, version, scratch, tree, out, checkout):
@@ -52,10 +53,9 @@ def suite_and_relinked(target, version, scratch, tree, out, checkout):
     shutil.copy(os.path.join(out, "nokori-test"), suite)
     name, image = runtime.places(target)[0]
     with runtime.Place(name, image, scratch, checkout, runtime.LOOPBACK) as place:
-        check_relinked(out, os.path.join(tree, verify.PROGRAM), place, scratch, version)
+        relinked = check_relinked(out, os.path.join(tree, verify.PROGRAM), place, scratch, version)
         names = runtime.check_suite(place, base, tree, suite, checkout, None)
-    require(len(names) >= FULL_SUITE, "the whole suite has %d tests only" % len(names))
-    return names
+    return names, relinked
 
 
 def check(a, evidence):
@@ -71,22 +71,24 @@ def check(a, evidence):
         tree = os.path.join(scratch, "unpacked")
         archive.unpack(file, tree)
         static = lambda t: verify.check_tree(t, target, version, a.state, a.source_sha, a.tooling_sha, checkout)
-        info = static(tree)
+        info, notices = static(tree)
         planted = controls.run_controls(tree, scratch, target, static)
         write_text(os.path.join(evidence, "controls.txt"), "".join("refused as it should be: %s\n" % n for n in planted))
         runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
         ran = runtime.check_all(tree, target, version, scratch, os.path.join(out, "nokori-test"), checkout)
-        names = suite_and_relinked(target, version, scratch, tree, out, checkout)
+        names, relinked = suite_and_relinked(target, version, scratch, tree, out, checkout)
         write_text(os.path.join(evidence, "tests.txt"), "\n".join(names) + "\n")
         static(tree)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     package.check_source(checkout, a.source_sha)
     require(sha256_file(file) == before, "the archive changed while it was checked")
-    counted = {place: r if isinstance(r, int) else {k: v if isinstance(v, int) else len(v) for k, v in r.items()} for place, r in ran.items()}
-    return {"product": PRODUCT, "archive": os.path.basename(file), "sha256": before, "target": target, "tag": a.tag, "state": a.state,
-            "source_sha": a.source_sha, "tooling_sha": a.tooling_sha, "run": json.loads(a.run), "programs": info["sha256"], "tools": info["tools"],
-            "checks": {"controls": len(planted), "suite": len(names), "relinked": True, "runtime": counted}}
+    receipt = {"product": PRODUCT, "archive": os.path.basename(file), "sha256": before, "target": target, "tag": a.tag, "state": a.state,
+               "source_sha": a.source_sha, "tooling_sha": a.tooling_sha, "run": json.loads(a.run), "programs": info["sha256"], "tools": info["tools"],
+               "checks": {"controls": planted, "notices": collect.digest_of(notices), "suite": names, "relinked": relinked, "runtime": ran}}
+    # What collect.py will ask of it.
+    collect.check_receipt(receipt, target, {k: receipt[k] for k in ("tag", "state", "source_sha", "tooling_sha", "run")})
+    return receipt
 
 
 def main():
@@ -100,11 +102,15 @@ def main():
     started = time.time()
     try:
         receipt = check(a, evidence)
-        for name in ("acquisitions.jsonl", "build.log", "build-info.json", "observed.tsv", "plan.json"):
+        for name in ("acquisitions.jsonl", "build.log", "build-info.json", "observed-nokori.tsv", "observed-launcher.tsv", "plan.json"):
             if name != "acquisitions.jsonl" or os.path.exists(os.path.join(a.build, "out", name)):
                 shutil.copy(os.path.join(a.build, "out", name), evidence)
         write_json(a.archive + ".receipt.json", receipt)
-        print(read_text(a.archive + ".receipt.json"))
+        checks = receipt["checks"]
+        print("%s  %s" % (receipt["sha256"], receipt["archive"]))
+        print("refused %d planted faults; %d tests of the whole suite; relinked: %s" % (len(checks["controls"]), len(checks["suite"]), ", ".join(checks["relinked"])))
+        for place, ran in checks["runtime"].items():
+            print("%s: %s" % (place, ", ".join("%d %s" % (len(v), k) for k, v in ran.items()) if isinstance(ran, dict) else "%d checks" % len(ran)))
         print("checked in %d s" % (time.time() - started))
     except Refused as e:
         write_text(os.path.join(evidence, "failure.txt"), "%s\n" % e)

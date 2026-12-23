@@ -16,7 +16,7 @@ class Identities(unittest.TestCase):
         self.addCleanup(d.cleanup)
         test_collect.make_input(os.path.join(d.name, "in"))
         self.bundle = os.path.join(d.name, "bundle")
-        self.held = collect.collect(os.path.join(d.name, "in"), self.bundle, d.name, test_collect.EXPECTED)
+        self.held = collect.collect(os.path.join(d.name, "in"), self.bundle, d.name, test_collect.EXPECTED, test_collect.examine)
 
     def other(self):
         """Another run of the same commit, whose program for one target came out in another form."""

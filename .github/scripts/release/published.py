@@ -143,7 +143,7 @@ class Install:
         for place, image in runtime.places(self.target):
             inside = os.path.join(base, place)
             os.makedirs(inside)
-            with runtime.Place(place, image, base, base) as p:
+            with runtime.Place(place, image, base) as p:
                 runtime.check_commands(p, inside, copy, self.version)
                 runtime.check_trust(p, inside, copy)
                 runtime.check_claude(p, inside, copy, self.target)

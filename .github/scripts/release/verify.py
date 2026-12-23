@@ -2,18 +2,21 @@
 
 What is expected comes from the lock, pins.py, inventory.py and the source checkout, never from the archive."""
 
+import gzip
 import json
 import os
 import re
 import stat
+import sys
 import tempfile
 
 import binary
+import build
 import inventory
 import lock
 import package
 import pins
-from common import COMMAND, PRODUCT, Refused, read_text, require, run, sha256_file
+from common import COMMAND, PRODUCT, Refused, read_text, require, run, sha256_bytes, sha256_file
 
 PROGRAM = "libexec/nokori-meter/nokori"
 LAUNCHER = "bin/nokori"
@@ -39,26 +42,22 @@ def entries(tree):
     return found
 
 
-def check_layout(tree, components):
-    """The files outside the licence texts are exactly the expected ones; every component has a text."""
+def check_layout(tree):
+    """The files outside the licence texts are exactly the expected ones, and every file has the mode it should have."""
     found = entries(tree)
-    packages = lock.read_lock()
-    expected = {LAUNCHER: 0o755, PROGRAM: 0o755, BUNDLE: 0o644}
-    fixed = ["NOTICE.md", "COMPONENTS.tsv", "BUILD-INFO.json", "RELINKING.md"]
-    fixed += ["sources/" + n for n in (pins.GMP_SOURCE, "nokori-meter-source.tar.gz", "release-scripts.tar.gz")]
-    fixed += ["sources/packages/%s-%s.%s" % (p.name, p.version, end) for p in packages for end in ("tar.gz", "cabal")]
-    expected.update({"licenses/" + n: 0o644 for n in fixed})
-    places = {"licenses/" + c.place for c in components} | {"licenses/haskell/toml-parser-templates"}
-    texts = {f: m for f, m in found.items() if os.path.dirname(f) in places}
-    missing = sorted(set(expected) - set(found))
-    require(not missing, "missing from the archive: %s" % ", ".join(missing[:5]))
-    extra = sorted(set(found) - set(expected) - set(texts))
-    require(not extra, "not expected in the archive: %s" % ", ".join(extra[:5]))
-    modes = sorted(f for f, m in found.items() if m != expected.get(f, 0o644))
+    expected = {LAUNCHER, PROGRAM, BUNDLE, "licenses/BUILD-INFO.json"}
+    expected |= {"licenses/sources/" + n for n in (pins.GMP_SOURCE, "nokori-meter-source.tar.gz", "release-scripts.tar.gz")}
+    expected |= {"licenses/sources/packages/%s-%s.%s" % (p.name, p.version, end) for p in lock.read_lock() for end in ("tar.gz", "cabal")}
+    held = {f for f in found if not f.startswith("licenses/") or f.startswith("licenses/sources/") or f == "licenses/BUILD-INFO.json"}
+    compare(held, expected)
+    modes = sorted(f for f, m in found.items() if m != (0o755 if f in (LAUNCHER, PROGRAM) else 0o644))
     require(not modes, "wrong permissions: %s" % ", ".join(modes[:5]))
-    for place in sorted(places):
-        named = [f for f in texts if os.path.dirname(f) == place and os.path.basename(f) != "NOTICES-IN-SOURCE.txt"]
-        require(named and all(os.path.getsize(os.path.join(tree, f)) > 60 for f in named), "no licence text for %s" % place[len("licenses/"):])
+
+
+def compare(found, expected):
+    missing, extra = sorted(expected - found), sorted(found - expected)
+    require(not missing, "missing from the archive: %s" % ", ".join(missing[:5]))
+    require(not extra, "not expected in the archive: %s" % ", ".join(extra[:5]))
 
 
 def check_program(tree, place, target):
@@ -78,23 +77,7 @@ def check_program(tree, place, target):
     require(not named, "%s names a place of a build machine: %s" % (place, named and named.group(0).decode()))
 
 
-def check_licences(tree, components, version, checkout):
-    base = os.path.join(tree, "licenses")
-    rows = [l.split("\t") for l in read_text(os.path.join(base, "COMPONENTS.tsv")).splitlines()[1:]]
-    require(all(len(r) == 5 and all(r) for r in rows), "COMPONENTS.tsv is not a full table")
-    listed = {(r[0], r[1], r[4]) for r in rows}
-    expected = {(c.name, c.version or version, "licenses/" + c.place) for c in components} | {("happy-and-alex-templates", "as in the lock", "licenses/haskell/toml-parser-templates")}
-    require(len(rows) == len(listed), "COMPONENTS.tsv names a component twice")
-    require(listed == expected, "COMPONENTS.tsv is not the inventory: %s" % ", ".join(sorted("%s %s" % r[:2] for r in listed ^ expected)[:5]))
-    for name, _version, _licence, _where, text, _on in inventory.WORKS:
-        place = os.path.join(base, "works", name, "LICENSE")
-        if os.path.exists(place):
-            require(sha256_file(place) == sha256_file(os.path.join(inventory.TEXTS, text)), "the licence text of %s is another one" % name)
-    require(read_text(os.path.join(base, PRODUCT, "LICENSE")) == read_text(os.path.join(checkout, "LICENSE")), "the licence of nokori is another one")
-    require(read_text(os.path.join(base, "RELINKING.md")) == package.relinking(), "RELINKING.md is another one")
-
-
-def check_sources(tree, checkout, source_sha, version):
+def check_sources(tree, checkout, source_sha, tooling_sha, version):
     sources = os.path.join(tree, "licenses/sources")
     require(sha256_file(os.path.join(sources, pins.GMP_SOURCE)) == pins.GMP_SHA256, "the source of GMP is not the pinned one")
     for p in lock.read_lock():
@@ -102,9 +85,39 @@ def check_sources(tree, checkout, source_sha, version):
             name = "%s-%s.%s" % (p.name, p.version, end)
             require(sha256_file(os.path.join(sources, "packages", name)) == sha256, "the source %s is not the locked one" % name)
     with tempfile.TemporaryDirectory() as d:
-        again = os.path.join(d, "source.tar.gz")
-        package.export(checkout, source_sha, "%s-%s" % (PRODUCT, version), again)
-        require(sha256_file(again) == sha256_file(os.path.join(sources, "nokori-meter-source.tar.gz")), "the source of nokori is not that of %s" % source_sha)
+        own, scripts = os.path.join(d, "source.tar.gz"), os.path.join(d, "scripts.tar.gz")
+        package.export(checkout, source_sha, "%s-%s" % (PRODUCT, version), own)
+        package.export_scripts(tooling_sha, scripts)
+        require(same_content(own, os.path.join(sources, "nokori-meter-source.tar.gz")), "the source of nokori is not that of %s" % source_sha)
+        require(same_content(scripts, os.path.join(sources, "release-scripts.tar.gz")), "the release scripts are not those of %s" % tooling_sha)
+
+
+def same_content(one, other):
+    """Two .tar.gz files hold the same archive. How it is compressed depends on the machine."""
+    try:
+        with gzip.open(one, "rb") as a, gzip.open(other, "rb") as b:
+            return a.read() == b.read()
+    except (OSError, EOFError):
+        return False
+
+
+def check_licences(tree, target, version, checkout):
+    """Every notice is, byte for byte, what the verified sources give. Returns {path: checksum} for the receipt."""
+    base = os.path.join(tree, "licenses")
+
+    def ghc_text(library):
+        path = os.path.join(base, "ghc", library, "LICENSE")
+        require(os.path.isfile(path), "missing from the archive: licenses/ghc/%s/LICENSE" % library)
+        with open(path, "rb") as f:
+            return f.read()
+    with open(os.path.join(checkout, "LICENSE"), "rb") as f:
+        files = inventory.licence_files(target, version, os.path.join(base, "sources"), ghc_text, f.read(), package.notice(version, target), package.relinking())
+    found = {f[len("licenses/"):] for f in entries(tree) if f.startswith("licenses/") and not f.startswith("licenses/sources/") and f != "licenses/BUILD-INFO.json"}
+    compare({"licenses/" + f for f in found}, {"licenses/" + f for f in files})
+    digests = {f: sha256_bytes(data) for f, data in files.items()}
+    other = sorted(f for f, digest in digests.items() if sha256_file(os.path.join(base, f)) != digest)
+    require(not other, "not what the verified sources give: %s" % ", ".join("licenses/" + f for f in other[:5]))
+    return digests
 
 
 def check_trust(tree):
@@ -127,7 +140,7 @@ def check_info(tree, target, version, state, source_sha, tooling_sha):
 
 def check_signatures(tree, target):
     """macOS on Apple silicon ends a program whose signature does not fit it. Only macOS can check one."""
-    if target.startswith("macos-"):
+    if target.startswith("macos-") and sys.platform == "darwin":
         for place in (LAUNCHER, PROGRAM):
             try:
                 run(["/usr/bin/codesign", "--verify", "--strict", os.path.join(tree, place)])
@@ -136,15 +149,15 @@ def check_signatures(tree, target):
 
 
 def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout):
-    """Every check of the files, in an order in which each fault shows as itself."""
-    hackage = ["%s-%s" % (p.name, p.version) for p in lock.read_lock() if p.use == "program"]
-    components = inventory.components(target, hackage, pins.GHC_LIBRARIES)
-    check_layout(tree, components)
+    """Every check of the files, in an order in which each fault shows as itself. Returns BUILD-INFO.json and the
+    checksums of the notices."""
+    check_layout(tree)
     for place in (LAUNCHER, PROGRAM):
         check_program(tree, place, target)
     check_trust(tree)
-    check_licences(tree, components, version, checkout)
-    check_sources(tree, checkout, source_sha, version)
+    check_sources(tree, checkout, source_sha, tooling_sha, version)
+    notices = check_licences(tree, target, version, checkout)
     info = check_info(tree, target, version, state, source_sha, tooling_sha)
+    build.check_tools(info["tools"], target)
     check_signatures(tree, target)
-    return info
+    return info, notices

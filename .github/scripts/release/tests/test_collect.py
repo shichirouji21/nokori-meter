@@ -7,18 +7,42 @@ import tempfile
 import unittest
 
 import collect
+import controls
 import package
+import pins
+import runtime
 import verify
 from common import TARGETS, Refused, sha256_bytes, sha256_file
 
 SOURCE, TOOLING = "a" * 40, "b" * 40
 RUN = {"repository": "o/r", "run": 7, "attempt": 1, "mode": "build"}
+SUITE = ["nokori.executable.%d" % n for n in range(34)] + ["nokori.other.%d" % n for n in range(582)]
+TOOLS = {"macos": {"ghc": "The Glorious Glasgow Haskell Compilation System, version 9.10.3", "cabal": "cabal-install version 3.16.1.0", "c": "cc 1", "macos": "15.0", "sdk": "15.0"},
+         "linux": {"ghc": "The Glorious Glasgow Haskell Compilation System, version 9.10.3", "cabal": "cabal-install version 3.16.1.0", "c": "cc 1", "alpine": "3.23.8",
+                   "alpine-packages": dict({p: "1-r0" for p in pins.ALPINE_PACKAGES}, musl="1.2.5-r24", gcc="15.2.0-r2")}}
+NOTICES = "c" * 64
+
+
+def checks(target):
+    """Everything that belongs to a target, as check.py lists it."""
+    place = {"commands": list(runtime.COMMANDS), "trust": list(runtime.TRUST), "claude": list(runtime.CLAUDE), "suite": SUITE[:34]}
+    return copy.deepcopy({"controls": [n for n, _c, _r in controls.planted(target)], "notices": NOTICES, "suite": SUITE, "relinked": list(runtime.RELINKED),
+                          "runtime": dict({"launcher": list(runtime.LAUNCHER)}, **{name: place for name, _image in runtime.places(target)})})
+
+
+def examine(path, target):
+    """In the place of the static checks, which need a real archive: what these archives say of themselves."""
+    with tarfile.open(path, "r:gz") as t:
+        read = lambda name: t.extractfile(name).read()
+        return {p: sha256_bytes(read(p)) for p in (verify.LAUNCHER, verify.PROGRAM, verify.BUNDLE)}, json.loads(read("licenses/BUILD-INFO.json"))["tools"], NOTICES
+
+
 EXPECTED = {"tag": "v1.0.0", "state": "candidate", "source_sha": SOURCE, "tooling_sha": TOOLING, "run": RUN}
 
 
 def make_archive(path, target, source=SOURCE):
     files = {verify.LAUNCHER: b"l" + target.encode(), verify.PROGRAM: b"p" + target.encode(), verify.BUNDLE: b"c",
-             "licenses/BUILD-INFO.json": json.dumps({"target": target, "source_sha": source, "tooling_sha": TOOLING}).encode()}
+             "licenses/BUILD-INFO.json": json.dumps({"target": target, "source_sha": source, "tooling_sha": TOOLING, "tools": TOOLS[target.split("-")[0]]}).encode()}
     with tarfile.open(path, "w:gz") as t:
         for name, data in files.items():
             info = tarfile.TarInfo(name)
@@ -35,7 +59,7 @@ def make_input(directory):
         path = os.path.join(directory, target, name)
         programs = make_archive(path, target)
         receipt = dict(copy.deepcopy(EXPECTED), product="nokori-meter", target=target, archive=name, sha256=sha256_file(path), programs=programs,
-                       checks={"controls": 30, "suite": 616, "relinked": True, "runtime": {"launcher": 5}})
+                       tools=TOOLS[target.split("-")[0]], checks=checks(target))
         with open(path + ".receipt.json", "w") as f:
             json.dump(receipt, f)
 
@@ -49,7 +73,7 @@ class Collect(unittest.TestCase):
         make_input(self.input)
 
     def collect(self, **other):
-        return collect.collect(self.input, self.bundle, os.path.join(self.dir, "evidence"), dict(EXPECTED, **other))
+        return collect.collect(self.input, self.bundle, os.path.join(self.dir, "evidence"), dict(EXPECTED, **other), examine)
 
     def file(self, target, end=""):
         return os.path.join(self.input, target, package.asset_name("v1.0.0", target) + end)
@@ -108,16 +132,46 @@ class Collect(unittest.TestCase):
                 with open(self.file("linux-arm64", ".receipt.json"), "w") as f:
                     f.write(held)
 
-    def test_refuses_receipts_that_show_no_checks(self):
-        for name, change in {"none": lambda r: r.pop("checks"), "no controls": lambda r: r["checks"].update(controls=0), "no suite": lambda r: r["checks"].pop("suite"),
-                             "true is no number": lambda r: r["checks"].update(suite=True), "not relinked": lambda r: r["checks"].update(relinked="yes"),
-                             "nothing run": lambda r: r["checks"].update(runtime={})}.items():
+    def refuses_each(self, target, says, changes):
+        path = self.file(target, ".receipt.json")
+        with open(path) as f:
+            held = f.read()
+        for name, change in changes.items():
             with self.subTest(name):
-                held = open(self.file("linux-arm64", ".receipt.json")).read()
-                self.receipt("linux-arm64", change)
-                self.refused("does not say what was checked")
-                with open(self.file("linux-arm64", ".receipt.json"), "w") as f:
+                self.receipt(target, change)
+                self.refused(says)
+                with open(path, "w") as f:
                     f.write(held)
+
+    def test_refuses_a_receipt_without_every_check(self):
+        c = lambda change: lambda r: change(r["checks"])
+        ran = lambda change: lambda r: change(r["checks"]["runtime"])
+        self.refuses_each("linux-arm64", "does not show all checks", {
+            "none": lambda r: r.pop("checks"), "numbers in the place of names": c(lambda k: k.update(controls=44, suite=616, relinked=True)),
+            "only a launcher with nothing": c(lambda k: k.update(runtime={"launcher": 0})), "only the launcher": c(lambda k: k.update(runtime={"launcher": list(runtime.LAUNCHER)})),
+            "a planted fault less": c(lambda k: k["controls"].pop()), "no planted fault": c(lambda k: k.update(controls=[])), "no notices": c(lambda k: k.pop("notices")), "notices without a checksum": c(lambda k: k.update(notices=True)),
+            "not relinked": c(lambda k: k.update(relinked=[])), "half a suite": c(lambda k: k.update(suite=k["suite"][:300])), "a test twice": c(lambda k: k["suite"].append(k["suite"][0])),
+            "more than is known": c(lambda k: k.update(more=[])), "a system less": ran(lambda r: r.pop("debian-10")), "another system": ran(lambda r: r.update({"debian-11": r.pop("debian-10")})),
+            "no trust": ran(lambda r: r["debian-10"].pop("trust")), "a trust case less": ran(lambda r: r["debian-10"]["trust"].pop()), "commands in another order": ran(lambda r: r["alpine-3.23"]["commands"].reverse()),
+            "no login": ran(lambda r: r["ubuntu-16.04"].update(claude=[])), "a test of the command less": ran(lambda r: r["ubuntu-16.04"]["suite"].pop()), "a system that is a number": ran(lambda r: r.update({"debian-10": 60}))})
+
+    def test_refuses_a_receipt_without_its_tools(self):
+        t = lambda change: lambda r: change(r["tools"])
+        self.refuses_each("linux-x64", "", {"none": lambda r: r.pop("tools"), "empty": lambda r: r.update(tools={}), "no compiler": t(lambda k: k.pop("ghc")), "another compiler": t(lambda k: k.update(ghc="GHC, version 9.10.2")),
+                                            "an empty one": t(lambda k: k.update(c="")), "macOS on Linux": lambda r: r.update(tools=TOOLS["macos"]), "no packages": t(lambda k: k.update({"alpine-packages": {}})),
+                                            "a C library that was not read": t(lambda k: k["alpine-packages"].update(musl="1.2.6-r0"))})
+
+    def test_refuses_an_archive_that_was_built_or_annotated_otherwise(self):
+        for what, says in ((lambda p, t, n: (p, dict(t, c="cc 2"), n), "other tools"), (lambda p, t, n: (p, t, "d" * 64), "the notices in the archive"), (lambda p, t, n: (dict(p, **{verify.PROGRAM: "0" * 64}), t, n), "not those of its receipt")):
+            with self.subTest(says), self.assertRaises(Refused) as e:
+                collect.collect(self.input, self.bundle, os.path.join(self.dir, "evidence"), EXPECTED, lambda path, target: what(*examine(path, target)))
+            self.assertIn(says, str(e.exception))
+
+    def test_refuses_targets_that_ran_other_tests(self):
+        def other(r):
+            r["checks"]["suite"][-1] = "nokori.other.renamed"
+        self.receipt("macos-x64", other)
+        self.refused("the test suites of the targets are not the same: nokori.other.")
 
     def test_refuses_changed_bytes(self):
         with open(self.file("macos-arm64"), "ab") as f:
@@ -127,11 +181,6 @@ class Collect(unittest.TestCase):
     def test_refuses_other_programs_than_the_receipt_names(self):
         self.receipt("macos-arm64", lambda r: r["programs"].update({verify.PROGRAM: "0" * 64}))
         self.refused("not those of its receipt")
-
-    def test_refuses_an_archive_that_says_it_is_another(self):
-        programs = make_archive(self.file("macos-arm64"), "macos-arm64", source="d" * 40)
-        self.receipt("macos-arm64", lambda r: r.update(sha256=sha256_file(self.file("macos-arm64")), programs=programs))
-        self.refused("says it is another build")
 
     def test_refuses_a_receipt_that_is_no_json(self):
         for text in ("", "{", "[]", "null", "NaN"):
