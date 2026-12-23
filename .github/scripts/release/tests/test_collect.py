@@ -26,7 +26,7 @@ NOTICES = "c" * 64
 def checks(target):
     """Everything that belongs to a target, as check.py lists it."""
     place = {"commands": list(runtime.COMMANDS), "trust": list(runtime.TRUST), "claude": list(runtime.CLAUDE), "suite": SUITE[:34]}
-    return copy.deepcopy({"controls": [n for n, _c, _r in controls.planted(target)], "notices": NOTICES, "suite": SUITE, "relinked": list(runtime.RELINKED),
+    return copy.deepcopy({"controls": controls.names(target), "notices": NOTICES, "suite": SUITE, "relinked": list(runtime.RELINKED),
                           "runtime": dict({"launcher": list(runtime.LAUNCHER)}, **{name: place for name, _image in runtime.places(target)})})
 
 

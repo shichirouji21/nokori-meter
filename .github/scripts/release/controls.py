@@ -154,6 +154,37 @@ def planted(target):
     return faults
 
 
+def forgotten(target):
+    """Obligations that the producer of the notices forgets: it neither writes nor expects them. (name, path)"""
+    paths = sorted(dict(verify.REQUIRED, **(verify.REQUIRED_ON_LINUX if target.startswith("linux-") else {})))
+    return [("forgotten by the producer: " + p, p) for p in paths]
+
+
+def names(target):
+    return [n for n, _change, _reason in planted(target)] + [n for n, _path in forgotten(target)]
+
+
+def run_forgotten(good, scratch, target):
+    """The notices are made and compared by a producer that has lost one of them; verify.check_required still finds it."""
+    tree = os.path.join(scratch, "forgotten")
+    shutil.copytree(good, tree)
+    for name, path in forgotten(target):
+        file = os.path.join(tree, "licenses", path)
+        with open(file, "rb") as f:
+            held = f.read()
+        os.remove(file)
+        try:
+            verify.check_required(tree, target)
+        except Refused as e:
+            require("required, and not there: licenses/" + path in str(e), "control %r was refused for another reason: %s" % (name, e))
+        else:
+            raise Refused("control %r was accepted" % name)
+        with open(file, "wb") as f:
+            f.write(held)
+    verify.check_required(tree, target)
+    shutil.rmtree(tree)
+
+
 def run_controls(good, scratch, target, check):
     """`check` accepts the good tree and refuses every planted fault with its reason. Returns the names."""
     check(good)
@@ -171,5 +202,7 @@ def run_controls(good, scratch, target, check):
             raise Refused("control %r was accepted" % name)
         done.append(name)
     shutil.rmtree(os.path.join(scratch, "tree"), ignore_errors=True)
-    require(len(done) == len(set(done)) and done, "the controls did not run")
+    run_forgotten(good, scratch, target)
+    done += [n for n, _path in forgotten(target)]
+    require(len(done) == len(set(done)) and done == names(target), "the controls did not run")
     return done

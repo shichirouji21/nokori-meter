@@ -65,7 +65,7 @@ def check_checks(checks, target):
     lacks = lambda what: "the receipt for %s does not show all checks: %s" % (target, what)
     names = lambda v: isinstance(v, list) and all(isinstance(n, str) and n for n in v) and len(set(v)) == len(v)
     require(isinstance(checks, dict) and set(checks) == {"controls", "notices", "suite", "relinked", "runtime"}, lacks("the parts"))
-    require(checks["controls"] == [n for n, _change, _reason in controls.planted(target)], lacks("the planted faults"))
+    require(checks["controls"] == controls.names(target), lacks("the planted faults"))
     require(isinstance(checks["notices"], str) and SHA256.fullmatch(checks["notices"]), lacks("the notices"))
     require(checks["relinked"] == list(runtime.RELINKED), lacks("the relinked program"))
     suite, ran = checks["suite"], checks["runtime"]

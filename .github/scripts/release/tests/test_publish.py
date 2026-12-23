@@ -116,8 +116,7 @@ class World:
         release.update(draft=False, published_at="2026-12-23T12:00:00Z", latest="--latest" in argv)
 
     def gh_workflow_run(self, argv, option):
-        given = dict({k: "" for k in ("release_tag", "expected_source_sha", "expected_tooling_sha", "expected_release_id", "expected_manifest_sha256")}, waive_age="false",
-                     **{})
+        given = dict({k: "" for k in ("release_tag", "expected_source_sha", "expected_tooling_sha", "expected_release_id", "expected_manifest_sha256", "request")}, waive_age="false")
         given.update(argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "-f")
         self.start(given)
         return "started\nhttps://github.com/%s/actions/runs/%d\n" % (REPO, self.runs[-1]["id"])
@@ -290,7 +289,7 @@ class Tooling(Case):
         self.assertEqual(self.w.held("tooling"), self.w.commit)
         self.do("tooling", "--commit", new)
         self.do("build")
-        self.assertIn("source=%s tooling=%s" % (self.w.commit, new), self.w.runs[-1]["display_title"])
+        self.assertEqual([self.w.held("run")["inputs"][k] for k in ("expected_source_sha", "expected_tooling_sha")], [self.w.commit, new])
         self.w.finish_build()
         self.do("wait")
         self.do("keep")
@@ -510,7 +509,7 @@ class Refusals(Case):
             self.do("verify", "--waive-age", code=1, says="in a rehearsal only")
         write_text(record, json.dumps(held))
         self.do("verify", "--waive-age")
-        self.assertTrue(self.w.runs[-1]["display_title"].endswith("waive=true"))
+        self.assertEqual(self.w.held("run")["inputs"]["waive_age"], "true")
 
     def test_results_of_something_else_give_no_verdict(self):
         changes = {"another manifest": lambda t, f: f.update(manifest_sha256="0" * 64), "another target": lambda t, f: f.update(target="linux-x64"), "another time": lambda t, f: f.update(published_at="2026-12-22T00:00:00Z"),

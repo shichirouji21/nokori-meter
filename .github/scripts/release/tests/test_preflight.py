@@ -3,12 +3,13 @@ import shutil
 import tempfile
 import unittest
 
+import github
 import preflight
 from common import Refused
 
 HEAD, TAGGED, OTHER, KEPT = "a" * 40, "b" * 40, "c" * 40, "d" * 64
 REAL = "shichirouji21/nokori-meter"
-NOTHING = dict(event="workflow_dispatch", repository=REAL, ref="refs/heads/main", sha=HEAD, default_branch="main", pr_sha="", pr_repo="", action="", tag="", source="", tooling="", manifest="", release_id="", waive_age=False)
+NOTHING = dict(event="workflow_dispatch", repository=REAL, ref="refs/heads/main", sha=HEAD, default_branch="main", pr_sha="", pr_repo="", action="", tag="", source="", tooling="", manifest="", release_id="", request="", waive_age=False)
 ATTACH = dict(action="build-and-attach", tag="v1.0.0", source=TAGGED, tooling=HEAD, release_id="123")
 VERIFY = dict(action="verify-published", tag="v1.0.0", source=TAGGED, tooling=HEAD, manifest=KEPT)
 PULL = dict(event="pull_request", ref="refs/pull/2/merge", pr_sha=OTHER, pr_repo="somebody/nokori-meter")
@@ -19,12 +20,32 @@ class Decide(unittest.TestCase):
         given = dict(NOTHING)
         for c in changes:
             given.update(c)
+        if given["action"] in ("build-and-attach", "verify-published") and not any("request" in c for c in changes):
+            given["request"] = self.request(given)
 
         def commit_of_tag(tag):
             if tag not in tags:
                 raise Refused("no tag")
             return tags[tag]
         return preflight.decide(given, commit_of_tag)
+
+    def request(self, given):
+        inputs = [given[k] for k in ("action", "tag", "source", "tooling", "release_id", "manifest")] + ["true" if given["waive_age"] else "false"]
+        return github.request_of("0123abcd", dict(zip(github.INPUTS, inputs)))
+
+    def test_a_request_stands_for_its_inputs_only(self):
+        for base in (ATTACH, VERIFY):
+            right = self.request(dict(NOTHING, **base))
+            self.decide(base, dict(request=right))
+            wrong = ["", right[:-1], right.upper(), "0123abce" + right[8:], self.request(dict(NOTHING, **ATTACH, **{})) if base is VERIFY else self.request(dict(NOTHING, **VERIFY))]
+            for request in wrong:
+                with self.subTest(action=base["action"], request=request), self.assertRaises(Refused):
+                    self.decide(base, dict(request=request))
+        # The same name of a run, but another draft, manifest or waiver behind it.
+        for base, other in ((ATTACH, dict(release_id="124")), (VERIFY, dict(manifest="e" * 64)), (VERIFY, dict(waive_age=True, repository="o/rehearsal"))):
+            with self.subTest(other), self.assertRaises(Refused) as e:
+                self.decide(base, other, dict(request=self.request(dict(NOTHING, **base))))
+            self.assertIn("was not made for these inputs", str(e.exception))
 
     def test_a_pull_request_builds_its_own_head_and_not_the_merge(self):
         d = self.decide(PULL)

@@ -38,7 +38,7 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 | Check | What it shows |
 | --- | --- |
 | `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
-| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no path of a build machine; every source against its pin or commit; every notice made again from those sources and compared byte for byte |
+| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no path of a build machine; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
 | `controls.py` | faults planted in copies of the real archive, each refused for its own reason |
 | `runtime.py` | the launcher; versions, help and errors through every kind of link; which certificates are used, with and without the variables, and that a broken choice fails closed; Claude's login with a stand-in; the executable-level tests of the repository |
 | the whole test suite | the program's own tests, built from the locked packages, on this platform |

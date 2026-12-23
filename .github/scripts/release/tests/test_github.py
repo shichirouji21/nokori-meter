@@ -249,15 +249,17 @@ class Run(Case):
         return r
 
     INPUTS = {"action": "verify-published", "release_tag": TAG, "expected_source_sha": COMMIT, "expected_tooling_sha": "e" * 40, "expected_release_id": "", "expected_manifest_sha256": "d" * 64, "waive_age": "false"}
+    INPUTS["request"] = github.request_of("0123abcd", INPUTS)
 
     def find(self, **how):
         return self.api.run(self.INPUTS, self.TOOLING, **how)
 
     def test_a_run_with_one_other_input_is_another_run(self):
         self.started(7)
-        for name in self.INPUTS:
+        for name in github.INPUTS:
             with self.subTest(name):
-                self.started(8, display_title=github.title_of(dict(self.INPUTS, **{name: "other"})))
+                other = dict(self.INPUTS, **{name: "other"})
+                self.started(8, display_title=github.title_of(dict(other, request=github.request_of("0123abcd", other))))
                 self.assertEqual(self.find(since=self.SINCE)["id"], 7)
                 self.refused("run 8 is", self.find, run_id="8")
                 self.runs.pop(0)

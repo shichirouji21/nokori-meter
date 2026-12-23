@@ -10,8 +10,8 @@
 # No run makes a tag or a release, publishes, replaces or deletes anything. Only the jobs `draft` and `attach` can
 # write; they run the reviewed scripts and nothing of an archive, a tag's checkout or a pull request.
 name: Portable Release Assets
-# All inputs are in the name. GitHub shows them nowhere else, and publish.py knows its runs by them.
-run-name: "${{ github.event_name == 'pull_request' && format('candidate {0}', github.event.pull_request.head.sha) || format('{0} tag={1} source={2} tooling={3} draft={4} manifest={5} waive={6}', inputs.action, inputs.release_tag, inputs.expected_source_sha, inputs.expected_tooling_sha, inputs.expected_release_id, inputs.expected_manifest_sha256, inputs.waive_age) }}"
+# publish.py knows its runs by the last part: it stands for one dispatch with its inputs, and preflight.py checks that.
+run-name: "${{ github.event_name == 'pull_request' && format('candidate {0}', github.event.pull_request.head.sha) || format('{0} {1} {2}', inputs.action, inputs.release_tag, inputs.request) }}"
 
 on:
   pull_request:
@@ -41,6 +41,10 @@ on:
         default: ""
       expected_release_id:
         description: Number of the empty draft that the files are for (build-and-attach only)
+        type: string
+        default: ""
+      request:
+        description: What publish.py made for these inputs (optional for build)
         type: string
         default: ""
       waive_age:
@@ -98,6 +102,7 @@ jobs:
           INPUT_TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
           INPUT_MANIFEST: ${{ inputs.expected_manifest_sha256 }}
           INPUT_RELEASE_ID: ${{ inputs.expected_release_id }}
+          INPUT_REQUEST: ${{ inputs.request }}
           INPUT_WAIVE_AGE: ${{ inputs.waive_age }}
         run: |
           python3 -B "$SCRIPTS/preflight.py" decide > "$RUNNER_TEMP/decided"

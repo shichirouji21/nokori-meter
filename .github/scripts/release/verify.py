@@ -92,6 +92,43 @@ def check_sources(tree, checkout, source_sha, tooling_sha, version):
         require(same_content(scripts, os.path.join(sources, "release-scripts.tar.gz")), "the release scripts are not those of %s" % tooling_sha)
 
 
+# What has to be there whatever inventory.py says, and words that it has to have. Written down from the licences and not
+# computed, so that something that the producer forgets is missed here.
+REQUIRED = {
+    "NOTICE.md": ("LGPL", "Mozilla Public License 2.0", "RELINKING.md"),
+    "RELINKING.md": ("LGPL, version 3 or later", "gmp-6.3.0.tar.xz", "build.py build", "libexec/nokori-meter/nokori"),
+    "COMPONENTS.tsv": ("gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later", "mozilla-ca-certificates\t2026-12-03\tMPL-2.0"),
+    "nokori-meter/LICENSE": ("MIT License", "shichirouji21"),
+    "gmp/COPYING.LESSERv3": ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007", "Combined Works"),
+    "gmp/COPYINGv3": ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"),
+    "gmp/COPYINGv2": ("GNU GENERAL PUBLIC LICENSE", "Version 2, June 1991"),
+    "mozilla-ca-certificates/LICENSE": ("Mozilla Public License Version 2.0",),
+    "works/xxHash/LICENSE": ("Yann Collet",), "works/md5-plumb/LICENSE": ("Colin Plumb",), "works/singletons/LICENSE": ("Richard Eisenberg",), "works/lens/LICENSE": ("Edward Kmett",),
+    "works/unicode-character-database/LICENSE": ("UNICODE LICENSE V3",), "works/unicode-data-ghc/LICENSE": ("Composewell",), "works/bsd-execvp/LICENSE": ("Regents of the University of California",),
+    "works/cc0/LICENSE": ("CC0 1.0 Universal",), "haskell/toml-parser-templates/LICENSE-alex": ("Simon Marlow",), "haskell/toml-parser-templates/LICENSE-happy": ("Simon Marlow",),
+    "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt": ("Google Inc.", "Cryptography Research, Inc.", "The Android Open Source Project", "Samuel Neves"),
+    "haskell/unix-time-0.4.17/NOTICES-IN-SOURCE.txt": ("The FreeBSD Foundation", "Nexenta Systems", "Kungliga Tekniska"),
+    "haskell/streaming-commons-0.2.3.1/NOTICES-IN-SOURCE.txt": ("hoehrmann.de",), "haskell/hashable-1.5.1.0/NOTICES-IN-SOURCE.txt": ("Yann Collet",),
+}
+REQUIRED_ON_LINUX = {
+    "works/musl/LICENSE": ("Rich Felker", "MIT license"), "works/libffi/LICENSE": ("libffi", "Anthony Green"), "works/dlmalloc/LICENSE": ("Doug Lea",), "works/llvm-elf-relocations/LICENSE": ("University of Illinois",),
+    "works/gcc-runtime/COPYING.RUNTIME": ("GCC RUNTIME LIBRARY EXCEPTION",), "works/gcc-runtime/COPYING3": ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"),
+}
+
+
+def check_required(tree, target):
+    for path, words in dict(REQUIRED, **(REQUIRED_ON_LINUX if target.startswith("linux-") else {})).items():
+        file = os.path.join(tree, "licenses", path)
+        require(os.path.isfile(file), "required, and not there: licenses/%s" % path)
+        with open(file, encoding="utf-8", errors="replace") as f:
+            text = re.sub(r"\s+", " ", f.read())
+        absent = [w for w in words if re.sub(r"\s+", " ", w) not in text]
+        require(not absent, "licenses/%s does not have the words %r" % (path, absent))
+    for p in lock.read_lock():
+        place = os.path.join(tree, "licenses/haskell/%s-%s" % (p.name, p.version))
+        require(p.use != "program" or os.path.isdir(place) and any(re.match(r"(licen[cs]e|copying)", n, re.I) for n in os.listdir(place)), "required, and not there: a licence of %s" % p.name)
+
+
 def same_content(one, other):
     """Two .tar.gz files hold the same archive. How it is compressed depends on the machine."""
     try:
@@ -157,6 +194,7 @@ def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout):
     check_trust(tree)
     check_sources(tree, checkout, source_sha, tooling_sha, version)
     notices = check_licences(tree, target, version, checkout)
+    check_required(tree, target)
     info = check_info(tree, target, version, state, source_sha, tooling_sha)
     build.check_tools(info["tools"], target)
     check_signatures(tree, target)

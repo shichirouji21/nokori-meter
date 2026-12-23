@@ -79,9 +79,13 @@ class Workflow(unittest.TestCase):
     def test_the_publishers_script_is_not_run_here(self):
         self.assertNotIn("$SCRIPTS/publish.py", self.text)
 
-    def test_every_input_is_in_the_name_of_a_run(self):
+    def test_every_input_is_behind_the_name_of_a_run(self):
         inputs = set(re.findall(r"^      (\w+):$", self.text.split("    inputs:\n", 1)[1].split("\npermissions:", 1)[0], re.M))
-        self.assertEqual(set(re.findall(r"inputs\.(\w+)", re.search(r"^run-name: (.*)$", self.text, re.M).group(1))), inputs)
+        self.assertEqual(inputs, set(github.INPUTS) | {"request"})
+        name = re.search(r"^run-name: (.*)$", self.text, re.M).group(1)
+        self.assertIn("inputs.request", name)
+        given = set(re.findall(r"^          INPUT_\w+: \$\{\{ inputs\.(\w+) \}\}$", self.jobs["preflight"], re.M))
+        self.assertEqual(given, inputs, "preflight does not see every input")
 
     def test_the_name_of_a_run_is_the_one_that_is_looked_for(self):
         name = re.search(r"^run-name: (.*)$", self.text, re.M).group(1)

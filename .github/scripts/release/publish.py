@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -245,9 +246,10 @@ def inputs_of(r, action, waive=False):
 
 
 def dispatch(r, remote, given, pause=5):
-    """Starts one run, or finds the one that was begun with the same inputs. Returns its number."""
+    """Starts one run, or finds the one that was begun with the same inputs. Returns its number and inputs."""
     begun = r.get("run begun")
-    if not begun or begun["inputs"] != given:
+    if not begun or {k: v for k, v in begun["inputs"].items() if k != "request"} != given:
+        given = dict(given, request=github.request_of(secrets.token_hex(4), given))
         begun = {"inputs": given, "since": now()}
         r.note(**{"run begun": begun})
         flags = [x for k, v in given.items() if v for x in ("-f", "%s=%s" % (k, v))]
@@ -256,12 +258,12 @@ def dispatch(r, remote, given, pause=5):
         if address:
             found = remote.hub.run(given, r["tooling"], run_id=address.group(1))
             r.forget("run begun")
-            return found["id"]
+            return {"id": found["id"], "inputs": given}
     for tries in range(12):
         try:
-            found = remote.hub.run(given, r["tooling"], since=begun["since"])
+            found = remote.hub.run(begun["inputs"], r["tooling"], since=begun["since"])
             r.forget("run begun")
-            return found["id"]
+            return {"id": found["id"], "inputs": begun["inputs"]}
         except Refused as e:
             if tries == 11 or not str(e).startswith("0 runs"):
                 raise
@@ -276,7 +278,7 @@ def build(r, remote, a):
     require(not before or a.again, "the run %s failed; with the owner's agreement use `rerun`, or --again for another run" % (before or {}).get("id"))
     number = remote.hub.draft(r["tag"], r["commit"])
     require(number == r["release"], "the empty draft is %s, not %s" % (number, r["release"]))
-    r.note(run={"mode": "build-and-attach", "id": dispatch(r, remote, inputs_of(r, "build-and-attach")), "inputs": inputs_of(r, "build-and-attach")})
+    r.note(run=dict(dispatch(r, remote, inputs_of(r, "build-and-attach")), mode="build-and-attach"))
     return "started the run %s" % r["run"]["id"]
 
 
@@ -286,8 +288,7 @@ def verify(r, remote, a):
     remote.as_recorded()
     before = r.get("run")
     require(not before or before.get("conclusion") is not None, "the run %s is not finished" % (before or {}).get("id"))
-    given = inputs_of(r, "verify-published", a.waive_age)
-    r.note(run={"mode": "verify-published", "id": dispatch(r, remote, given), "inputs": given})
+    r.note(run=dict(dispatch(r, remote, inputs_of(r, "verify-published", a.waive_age)), mode="verify-published"))
     return "started the run %s" % r["run"]["id"]
 
 

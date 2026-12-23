@@ -89,7 +89,7 @@ python3 .github/scripts/release/publish.py build --record "$RECORD" &&
   python3 .github/scripts/release/publish.py keep --record "$RECORD"
 ```
 
-`build` starts the workflow for this commit, these scripts and this draft, and prints the number of the run. A run is known by all of its inputs, never by being the newest. `wait` ends when the run has ended, and refuses when any of the eight jobs `preflight`, `draft`, `build` (four), `collect` and `attach` was not good. The four builds take most of the time.
+`build` starts the workflow for this commit, these scripts and this draft, and prints the number of the run. It gives each run a short value of its own, which stands for its inputs and is part of its name; the workflow refuses a value that does not fit its inputs. A run is known by that, never by being the newest. `wait` ends when the run has ended, and refuses when any of the eight jobs `preflight`, `draft`, `build` (four), `collect` and `attach` was not good. The four builds take most of the time.
 
 `keep` puts the five files, the receipts and the evidence of the run into the record. The public release is measured against them, and GitHub deletes them after 90 days. It prints `SHA256SUMS` and the checksum of `SHA256SUMS` itself, which the summary of the run shows as well.
 

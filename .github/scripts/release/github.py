@@ -123,7 +123,7 @@ class GitHub:
     # ---- runs of the release workflow
 
     def run(self, inputs, tooling, run_id=None, since=None):
-        """The one run that was started with exactly these inputs. A run is known by what it is, never by being the newest."""
+        """The one run of this dispatch. A run is known by what it is, never by being the newest."""
         title = title_of(inputs)
         fits = lambda r: (r.get("path") or "").split("@")[0] == WORKFLOW and r.get("event") == "workflow_dispatch" and r.get("head_sha") == tooling \
             and r.get("display_title") == title and (r.get("repository") or {}).get("full_name") == self.repo
@@ -186,9 +186,19 @@ class GitHub:
         check_release(self.release(release_id), tag, release_id, digests, draft)
 
 
+INPUTS = ("action", "release_tag", "expected_source_sha", "expected_tooling_sha", "expected_release_id", "expected_manifest_sha256", "waive_age")
+
+
+def request_of(once, inputs):
+    """A short value that stands for one dispatch with exactly these inputs. GitHub shows no inputs of a run, and may
+    cut a long name; this value is in the name, and preflight.py refuses a run whose inputs do not give it."""
+    require(re.fullmatch(r"[0-9a-f]{8}", once), "not a number for one use: %r" % once)
+    return "%s-%s" % (once, sha256_bytes(json.dumps([once] + [inputs[k] for k in INPUTS]).encode("utf-8"))[:16])
+
+
 def title_of(inputs):
-    """The name that the workflow gives a run, with all of its inputs (run-name in the workflow file)."""
-    return "%s tag=%s source=%s tooling=%s draft=%s manifest=%s waive=%s" % tuple(inputs[k] for k in ("action", "release_tag", "expected_source_sha", "expected_tooling_sha", "expected_release_id", "expected_manifest_sha256", "waive_age"))
+    """The name that the workflow gives a run (run-name in the workflow file)."""
+    return "%s %s %s" % (inputs["action"], inputs["release_tag"], inputs["request"])
 
 
 def files_of(bundle, tag):

@@ -28,7 +28,7 @@ def decide(given, commit_of_tag):
     """What this run does. `commit_of_tag` asks GitHub for the commit of an annotated tag."""
     event, head = given["event"], given["sha"]
     if event == "pull_request":
-        require(not any(given[k] for k in ("action", "tag", "source", "tooling", "manifest", "release_id", "waive_age")), "a pull request brings no inputs")
+        require(not any(given[k] for k in ("action", "tag", "source", "tooling", "manifest", "release_id", "request", "waive_age")), "a pull request brings no inputs")
         require(COMMIT.fullmatch(given["pr_sha"]) and given["pr_repo"], "the pull request has no head")
         return {"mode": "build", "state": "candidate", "source_sha": given["pr_sha"], "source_repo": given["pr_repo"], "tooling_sha": given["pr_sha"], "tooling_repo": given["pr_repo"], "waive_age": ""}
     require(event == "workflow_dispatch", "no run for the event %s" % event)
@@ -48,6 +48,9 @@ def decide(given, commit_of_tag):
     if mode == "verify-published":
         require(re.fullmatch(r"[0-9a-f]{64}", given["manifest"]), "verify-published needs expected_manifest_sha256, kept from before the publication")
         require(not given["waive_age"] or given["repository"] != documented.REPOSITORY, "the age limit is not waived for %s" % documented.REPOSITORY)
+    if mode != "build" or given["request"]:
+        inputs = dict(zip(github.INPUTS, (mode, tag, given["source"], given["tooling"], given["release_id"], given["manifest"], "true" if given["waive_age"] else "false")))
+        require(given["request"] == github.request_of(given["request"][:8], inputs), "the request %r was not made for these inputs" % given["request"])
     source = head
     if tag:
         require(re.fullmatch(r"v\d+\.\d+\.\d+", tag), "not a release tag: %r" % tag)
@@ -60,7 +63,7 @@ def decide(given, commit_of_tag):
 
 def read(env):
     names = {"event": "GITHUB_EVENT_NAME", "repository": "GITHUB_REPOSITORY", "ref": "GITHUB_REF", "sha": "GITHUB_SHA", "default_branch": "DEFAULT_BRANCH", "pr_sha": "PR_HEAD_SHA",
-             "pr_repo": "PR_HEAD_REPO", "action": "INPUT_ACTION", "tag": "INPUT_TAG", "source": "INPUT_SOURCE_SHA", "tooling": "INPUT_TOOLING_SHA", "manifest": "INPUT_MANIFEST", "release_id": "INPUT_RELEASE_ID", "waive_age": "INPUT_WAIVE_AGE"}
+             "pr_repo": "PR_HEAD_REPO", "action": "INPUT_ACTION", "tag": "INPUT_TAG", "source": "INPUT_SOURCE_SHA", "tooling": "INPUT_TOOLING_SHA", "manifest": "INPUT_MANIFEST", "release_id": "INPUT_RELEASE_ID", "request": "INPUT_REQUEST", "waive_age": "INPUT_WAIVE_AGE"}
     given = {k: env.get(v, "") for k, v in names.items()}
     require(given["waive_age"] in ("", "false", "true"), "waive_age is %r" % given["waive_age"])
     given["waive_age"] = given["waive_age"] == "true"
