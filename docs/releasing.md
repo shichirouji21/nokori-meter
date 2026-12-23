@@ -6,12 +6,12 @@ You need Python 3.9 or later, `git` with your name and address configured, and [
 
 `publish.py` does the steps below, one for each command, and keeps a record of them. A command has worked only when its exit status is 0.
 
-Before each write it checks that the clone, the record and GitHub are still what was accepted, and it checks again afterwards. It sends each write once, to `https://api.github.com` and the repository of the record; the remotes of the clone and the settings of `gh` do not change that. GitHub offers no way to do several of these steps as one, so a change by somebody else between a check and a write is possible, and the check afterwards can only report it.
+Before each write it checks that the clone, the record and GitHub are still what was accepted, and it checks again afterwards. It sends each write once, to `https://api.github.com` and the repository of the record; the remotes of the clone and the settings of `gh` do not change that. GitHub cannot do several of these steps as one. Somebody else's change between a check and a write is therefore possible, and the check afterwards can only report it.
 
 Rules for the whole procedure:
 
 - Every step that writes (`tag`, `draft`, `build`, `rerun`, `publish`, `verify`) needs its own authorization by the owner of the repository. Say with `--authorization` who gave it, when and for what, in place of `WHO, WHEN, WHAT` below; this goes into the record. A green run or a merged pull request is not an authorization.
-- One person releases, with one record. Until the procedure is finished, nobody else changes `main`, the tag or the release, or starts the release workflow.
+- One person releases, with one record. Nobody else changes `main` until the release is public. Nobody else changes the tag or the release, or starts the release workflow, until the procedure is finished.
 - Nothing is ever moved, overwritten, forced or deleted: no tag, no release, no file of a release.
 - The tag is public from step 2 on. The release and its files are public from step 6 on, and final.
 
@@ -114,7 +114,7 @@ Show the owner the notes, the five files, the jobs, the comparison and the known
 python3 .github/scripts/release/publish.py publish --latest --record "$RECORD" --authorization "WHO, WHEN, WHAT"
 ```
 
-This inspects the draft once more and publishes the release with exactly that number. It changes nothing else about it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`.
+This inspects the draft once more and publishes it by its number, without changing anything else in it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`.
 
 ## 7. Verify what is public
 
@@ -132,7 +132,7 @@ On each of the four platforms the run installs the release by the commands of th
 
 ## 8. Finish
 
-- While the verdict is `INCOMPLETE`, the release is published and its verification is not complete. After the printed time, do step 7 again. Do not lift the client's age limit for this; `publish.py` and the workflow refuse to do that for this repository.
+- While the verdict is `INCOMPLETE`, the release is published and its verification is not complete. After the printed time, do step 7 again. If `main` has a newer commit by then, first make a clone at that commit and use `tooling --commit` with it. Do not lift the client's age limit for this; `publish.py` and the workflow refuse to do that for this repository.
 - Report separately: implemented, integrated, tagged, published, verified. Name the runs and attempts, the checksums, the verdict of each platform, and what is still pending with its time and owner.
 - Remove the clone. Keep the record.
 
@@ -168,7 +168,7 @@ python3 .github/scripts/release/publish.py settle --record "$RECORD"
 
 `settle` only reads. If GitHub has exactly what was to be written, it records that and closes the write. Go on with the next step. After the first of the two writes of `tag`, use `tag` again.
 
-If GitHub does not have it, the write stays open. This does not show that it was not done, or that it will not still arrive, however long you wait. Use `settle` again later, or show the owner the output of `settle` and `status`. Only the owner can decide to give the write up:
+If GitHub does not have it, the write stays open. It may still arrive, and no waiting time rules that out. Use `settle` again later, or show the owner the output of `settle` and `status`. Only the owner can decide to give the write up:
 
 ```bash
 python3 .github/scripts/release/publish.py abandon --record "$RECORD" --decision "WHO, WHEN, WHAT"
