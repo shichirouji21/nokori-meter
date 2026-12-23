@@ -192,7 +192,7 @@ jobs:
         run: |
           mkdir -p evidence
           cp "$RUNNER_TEMP/downloads/acquisitions.jsonl" evidence/ || true
-          cp "$RUNNER_TEMP/build/out/build.log" evidence/ || cp /private/tmp/nokori-meter-build/build.log evidence/ || true
+          cp "$RUNNER_TEMP/build/out/build.log" evidence/ || true
       - name: Keep the evidence, also of a failure
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

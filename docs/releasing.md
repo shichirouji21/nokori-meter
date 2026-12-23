@@ -44,9 +44,10 @@ python3 .github/scripts/release/identities.py approve collection-*.json > approv
 
 ## 1. Set the values and check the integration
 
-Fill in the accepted commit, all 40 digits, and the number of its pull request:
+Fill in the accepted commit, all 40 digits, and the number of its pull request. The first line makes a refusal count when its output also goes to a file:
 
 ```bash
+set -o pipefail
 REPO=shichirouji21/nokori-meter
 TAG=v1.0.0
 COMMIT=ACCEPTED_COMMIT
@@ -168,7 +169,7 @@ python3 -B .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG"
 python3 -B .github/scripts/release/identities.py check --approved "$RECORD/approved.json" --bundle "$RECORD/bundle" --tag "$TAG" | tee "$RECORD/identities"
 ```
 
-Both must end without a refusal. A program that is `UNKNOWN` is not known to be bad: the same commit can give another program when a build machine changed. But nobody has assessed it. Stop, leave the draft as it is, and give the comparison to the owner.
+Both must end with exit status 0. A program that is `UNKNOWN` is not known to be bad: the same commit can give another program when a build machine changed. But nobody has assessed it. Stop, leave the draft as it is, and give the comparison to the owner.
 
 Show the owner the notes, the five files, the jobs, the comparison and the known [limits](limits.md), unless the publication was already authorized with them.
 

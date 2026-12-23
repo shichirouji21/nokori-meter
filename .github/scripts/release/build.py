@@ -228,23 +228,30 @@ def build(target, downloads, source, out, work, gmp, no_network, again):
     require(not os.listdir(out), "%s is not empty" % out)
     os.mkdir(work, 0o700)
     b = Build(target, downloads, work)
+    try:
+        steps(b, source, out, gmp, no_network, again)
+    finally:
+        if os.path.exists(b.log):
+            shutil.copy(b.log, os.path.join(out, "build.log"))
+
+
+def steps(b, source, out, gmp, no_network, again):
     for name in ("home", "tmp", "cabal", "source"):
-        os.mkdir(os.path.join(work, name))
-    shutil.copytree(os.path.join(downloads, "packages"), os.path.join(work, "packages"))
+        os.mkdir(os.path.join(b.work, name))
+    shutil.copytree(os.path.join(b.downloads, "packages"), os.path.join(b.work, "packages"))
     b.run("tar", "-xf", source, "-C", b.source, "--strip-components=1")
     b.compiler(out)
     b.big_numbers(gmp or os.path.join(b.downloads, pins.GMP_SOURCE), "gmp")
     b.program("program", out, tests=True)
     b.launcher(out)
     write_json(os.path.join(out, "build-info.json"), {
-        "target": target, "network_denied": network_is_denied() if no_network else None, "tools": b.tools(),
+        "target": b.target, "network_denied": network_is_denied() if no_network else None, "tools": b.tools(),
         "gmp_source_sha256": sha256_file(gmp or os.path.join(b.downloads, pins.GMP_SOURCE)), "source_archive_sha256": sha256_file(source),
         "sha256": {name: sha256_file(os.path.join(out, name)) for name in ("nokori", "launcher", "nokori-test")}})
     if again:
         os.mkdir(os.path.join(out, "relinked"))
         b.big_numbers(again, "gmp-again")
         b.program("again", os.path.join(out, "relinked"), tests=False)
-    shutil.copy(b.log, os.path.join(out, "build.log"))
 
 
 def main():
