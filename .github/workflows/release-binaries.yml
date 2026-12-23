@@ -106,7 +106,8 @@ jobs:
           INPUT_WAIVE_AGE: ${{ inputs.waive_age }}
         run: |
           python3 -B "$SCRIPTS/preflight.py" decide > "$RUNNER_TEMP/decided"
-          test "$(git -C tooling rev-parse HEAD)" = "$(sed -n 's/^tooling_sha=//p' "$RUNNER_TEMP/decided")"
+          tooling=$(git -C tooling rev-parse HEAD)
+          grep -qxF "tooling_sha=$tooling" "$RUNNER_TEMP/decided"
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/decided"
       - name: Check out the source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +122,8 @@ jobs:
           INPUT_TAG: ${{ inputs.release_tag }}
           SOURCE_SHA: ${{ steps.decide.outputs.source_sha }}
         run: |
-          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
           python3 -B "$SCRIPTS/preflight.py" source source "$INPUT_TAG" > "$RUNNER_TEMP/source"
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/source"
 
@@ -149,7 +151,9 @@ jobs:
           TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
           RELEASE_ID: ${{ inputs.expected_release_id }}
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$GITHUB_SHA" && test "$GITHUB_SHA" = "$TOOLING_SHA"
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$TOOLING_SHA"
           id=$(python3 -B "$SCRIPTS/github.py" draft --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA")
           test "$id" = "$RELEASE_ID" || { echo "The draft of $TAG is $id, not $RELEASE_ID"; exit 1; }
 
@@ -191,8 +195,12 @@ jobs:
           persist-credentials: false
       - name: Build and pack
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA" && test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")" = "$TARGET"
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
+          host=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")
+          test "$host" = "$TARGET"
           python3 -B "$SCRIPTS/package.py" --source source --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" --tag "$TAG" --state "$STATE" \
             --downloads "$RUNNER_TEMP/downloads" --build "$RUNNER_TEMP/build" --dist dist
       - name: Check the archive
@@ -258,7 +266,10 @@ jobs:
       - name: Check the four receipts and make the five files
         id: collect
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA" && test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
           mkdir packed
           for directory in downloaded/*; do
             target=${directory#downloaded/packaged-}
@@ -313,8 +324,11 @@ jobs:
           RELEASE_ID: ${{ inputs.expected_release_id }}
           MANIFEST: ${{ needs.collect.outputs.manifest }}
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$GITHUB_SHA" && test "$GITHUB_SHA" = "$TOOLING_SHA"
-          test "$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)" = "$MANIFEST"
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$TOOLING_SHA"
+          manifest=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)
+          test "$manifest" = "$MANIFEST"
           python3 -B "$SCRIPTS/github.py" attach --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --id "$RELEASE_ID" --bundle bundle
           echo "The draft $RELEASE_ID holds the five files. It is not published." >> "$GITHUB_STEP_SUMMARY"
 
@@ -338,7 +352,8 @@ jobs:
           TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
           MANIFEST: ${{ inputs.expected_manifest_sha256 }}
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA"
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
           mkdir state
           python3 -B "$SCRIPTS/published.py" look --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" --out state/release.json
       - name: Keep the state of the release
@@ -390,8 +405,12 @@ jobs:
           path: state
       - name: Install by the documented commands, without a token, and check what is installed
         run: |
-          test "$(git -C tooling rev-parse HEAD)" = "$TOOLING_SHA" && test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")" = "$TARGET"
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
+          host=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")
+          test "$host" = "$TARGET"
           python3 -B "$SCRIPTS/published.py" install --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" \
             --state-of-release state/release.json --source source --tools "$RUNNER_TEMP/client" --evidence evidence ${WAIVE_AGE:+--waive-age} | tee result
           { echo "### $TARGET"; echo; sed 's/^/    /' result; } >> "$GITHUB_STEP_SUMMARY"

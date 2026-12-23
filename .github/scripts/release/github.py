@@ -43,12 +43,12 @@ class GitHub:
         self.repo, self.token, self.api, self.uploads = repo, token, api, uploads
         self.opener = urllib.request.build_opener(NoRedirect)
 
-    def request(self, method, url, accept="application/vnd.github+json", data=None, token=True):
+    def request(self, method, url, accept="application/vnd.github+json", data=None, token=True, content="application/octet-stream"):
         headers = {"Accept": accept, "User-Agent": "nokori-meter-release", "X-GitHub-Api-Version": "2022-11-28"}
         if token and self.token:
             headers["Authorization"] = "Bearer " + self.token
         if data is not None:
-            headers["Content-Type"] = "application/octet-stream"
+            headers["Content-Type"] = content
         try:
             with self.opener.open(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=300) as answer:
                 return answer.status, answer.headers, answer.read()
@@ -65,6 +65,12 @@ class GitHub:
             return json.loads(body)
         except ValueError:
             raise Refused("GitHub: GET %s answers something that is not JSON" % path)
+
+    def me(self):
+        """The name of this login."""
+        status, _headers, body = self.request("GET", self.api + "/user")
+        require(status == 200, "GitHub does not say whose login this is: %d" % status)
+        return json.loads(body)["login"]
 
     # ---- tags and releases
 
@@ -122,27 +128,26 @@ class GitHub:
 
     # ---- runs of the release workflow
 
-    def run(self, inputs, tooling, run_id=None, since=None):
-        """The one run of this dispatch. A run is known by what it is, never by being the newest."""
-        title = title_of(inputs)
-        fits = lambda r: (r.get("path") or "").split("@")[0] == WORKFLOW and r.get("event") == "workflow_dispatch" and r.get("head_sha") == tooling \
-            and r.get("display_title") == title and (r.get("repository") or {}).get("full_name") == self.repo
-        if run_id:
-            require(re.fullmatch(r"[1-9]\d*", str(run_id)), "not the id of a run: %r" % run_id)
-            found = self.get("actions/runs/%s" % run_id)
-            require(str(found.get("id")) == str(run_id) and fits(found), "run %s is %r of %s at %s, not %r at %s" % (run_id, found.get("display_title"), found.get("path"), found.get("head_sha"), title, tooling))
-            return found
-        require(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", since or ""), "a time like 2026-12-23T10:00:00Z is needed")
-        found, page = [], 1
-        while True:
-            held = self.get("actions/workflows/%s/runs?event=workflow_dispatch&created=%s&per_page=100&page=%d" % (WORKFLOW.rsplit("/", 1)[1], urllib.parse.quote(">=" + since), page))
-            require(isinstance(held.get("workflow_runs"), list) and page <= PAGES, "GitHub's list of runs cannot be read")
+    def run(self, inputs, tooling, run_id):
+        """A run of this dispatch with these scripts. A run is known by what it is, never by being the newest."""
+        require(re.fullmatch(r"[1-9]\d*", str(run_id)), "not the id of a run: %r" % run_id)
+        found, title = self.get("actions/runs/%s" % run_id), title_of(inputs)
+        fits = (found.get("path") or "").split("@")[0] == WORKFLOW and found.get("event") == "workflow_dispatch" and found.get("head_sha") == tooling \
+            and found.get("display_title") == title and (found.get("repository") or {}).get("full_name") == self.repo
+        require(str(found.get("id")) == str(run_id) and fits, "run %s is %r of %s at %s, not %r at %s" % (run_id, found.get("display_title"), found.get("path"), found.get("head_sha"), title, tooling))
+        return found
+
+    def runs(self, inputs, day):
+        """All runs with the name of this dispatch since a day."""
+        require(re.fullmatch(r"\d{4}-\d\d-\d\d", day or ""), "a day like 2026-12-23 is needed")
+        found = []
+        for page in range(1, PAGES + 1):
+            held = self.get("actions/workflows/%s/runs?event=workflow_dispatch&created=%s&per_page=100&page=%d" % (WORKFLOW.rsplit("/", 1)[1], urllib.parse.quote(">=" + day), page))
+            require(isinstance(held, dict) and isinstance(held.get("workflow_runs"), list), "GitHub's list of runs cannot be read")
             if not held["workflow_runs"]:
-                break
-            found += [r for r in held["workflow_runs"] if fits(r) and (r.get("created_at") or "") >= since]
-            page += 1
-        require(len(found) == 1, "%d runs %r at %s since %s; exactly one is needed" % (len(found), title, tooling, since))
-        return found[0]
+                return found
+            found += [r for r in held["workflow_runs"] if r.get("display_title") == title_of(inputs)]
+        raise Refused("GitHub's list of runs does not end")
 
     # ---- the one that writes
 

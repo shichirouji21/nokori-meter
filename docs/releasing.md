@@ -2,13 +2,16 @@
 
 How an authorized maintainer turns an accepted commit into a published release with its four archives, checks it, and recovers when a step fails.
 
-You need Python 3.9 or later, a `git` that can push to the repository, and [`gh`](https://cli.github.com/) signed in as someone who may write to it. [The packaging notes](../.github/scripts/release/README.md) explain how the archives are built and what the checks show.
+You need Python 3.9 or later, `git` with your name and address configured, and [`gh`](https://cli.github.com/) signed in to github.com as someone who may write to the repository. [The packaging notes](../.github/scripts/release/README.md) explain how the archives are built and what the checks show.
 
-`publish.py` does the steps below, one for each command, and keeps a record of them. Before it writes anything, it reads the state of GitHub again and refuses when something is not as the record says. A command has worked only when its exit status is 0.
+`publish.py` does the steps below, one for each command, and keeps a record of them. A command has worked only when its exit status is 0.
+
+Before each write it checks that the clone, the record and GitHub are still what was accepted, and it checks again afterwards. It sends each write once, to `https://api.github.com` and the repository of the record; the remotes of the clone and the settings of `gh` do not change that. GitHub offers no way to do several of these steps as one, so a change by somebody else between a check and a write is possible, and the check afterwards can only report it.
 
 Rules for the whole procedure:
 
-- Every step that writes (`tag`, `draft`, `build`, `rerun`, `publish`, `verify`) needs its own authorization by the owner of the repository. A green run or a merged pull request is not an authorization.
+- Every step that writes (`tag`, `draft`, `build`, `rerun`, `publish`, `verify`) needs its own authorization by the owner of the repository. Say with `--authorization` who gave it, when and for what, in place of `WHO, WHEN, WHAT` below; this goes into the record. A green run or a merged pull request is not an authorization.
+- One person releases, with one record. Until the procedure is finished, nobody else changes `main`, the tag or the release, or starts the release workflow.
 - Nothing is ever moved, overwritten, forced or deleted: no tag, no release, no file of a release.
 - The tag is public from step 2 on. The release and its files are public from step 6 on, and final.
 
@@ -68,15 +71,15 @@ This tests the scripts, checks the versions and documented commands of the commi
 ## 2. Tag the commit
 
 ```bash
-python3 .github/scripts/release/publish.py tag --record "$RECORD"
+python3 .github/scripts/release/publish.py tag --record "$RECORD" --authorization "WHO, WHEN, WHAT"
 ```
 
-This makes the annotated tag, pushes only that, and asks GitHub which commit it names. git uses the name and address that you have configured. If there are none, ask the owner instead of making them up.
+This makes the annotated tag on GitHub in two writes: the tag object, which nobody sees yet, and then the tag that names it. It does not push from your clone. The tag carries the name and address that git has configured. If there are none, the step refuses; ask the owner instead of making them up.
 
 ## 3. Create the empty draft
 
 ```bash
-python3 .github/scripts/release/publish.py draft --record "$RECORD"
+python3 .github/scripts/release/publish.py draft --record "$RECORD" --authorization "WHO, WHEN, WHAT"
 ```
 
 The notes are the version's section of the changelog; they are in `notes.md` in the record. The command prints the number of the draft.
@@ -84,7 +87,7 @@ The notes are the version's section of the changelog; they are in `notes.md` in 
 ## 4. Build, check and attach
 
 ```bash
-python3 .github/scripts/release/publish.py build --record "$RECORD" &&
+python3 .github/scripts/release/publish.py build --record "$RECORD" --authorization "WHO, WHEN, WHAT" &&
   python3 .github/scripts/release/publish.py wait --record "$RECORD" &&
   python3 .github/scripts/release/publish.py keep --record "$RECORD"
 ```
@@ -108,15 +111,15 @@ Show the owner the notes, the five files, the jobs, the comparison and the known
 ## 6. Publish
 
 ```bash
-python3 .github/scripts/release/publish.py publish --latest --record "$RECORD"
+python3 .github/scripts/release/publish.py publish --latest --record "$RECORD" --authorization "WHO, WHEN, WHAT"
 ```
 
-This inspects the draft once more, publishes it, and compares the public files and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`.
+This inspects the draft once more and publishes the release with exactly that number. It changes nothing else about it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`.
 
 ## 7. Verify what is public
 
 ```bash
-python3 .github/scripts/release/publish.py verify --record "$RECORD" &&
+python3 .github/scripts/release/publish.py verify --record "$RECORD" --authorization "WHO, WHEN, WHAT" &&
   python3 .github/scripts/release/publish.py wait --record "$RECORD" &&
   python3 .github/scripts/release/publish.py verdict --record "$RECORD"
 ```
@@ -139,22 +142,48 @@ First find out what is there. A command that ended with an error or without an a
 
 ### Take stock
 
-This only reads. It shows the record, the tag, the release with its files, and the last runs with their inputs:
+This only reads. It shows the record, the tag, the release with its files, and the last runs:
 
 ```bash
 python3 .github/scripts/release/publish.py status --record "$RECORD"
 ```
 
-`publish.py` notes in the record that a write has begun before it makes it. When the answer to a write was lost, use the same command again: it looks for exactly what it began and goes on with that. It does not write a second time by itself. If it says that GitHub has nothing of the kind, and `status` still says so some minutes later, use `draft` or `build` with `--again` to start once more.
+When there is no record yet, name the repository and the tag instead:
+
+```bash
+python3 .github/scripts/release/publish.py status --repo shichirouji21/nokori-meter --tag v1.0.0
+```
+
+`check --record "$RECORD"` makes the comparison that comes before each write, and nothing else. It names the first thing that is not as it was accepted.
 
 Anything that is there and is not from the record is a question for the owner. Do not begin a second record to get around a refusal.
+
+### When nobody knows whether a write was done
+
+`publish.py` saves in the record what it is about to write, before it sends it. If the answer is lost, or the program ends at that point, the write stays open. `status` shows it as `OPEN`, and all steps refuse until it is settled:
+
+```bash
+python3 .github/scripts/release/publish.py settle --record "$RECORD"
+```
+
+`settle` only reads. If GitHub has exactly what was to be written, it records that and closes the write. Go on with the next step. After the first of the two writes of `tag`, use `tag` again.
+
+If GitHub does not have it, the write stays open. This does not show that it was not done, or that it will not still arrive, however long you wait. Use `settle` again later, or show the owner the output of `settle` and `status`. Only the owner can decide to give the write up:
+
+```bash
+python3 .github/scripts/release/publish.py abandon --record "$RECORD" --decision "WHO, WHEN, WHAT"
+```
+
+The record keeps what was given up, the decision and what GitHub showed. It does not repeat the write: that is a new step with its own authorization. From then on, the comparison before each write also looks for the abandoned one. If that has come after all, `publish.py` goes no further with this record. Stop and ask the owner.
+
+When GitHub answers that it refuses a write (a status from 400 to 499, except 408), nothing was written and nothing stays open. Remove the cause and do the step again, if the authorization covers that.
 
 ### Before the publication
 
 | What happened | What to do |
 | --- | --- |
-| A runner was lost, or a download host did not answer, and the log says so | Keep the log. With the owner's agreement use `rerun`, then `wait` and `keep`. It runs all jobs again, because archives of different attempts are not collected together. |
-| GitHub limits requests (403 or 429, "rate limit") | Wait until the time that `gh api rate_limit` gives, then use the same command again. |
+| A runner was lost, or a download host did not answer, and the log says so | Keep the log. With the owner's authorization use `rerun`, then `wait` and `keep`. It runs all jobs again, because archives of different attempts are not collected together. |
+| GitHub limits requests (403 or 429, "rate limit") | Wait until the time that `gh api rate_limit` gives. If `status` shows no open write, use the same command again. |
 | A test or a check failed | Do not run it again to get a pass. Leave the draft unpublished and report the failure with its evidence. |
 | `attach` stopped part of the way | `status` lists what the draft holds. Do not send files again and do not delete any. The workflow does not complete a draft that has some of the files; the owner decides how to go on. |
 | The tag, the draft or `main` changed meanwhile | Stop. Somebody else is at work. |
@@ -169,7 +198,7 @@ The files and the tag are final, even when a check fails. Say "published, verifi
 | What happened | What to do |
 | --- | --- |
 | The verification itself is wrong | Correct it on `main` by a reviewed pull request. Then, in a clone at the new commit, use `tooling --commit` and that commit, and do step 7 again. |
-| A published file or a documented command does not work | Tell the owner at once, with the platform and the evidence. A notice in the release notes and the README needs the owner's agreement. The correction is a new version. |
+| A published file or a documented command does not work | Tell the owner at once, with the platform and the evidence. A notice in the release notes and the README needs the owner's agreement. `publish.py` refuses further steps with this record once the notes are no longer the accepted ones. The correction is a new version. |
 | The public files are not the kept ones | Tell the owner at once and change nothing. |
 
 ## Rehearse

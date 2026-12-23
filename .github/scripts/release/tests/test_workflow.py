@@ -1,11 +1,14 @@
 import os
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 import github
 import pins
 import runtime
-from common import TARGETS, read_text
+from common import TARGETS, read_text, write_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOW = os.path.join(HERE, "../../../workflows/release-binaries.yml")
@@ -68,13 +71,13 @@ class Workflow(unittest.TestCase):
             steps = self.jobs[name].split("    steps:\n", 1)[1]
             self.assertEqual(set(re.findall(r"needs\.[\w.]+", steps)), {"needs.collect.outputs.manifest"} if name == "attach" else set())
             self.assertIn("ref: ${{ github.sha }}", steps)
-            self.assertIn('test "$(git -C tooling rev-parse HEAD)" = "$GITHUB_SHA" && test "$GITHUB_SHA" = "$TOOLING_SHA"', steps)
+            self.assertRegex(steps, r'tooling=\$\(git -C tooling rev-parse HEAD\)\n +test "\$tooling" = "\$GITHUB_SHA"\n +test "\$GITHUB_SHA" = "\$TOOLING_SHA"\n')
 
     def test_every_job_looks_at_what_it_checked_out(self):
         for name, body in self.jobs.items():
             for path in set(re.findall(r"^          path: (tooling|source)$", body, re.M)):
                 with self.subTest(job=name, path=path):
-                    self.assertRegex(body, r'test "\$\(git -C %s rev-parse HEAD\)" = "' % path)
+                    self.assertRegex(body, r'\n +%s=\$\(git -C %s rev-parse HEAD\)\n +(test "\$%s" = "\$\w+"|grep -qxF "tooling_sha=\$tooling" "\$RUNNER_TEMP/decided")\n' % (path, path, path))
 
     def test_the_publishers_script_is_not_run_here(self):
         self.assertNotIn("$SCRIPTS/publish.py", self.text)
@@ -133,6 +136,95 @@ class Workflow(unittest.TestCase):
     def test_images_and_pins_are_by_digest(self):
         for image in list(runtime.IMAGES.values()) + [pins.ALPINE_IMAGE]:
             self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
+
+
+@unittest.skipUnless(os.path.exists(WORKFLOW), "the scripts are here without the workflow")
+class Steps(unittest.TestCase):
+    """The shell of every step, run as GitHub runs it. Every program that a step calls is a stand-in, which writes down
+    that it was called and can give a wrong answer, or none and a failure."""
+
+    ONE, OTHER, MANIFEST = "a" * 40, "b" * 40, "c" * 64
+    STAND_INS = {
+        "git": 'case "$*" in "-C tooling rev-parse HEAD") what=tooling;; "-C source rev-parse HEAD") what=source;; *) exit 9;; esac\nanswer $what @ONE@ @OTHER@\n',
+        "sha256sum": 'case "$*" in --strict*) answer sums "" "";; *) answer manifest "@MANIFEST@  x" "@OTHER@  x";; esac\n',
+        "python3": 'case "$*" in\n*host_target*) answer host macos-arm64 linux-x64;;\n*"preflight.py decide") answer decide "tooling_sha=@ONE@" "tooling_sha=@OTHER@";;\n'
+                   '*) for word in "$@"; do case "$word" in */*.py) name=${word##*/};; esac; done\n echo "$name" >> "$CALLED"\n answer "$name" "101" "102";;\nesac\n'}
+    ANSWER = '#!/bin/bash\nanswer() { if [ "$1" = "$FAILS" ]; then exit 1; elif [ "$1" = "$WRONG" ]; then echo "$3"; else echo "$2"; fi; }\n'
+
+    def setUp(self):
+        body = read_text(WORKFLOW).split("\njobs:\n", 1)[1]
+        self.assertRegex(read_text(WORKFLOW), r"(?m)^defaults:\n  run:\n    shell: bash$")
+        parts, self.steps = re.split(r"^  ([a-z]+):\n", body, flags=re.M), []
+        for job, text in zip(parts[1::2], parts[2::2]):
+            for step in re.split(r"^      - ", text.split("    steps:\n", 1)[1], flags=re.M)[1:]:
+                self.assertNotIn("shell:", step)
+                shell = re.search(r"^        run: (?:\|\n((?:          .*\n|\n)+)|(.*)\n)", step, re.M)
+                if shell:
+                    self.steps.append((job, re.match(r"name: (.*)", step).group(1), textwrap.dedent(shell.group(1) or shell.group(2) + "\n")))
+
+    @classmethod
+    def setUpClass(cls):
+        # Once for all: macOS looks at every new program before its first run.
+        held = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(held.cleanup)
+        cls.bin = held.name
+        for name, text in cls.STAND_INS.items():
+            path = os.path.join(cls.bin, name)
+            write_text(path, cls.ANSWER + text.replace("@ONE@", cls.ONE).replace("@OTHER@", cls.OTHER).replace("@MANIFEST@", cls.MANIFEST))
+            os.chmod(path, 0o755)
+
+    def run_step(self, shell, fails="", wrong="", **values):
+        with tempfile.TemporaryDirectory() as d:
+            write_text(d + "/bundle/SHA256SUMS", "sums\n")
+            write_text(d + "/downloaded/packaged-linux-x64-1/file", "x")
+            for name in ("output", "summary", "called"):
+                write_text(os.path.join(d, name), "")
+            env = {"PATH": self.bin + ":/usr/bin:/bin", "CALLED": d + "/called", "FAILS": fails, "WRONG": wrong, "GITHUB_OUTPUT": d + "/output", "GITHUB_STEP_SUMMARY": d + "/summary", "RUNNER_TEMP": d, "GITHUB_RUN_ATTEMPT": "1",
+                   "GITHUB_REPOSITORY": "o/r", "SCRIPTS": "tooling/scripts", "GITHUB_SHA": self.ONE, "SOURCE_SHA": self.ONE, "TOOLING_SHA": self.ONE, "TARGET": "macos-arm64", "MANIFEST": self.MANIFEST, "RELEASE_ID": "101", "TAG": "v1.0.0",
+                   "STATE": "tagged", "THIS_RUN": "{}", "INPUT_TAG": "v1.0.0"}
+            script = os.path.join(d, "step.sh")
+            write_text(script, shell)
+            p = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", script], cwd=d, env=dict(env, **values), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            return p.returncode, read_text(d + "/called").split(), read_text(d + "/output") + read_text(d + "/summary")
+
+    def test_steps_end_well_when_everything_is_right(self):
+        self.assertEqual(sorted({s[0] for s in self.steps}), ["attach", "build", "collect", "draft", "preflight", "public", "verify"])
+        for job, name, shell in self.steps:
+            with self.subTest(job=job, step=name):
+                self.assertEqual(self.run_step(shell)[0], 0)
+
+    def test_nothing_runs_after_a_wrong_checkout_or_value(self):
+        compared, seen = {"tooling": ("TOOLING_SHA", "GITHUB_SHA"), "source": ("SOURCE_SHA",), "host": ("TARGET",), "manifest": ("MANIFEST",)}, []
+        for job, name, shell in self.steps:
+            for what in re.findall(r"^(tooling|source|host|manifest)=\$\(", shell, re.M):
+                names = [n for n in compared[what] if "$" + n + '"' in shell]
+                if what == "manifest" and 'test "$manifest"' not in shell:
+                    continue  # the job that makes it
+                empty = {n: "" for n in names}
+                for how in [dict(wrong=what), dict(fails=what), dict(empty, fails=what)] + [{n: v} for n in names for v in ("", "d" * 40)]:
+                    with self.subTest(job=job, step=name, what=what, how=how):
+                        status, called, written = self.run_step(shell, **how)
+                        self.assertNotEqual(status, 0)
+                        self.assertEqual((called, written), ([], ""))
+                seen.append((job, what))
+        self.assertEqual(sorted(seen), sorted([(j, "tooling") for j in ("preflight", "draft", "build", "collect", "attach", "public", "verify")] + [(j, "source") for j in ("preflight", "build", "collect", "verify")] + [("build", "host"), ("verify", "host"), ("attach", "manifest")]))
+
+    def test_a_script_that_fails_ends_its_step(self):
+        failed = 0
+        for job, name, shell in self.steps:
+            called = self.run_step(shell)[1] + (["sums"] if "sha256sum --strict" in shell else []) + (["decide"] if "preflight.py\" decide" in shell else [])
+            for what in called:
+                with self.subTest(job=job, step=name, what=what):
+                    status, _called, written = self.run_step(shell, fails=what)
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual(written, "")
+                    failed += 1
+        self.assertGreaterEqual(failed, 11)
+
+    def test_another_draft_ends_the_step(self):
+        shell = next(s[2] for s in self.steps if s[0] == "draft")
+        self.assertNotEqual(self.run_step(shell, wrong="github.py")[0], 0)
+        self.assertNotEqual(self.run_step(shell, RELEASE_ID="")[0], 0)
 
 
 if __name__ == "__main__":

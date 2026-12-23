@@ -234,7 +234,7 @@ class Compare(Case):
 
 
 class Run(Case):
-    TOOLING, SINCE = "e" * 40, "2026-12-23T10:00:00Z"
+    TOOLING, DAY = "e" * 40, "2026-12-23"
 
     def setUp(self):
         super().setUp()
@@ -251,8 +251,11 @@ class Run(Case):
     INPUTS = {"action": "verify-published", "release_tag": TAG, "expected_source_sha": COMMIT, "expected_tooling_sha": "e" * 40, "expected_release_id": "", "expected_manifest_sha256": "d" * 64, "waive_age": "false"}
     INPUTS["request"] = github.request_of("0123abcd", INPUTS)
 
-    def find(self, **how):
-        return self.api.run(self.INPUTS, self.TOOLING, **how)
+    def find(self, run_id):
+        return self.api.run(self.INPUTS, self.TOOLING, run_id)
+
+    def listed(self):
+        return [r["id"] for r in self.api.runs(self.INPUTS, self.DAY)]
 
     def test_a_run_with_one_other_input_is_another_run(self):
         self.started(7)
@@ -260,31 +263,38 @@ class Run(Case):
             with self.subTest(name):
                 other = dict(self.INPUTS, **{name: "other"})
                 self.started(8, display_title=github.title_of(dict(other, request=github.request_of("0123abcd", other))))
-                self.assertEqual(self.find(since=self.SINCE)["id"], 7)
-                self.refused("run 8 is", self.find, run_id="8")
+                self.assertEqual(self.listed(), [7])
+                self.refused("run 8 is", self.find, "8")
                 self.runs.pop(0)
 
     def test_finds_the_run_among_newer_ones(self):
         self.started(7)
         self.started(8, display_title="candidate " + COMMIT)
-        self.started(9, head_sha=OTHER)
-        self.assertEqual(self.find(since=self.SINCE)["id"], 7)
-        self.assertEqual(self.find(run_id="7")["id"], 7)
+        self.assertEqual(self.listed(), [7])
+        self.assertEqual((self.find("7")["id"], self.find(7)["id"]), (7, 7))
 
-    def test_refuses_none_two_and_another(self):
-        self.refused("0 runs", self.find, since=self.SINCE)
-        self.started(6, created_at="2026-12-23T09:59:59Z")
-        self.refused("0 runs", self.find, since=self.SINCE)
+    def test_lists_none_and_two(self):
+        self.assertEqual(self.listed(), [])
         self.started(7)
-        self.started(8)
-        self.refused("2 runs", self.find, since=self.SINCE)
+        self.started(8, head_sha=OTHER)
+        self.assertEqual(self.listed(), [8, 7])
+
+    def test_a_list_that_cannot_be_read_is_not_an_empty_one(self):
+        self.started(7)
+        for status, body in ((500, {}), (200, []), (200, {}), (200, {"workflow_runs": None}), (200, b"x")):
+            with self.subTest(status=status, body=body), self.assertRaises(Refused):
+                self.hub.fault[("GET", "actions/workflows/release-binaries.yml/runs")] = lambda h, _n: h.answer(status, body) or True
+                self.listed()
+        self.hub.fault[("GET", "actions/workflows/release-binaries.yml/runs")] = lambda h, _n: h.answer(200, {"workflow_runs": self.runs}) or True
+        self.refused("does not end", self.listed)
+
+    def test_refuses_another_run(self):
         for more in (dict(head_sha=OTHER), dict(event="push"), dict(path=".github/workflows/ci.yml"), dict(display_title="candidate " + COMMIT), dict(repository={"full_name": "o/fork"})):
             with self.subTest(more):
                 self.started(99, **more)
-                self.refused("run 99 is", self.find, run_id="99")
-        for how in (dict(since="yesterday"), dict(since=None), dict(run_id="7; x")):
-            with self.subTest(how), self.assertRaises(Refused):
-                self.find(**how)
+                self.refused("run 99 is", self.find, "99")
+        self.refused("not the id of a run", self.find, "7; x")
+        self.refused("a day like", self.api.runs, self.INPUTS, "yesterday")
 
 
 if __name__ == "__main__":
