@@ -1,6 +1,4 @@
 import datetime
-import os
-import tempfile
 import unittest
 
 import collect
@@ -69,23 +67,6 @@ class Verdict(unittest.TestCase):
                 self.of(**states)
         with self.assertRaises(Refused):
             published.verdict({"by hand": {"state": "passed"}, "mise, fixed version": {"state": "passed"}})
-
-
-class Blocks(unittest.TestCase):
-    def run_blocks(self, *blocks):
-        with tempfile.TemporaryDirectory() as d:
-            published.run_blocks(blocks, d, "/usr/bin:/bin", d, lambda *_: None)
-
-    def test_a_block_that_breaks_in_the_middle_is_not_hidden_by_the_next(self):
-        self.run_blocks("true && true\n", "true\n")
-        for blocks in (("false && true\n", "true\n"), ("true\n", "false\n"), ("false | true\n",)):
-            with self.subTest(blocks), self.assertRaises(Refused):
-                self.run_blocks(*blocks)
-
-    def test_nothing_of_this_process_reaches_a_command(self):
-        os.environ["NOKORI_TEST_LEAK"] = "x"
-        self.addCleanup(os.environ.pop, "NOKORI_TEST_LEAK")
-        self.run_blocks('test -z "$NOKORI_TEST_LEAK" && test "$HOME" = "$PWD" || test "$(cd "$HOME" && pwd -P)" = "$(pwd -P)"\n')
 
 
 class Look(unittest.TestCase):

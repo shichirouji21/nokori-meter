@@ -19,10 +19,12 @@ import datetime
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import archive
@@ -102,13 +104,44 @@ def shell(command, home, path, env, cwd):
     return p.returncode, p.stdout.decode("utf-8", "replace")
 
 
-def run_blocks(blocks, home, path, cwd, say):
-    """The blocks of a guide, one after the other, each by itself as a reader pastes it: in one script a chain of
-    commands that breaks in the middle would not end it, and the next block would hide that."""
-    for number, block in enumerate(blocks, 1):
-        status, output = shell(block, home, path, {}, cwd)
-        say("block %d: exit status %d" % (number, status), block + "\n" + output)
-        require(status == 0, "the documented commands ended with status %d:\n%s\n%s" % (status, block, output[-1500:]))
+class Session:
+    """A shell that takes the blocks of a guide one after the other, as a reader pastes them. Between two blocks the
+    caller can look at what the first one left, before the next one uses it."""
+
+    def __init__(self, home, path, cwd, say, limit=900):
+        self.say, self.limit = say, limit
+        self.shell = subprocess.Popen(["/bin/bash", "--noprofile", "--norc"], env={"HOME": home, "PATH": path, "TZ": "UTC", "TERM": "dumb"}, cwd=cwd,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.number = 0
+
+    def paste(self, block):
+        self.number += 1
+        mark = "end-of-block-%d-%s" % (self.number, secrets.token_hex(8))
+        self.shell.stdin.write(("%s\nprintf '\\n%%s %%d\\n' %s $?\n" % (block.rstrip("\n"), mark)).encode("utf-8"))
+        self.shell.stdin.flush()
+        watch = threading.Timer(self.limit, self.shell.kill)
+        watch.start()
+        output, status = [], None
+        try:
+            for line in self.shell.stdout:
+                text = line.decode("utf-8", "replace")
+                if text.startswith(mark + " "):
+                    status = int(text.split()[1])
+                    break
+                output.append(text)
+        finally:
+            watch.cancel()
+        self.say("block %d: exit status %s" % (self.number, status), block + "\n" + "".join(output))
+        require(status == 0, "the documented commands ended with status %s:\n%s\n%s" % (status, block, "".join(output)[-1500:]))
+
+    def close(self):
+        self.shell.stdin.close()
+        self.shell.stdout.close()
+        try:
+            self.shell.wait(10)
+        except subprocess.TimeoutExpired:
+            self.shell.kill()
+            self.shell.wait()
 
 
 class Install:
@@ -131,11 +164,16 @@ class Install:
         os.makedirs(os.path.join(home, "here"))
         return home
 
-    def check(self, tree, name):
-        """An installed tree is, file for file, the trusted archive, and its command works."""
+    def compare(self, tree, name):
+        """An installed tree is, file for file, the trusted archive. Nothing of it has run yet."""
+        require(self.trusted, "there is nothing to compare with")
+        require(os.path.isdir(tree), "%s installed nothing at %s" % (name, tree))
         found = contents(tree)
         different = sorted(f for f in set(found) | set(self.trusted) if found.get(f) != self.trusted.get(f))
         require(not different, "%s installed something else than the archive: %s" % (name, ", ".join(different[:5])))
+
+    def try_out(self, tree, name):
+        """The checks of runtime.py on a copy of a compared tree."""
         base = os.path.join(self.scratch, "check " + name)
         os.makedirs(base)
         copy = os.path.join(base, "tree")
@@ -153,24 +191,47 @@ class Install:
         require((answer.returncode, answer.stdout) == (0, b"nokori %s\n" % self.version.encode()), "%s --version: %r" % (command, answer))
 
     def by_hand(self):
-        home, blocks = self.fresh("by hand"), self.documented(documented.BY_HAND)
-        command = "\n".join(blocks)
-        require(re.search(r"^version=%s$" % re.escape(self.version), command, re.M), "the guide at this commit is not for %s" % self.version)
-        run_blocks(blocks, home, "/usr/bin:/bin:/usr/sbin:/sbin", os.path.join(home, "here"), self.say)
-        sums, name = os.path.join(home, "here/SHA256SUMS"), package.asset_name(self.tag, self.target)
+        """The guide's blocks: get and compare; unpack; link; run. What was downloaded is compared with the kept
+        checksum before it is unpacked, and what was unpacked with the archive before any of it runs."""
+        blocks = self.documented(documented.BY_HAND)
+        require(len(blocks) == 4, "the guide installs by hand in %d blocks, not in four" % len(blocks))
+        get, unpack, link, show = blocks
+        require("curl " in get and "tar " not in get and "/bin/nokori" not in get, "the first block does more than get the files and compare them")
+        require("tar " in unpack and "--version" not in get + unpack + link and "--version" in show, "a block before the last one runs the program")
+        require(re.search(r"^version=%s$" % re.escape(self.version), get, re.M), "the guide at this commit is not for %s" % self.version)
+        home = self.fresh("by hand")
+        here, name = os.path.join(home, "here"), package.asset_name(self.tag, self.target)
+        session = Session(home, "/usr/bin:/bin:/usr/sbin:/sbin", here, self.say)
+        try:
+            session.paste(get)
+            digest = self.trust(here, name)
+            session.paste(unpack)
+            installed = os.path.join(home, ".local/opt/nokori-meter-" + self.version)
+            self.compare(installed, "by hand")
+            session.paste(link)
+            command = os.path.join(home, ".local/bin/nokori")
+            require(os.path.realpath(command) == os.path.realpath(os.path.join(installed, verify.LAUNCHER)), "the guide links %s" % os.path.realpath(command))
+            session.paste(show)
+        finally:
+            session.close()
+        self.works(command, home)
+        self.try_out(installed, "by hand")
+        return {"state": "passed", "command": "\n".join(blocks), "archive": name, "sha256": digest, "programs": {p: self.trusted[p][1] for p in (verify.LAUNCHER, verify.PROGRAM)}}
+
+    def trust(self, here, name):
+        """The files as they were downloaded are the ones that were kept before the publication. Only then is the
+        archive unpacked, for the comparison of everything that is installed."""
+        sums, file = os.path.join(here, "SHA256SUMS"), os.path.join(here, name)
+        require(os.path.isfile(sums) and os.path.isfile(file), "the documented commands left no %s and SHA256SUMS" % name)
         require(sha256_file(sums) == self.manifest, "SHA256SUMS downloads as another file than the kept one")
         digest = collect.read_manifest(read_text(sums), self.tag)[name]
-        file = os.path.join(home, "here", name)
         require(sha256_file(file) == digest, "%s downloads as another file than the kept checksums say" % name)
         tree = os.path.join(self.scratch, "trusted")
         archive.unpack(file, tree)
-        verify.check_program(tree, verify.PROGRAM, self.target)
-        verify.check_program(tree, verify.LAUNCHER, self.target)
+        for place in (verify.PROGRAM, verify.LAUNCHER):
+            verify.check_program(tree, place, self.target)
         self.trusted = contents(tree)
-        installed = os.path.join(home, ".local/opt/nokori-meter-" + self.version)
-        self.works(os.path.join(home, ".local/bin/nokori"), home)
-        self.check(installed, "by hand")
-        return {"state": "passed", "command": command, "archive": name, "sha256": digest, "programs": {p: self.trusted[p][1] for p in (verify.LAUNCHER, verify.PROGRAM)}}
+        return digest
 
     def mise(self, name, command, env):
         """One documented mise command in fresh state. Waits once when GitHub limits questions without a login."""
@@ -194,21 +255,30 @@ class Install:
         return max(wait, 1)
 
     def installed_by_mise(self, home, name):
+        """What mise says that it installed is compared with the trusted archive before any of it runs."""
         env = {"HOME": home, "PATH": self.tools + ":/usr/bin:/bin", "NO_COLOR": "1"}
-        ask = lambda *q: subprocess.run([os.path.join(self.tools, "mise"), *q], env=env, cwd=os.path.join(home, "here"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        def ask(*question):
+            p = subprocess.run([os.path.join(self.tools, "mise"), *question], env=env, cwd=os.path.join(home, "here"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            said = p.stdout.decode("utf-8", "replace")
+            require(p.returncode == 0, "mise %s ended with status %d: %s%s" % (" ".join(question), p.returncode, said[-600:], p.stderr.decode("utf-8", "replace")[-600:]))
+            return said
         listed = ask("ls", "--json")
         try:
-            held = json.loads(listed.stdout)
-            (tool, versions), = held.items()
+            (tool, versions), = json.loads(listed).items()
             one, = versions
-        except ValueError:
-            raise Refused("mise lists something else than one tool in one version: %r" % listed.stdout[-600:])
+            place, version, there = one["install_path"], one["version"], one["installed"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise Refused("mise lists something else than one tool in one version: %r" % listed[-600:])
         require(tool.split("[")[0] == "github:" + self.repo, "mise installed %s" % tool)
-        require(one.get("version") == self.version and one.get("installed") is True, "mise chose the release %s, not %s" % (one.get("version"), self.version))
-        which = ask("which", "nokori").stdout.decode().strip()
-        require(which and os.path.realpath(which) == os.path.realpath(os.path.join(one["install_path"], verify.LAUNCHER)), "mise finds nokori at %r" % which)
+        require(version == self.version and there is True, "mise chose the release %s, not %s" % (version, self.version))
+        installed = os.path.realpath(place)
+        require(installed.startswith(os.path.realpath(home) + os.sep), "mise installed outside of its own directory: %s" % installed)
+        self.compare(installed, name)
+        which = ask("which", "nokori").strip()
+        require(which and os.path.realpath(which) == os.path.join(installed, verify.LAUNCHER), "mise finds nokori at %r" % which)
         self.works(which, home)
-        self.check(os.path.realpath(one["install_path"]), name)
+        self.try_out(installed, name)
 
     def pinned(self):
         command = self.one_command(documented.PINNED)

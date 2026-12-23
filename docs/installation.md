@@ -6,13 +6,15 @@ However you install it, `nokori` asks the vendors through your own signed-in `co
 
 ## Install
 
+The archives are on the [releases page](https://github.com/shichirouji21/nokori-meter/releases), from v1.0.0 on. The commands for mise and for installing by hand work once the version is listed there. Nix does not need a release.
+
 ### mise
 
 ```bash
 mise use -g github:shichirouji21/nokori-meter
 ```
 
-Releases from v1.0.0 on carry an archive for each [supported platform](#tested-systems). mise picks the one for your machine, checks it against the release's `SHA256SUMS` and puts `nokori` on your `PATH`.
+mise picks the archive for your machine and checks the download against the checksum that the release gives for it. `nokori` is then on the `PATH` of every shell in which mise is [activated](https://mise.jdx.dev/getting-started.html); in another shell, `mise exec -- nokori` runs it.
 
 By default mise offers a release to a command without a version only 24 hours after its publication (seen with mise 2026.12.16). To get it at once, or to stay on it, name the version.
 
@@ -24,7 +26,7 @@ mise use -g github:shichirouji21/nokori-meter@1.0.0
 
 ### Release archive (by hand)
 
-This downloads the archive for your machine from the [releases](https://github.com/shichirouji21/nokori-meter/releases), checks it against the release's checksums, and only then unpacks it into a directory of its own:
+Download the archive for your machine and the checksums of the release, and compare them:
 
 ```bash
 version=1.0.0
@@ -35,17 +37,25 @@ release=https://github.com/shichirouji21/nokori-meter/releases/download/v$versio
 directory=$HOME/.local/opt/nokori-meter-$version
 sha256() { if command -v sha256sum > /dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 curl -fLO "$release/$archive" && curl -fLO "$release/SHA256SUMS" &&
-  grep " $archive\$" SHA256SUMS | sha256 -c - &&
-  mkdir -p "$directory" &&
-  tar -xzf "$archive" -C "$directory" &&
-  "$directory/bin/nokori" --version
+  grep " $archive\$" SHA256SUMS | sha256 -c -
+```
+
+Go on only when the last line is the name of the archive and `OK`. Then unpack it into a new directory. This stops when the directory exists already:
+
+```bash
+mkdir -p "$HOME/.local/opt" && mkdir "$directory" && tar -xzf "$archive" -C "$directory"
 ```
 
 `nokori` is now installed, but your shell cannot find it yet. Link it into a directory that is on your `PATH`, for example:
 
 ```bash
-mkdir -p "$HOME/.local/bin" &&
-  ln -sf "$HOME/.local/opt/nokori-meter-1.0.0/bin/nokori" "$HOME/.local/bin/nokori"
+mkdir -p "$HOME/.local/bin" && ln -s "$directory/bin/nokori" "$HOME/.local/bin/nokori"
+```
+
+`ln` replaces nothing. If it says that the file exists, look at what is there. To go over to a new version, remove the link of the old one first.
+
+```bash
+"$HOME/.local/bin/nokori" --version
 ```
 
 Keep the unpacked files together. `bin/nokori` starts the program in `libexec/` and gives it the certificates in `share/`, so a copy of `bin/nokori` alone does not work. You can move the whole directory, and links to `bin/nokori` work from anywhere.
