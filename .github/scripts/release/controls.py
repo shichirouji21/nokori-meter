@@ -1,0 +1,163 @@
+"""Faults planted in copies of a real, good archive tree. Each must be refused, and for its own reason: a check
+that is not seen to refuse shows nothing when it is silent."""
+
+import json
+import os
+import shutil
+import struct
+
+import pins
+import verify
+from common import Refused, require, sha256_file, write_text
+
+
+def patch(path, change):
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
+    change(data)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def other_cpu(data):
+    if data[:4] == b"\x7fELF":
+        data[18:20] = struct.pack("<H", {183: 62, 62: 183}[struct.unpack_from("<H", data, 18)[0]])
+    else:
+        data[4:8] = struct.pack("<I", {0x0100000C: 0x01000007, 0x01000007: 0x0100000C}[struct.unpack_from("<I", data, 4)[0]])
+
+
+def with_loader(data):
+    start, = struct.unpack_from("<Q", data, 32)
+    size, number = struct.unpack_from("<2H", data, 54)
+    spare = [i for i in range(number) if struct.unpack_from("<I", data, start + i * size)[0] != 1][0]
+    data[start + spare * size:start + spare * size + 4] = struct.pack("<I", 3)
+
+
+def load_commands(data):
+    at, number = 32, struct.unpack_from("<I", data, 16)[0]
+    for _ in range(number):
+        command, size = struct.unpack_from("<2I", data, at)
+        yield command, at, size
+        at += size
+
+
+def other_library(data):
+    at, size = next((a, s) for c, a, s in load_commands(data) if c == 0xC)
+    name = at + struct.unpack_from("<I", data, at + 8)[0]
+    data[name:at + size] = b"/opt/x.dylib".ljust(at + size - name, b"\0")
+
+
+def newer_macos(data):
+    at = next(a for c, a, _s in load_commands(data) if c == 0x32)
+    data[at + 12:at + 16] = struct.pack("<I", 26 << 16)
+
+
+def deferred_symbol(data):
+    """One symbol that a system library provides becomes one that is looked for in use, as a library left out of the link does."""
+    at = next(a for c, a, _s in load_commands(data) if c == 0x2)
+    symbols, number = struct.unpack_from("<2I", data, at + 8)
+    entry = next(symbols + 16 * i for i in range(number) if data[symbols + 16 * i + 4] & 0xEE == 0)
+    data[entry + 7] = 0xFE
+
+
+def append(text):
+    return lambda data: data.extend(text)
+
+
+def planted(target):
+    """(name, change of a tree, what the refusal says)"""
+    program, launcher = verify.PROGRAM, verify.LAUNCHER
+    at = lambda place, change: lambda tree: patch(os.path.join(tree, place), change)
+    remove = lambda place: lambda tree: os.remove(os.path.join(tree, place))
+    lic = "licenses/"
+
+    def row(change):
+        def apply(tree):
+            path = os.path.join(tree, lic + "COMPONENTS.tsv")
+            with open(path, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            write_text(path, "\n".join(change(lines)) + "\n")
+        return apply
+
+    def info(key, value):
+        def apply(tree):
+            path = os.path.join(tree, lic + "BUILD-INFO.json")
+            with open(path, encoding="utf-8") as f:
+                held = json.load(f)
+            held[key] = value
+            write_text(path, json.dumps(held))
+        return apply
+
+    def unsigned_change(tree):
+        patch(os.path.join(tree, program), append(b"\0"))
+        path = os.path.join(tree, lic + "BUILD-INFO.json")
+        with open(path, encoding="utf-8") as f:
+            held = json.load(f)
+        held["sha256"][program] = sha256_file(os.path.join(tree, program))
+        write_text(path, json.dumps(held))
+
+    def link(tree):
+        os.remove(os.path.join(tree, launcher))
+        os.symlink("../" + program, os.path.join(tree, launcher))
+
+    package = "%s%s-%s" % (lic + "sources/packages/", "tls", "2.1.8.tar.gz")
+    faults = [
+        ("no program", remove(program), "missing from the archive: " + program),
+        ("no launcher", remove(launcher), "missing from the archive: " + launcher),
+        ("no certificates", remove(verify.BUNDLE), "missing from the archive: " + verify.BUNDLE),
+        ("a link in place of the launcher", link, launcher + " is neither a file nor a directory"),
+        ("a file nobody expects", lambda t: write_text(os.path.join(t, "bin/helper"), "x"), "not expected in the archive: bin/helper"),
+        ("a program that cannot be started", lambda t: os.chmod(os.path.join(t, program), 0o644), "wrong permissions: " + program),
+        ("a program for the other CPU", at(program, other_cpu), program + " is for "),
+        ("a launcher for the other CPU", at(launcher, other_cpu), launcher + " is for "),
+        ("a cut program", at(program, lambda d: d.__delitem__(slice(40, None))), "is cut short or broken"),
+        ("a script in place of the program", lambda t: write_text(os.path.join(t, program), "#!/bin/sh\n") or os.chmod(os.path.join(t, program), 0o755), "is no executable for"),
+        ("a path of a package manager", at(program, append(b"/nix/store/abc")), program + " names a place of a build machine: /nix/store/"),
+        ("a path of a home directory", at(launcher, append(b"/Users/someone")), launcher + " names a place of a build machine: /Users/"),
+        ("other certificates", at(verify.BUNDLE, append(b"\n")), "the certificates are not the pinned ones"),
+        ("no licence text of a package", lambda t: shutil.rmtree(os.path.join(t, lic + "haskell/tls-2.1.8")), "no licence text for haskell/tls-2.1.8"),
+        ("an empty licence text", at(lic + "works/xxHash/LICENSE", lambda d: d.clear()), "no licence text for works/xxHash"),
+        ("another licence text", at(lic + "works/xxHash/LICENSE", append(b"x")), "the licence text of xxHash is another one"),
+        ("no licence text of GMP", lambda t: shutil.rmtree(os.path.join(t, lic + "gmp")), "no licence text for gmp"),
+        ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "COMPONENTS.tsv is not the inventory: gmp"),
+        ("a component listed that is not there", row(lambda l: l + ["ghost\t1\tMIT\tx\tlicenses/ghost"]), "COMPONENTS.tsv is not the inventory: ghost"),
+        ("another version listed", row(lambda l: [x.replace("tls\t2.1.8", "tls\t2.1.7") for x in l]), "COMPONENTS.tsv is not the inventory: tls"),
+        ("no source of GMP", remove(lic + "sources/" + pins.GMP_SOURCE), "missing from the archive: licenses/sources/" + pins.GMP_SOURCE),
+        ("another source of GMP", at(lic + "sources/" + pins.GMP_SOURCE, append(b"x")), "the source of GMP is not the pinned one"),
+        ("no relinking instructions", remove(lic + "RELINKING.md"), "missing from the archive: licenses/RELINKING.md"),
+        ("no source of a package", remove(package), "missing from the archive: " + package),
+        ("another source of a package", at(package, append(b"x")), "the source tls-2.1.8.tar.gz is not the locked one"),
+        ("another source of nokori", at(lic + "sources/nokori-meter-source.tar.gz", append(b"x")), "the source of nokori is not that of"),
+        ("another version", info("version", "1.0.1"), "BUILD-INFO.json is about another build: version is '1.0.1'"),
+        ("another commit", info("source_sha", "0" * 40), "BUILD-INFO.json is about another build: source_sha is"),
+        ("a program changed after the build", at(program, append(b"\0")), program + " is not the file that was built"),
+    ]
+    if target.startswith("linux-"):
+        faults.append(("a program that needs a loader", at(program, with_loader), program + " needs a loader or shared libraries"))
+    else:
+        faults += [("a library that macOS does not have", at(program, other_library), program + " needs a library that macOS does not have: /opt/x.dylib"),
+                   ("a program for a newer macOS", at(program, newer_macos), program + " is built for macOS 26.0"),
+                   ("code left out of the link", at(program, deferred_symbol), program + " lacks code that it needs"),
+                   ("a change after signing", unsigned_change, "the signature of %s does not fit it" % program)]
+    return faults
+
+
+def run_controls(good, scratch, target, check):
+    """`check` accepts the good tree and refuses every planted fault with its reason. Returns the names."""
+    check(good)
+    done = []
+    for name, change, reason in planted(target):
+        tree = os.path.join(scratch, "tree")
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.copytree(good, tree, symlinks=True)
+        change(tree)
+        try:
+            check(tree)
+        except Refused as e:
+            require(reason in str(e), "control %r was refused for another reason: %s" % (name, e))
+        else:
+            raise Refused("control %r was accepted" % name)
+        done.append(name)
+    shutil.rmtree(os.path.join(scratch, "tree"), ignore_errors=True)
+    require(len(done) == len(set(done)) and done, "the controls did not run")
+    return done
