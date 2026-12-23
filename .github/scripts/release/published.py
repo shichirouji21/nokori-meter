@@ -256,6 +256,7 @@ def install(a, evidence):
     result = {"repository": a.repo, "tag": a.tag, "commit": a.commit, "manifest_sha256": a.manifest, "published_at": release["published_at"], "target": target, "mise": pins.MISE_VERSION,
               "settings": "none of the client's settings changed", "routes": routes}
     try:
+        runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
         i = Install(a, scratch, release, say)
         routes["by hand"] = i.by_hand()
         routes["mise, fixed version"] = i.pinned()

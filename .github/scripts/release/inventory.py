@@ -50,7 +50,7 @@ COPYLEFT = "LGPL-3.0-or-later or GPL-2.0-or-later"
 GENERATORS = ("happy", "happy-lib", "alex")
 
 # What the macOS linker may take from the system: these stubs of the SDK, and nothing else.
-MACOS_STUBS = re.compile(r"/SDKs/MacOSX[0-9.]*\.sdk/(usr/lib/(lib(m|dl|c|z|iconv|ffi|pthread|charset|charset\.1|System|System\.B)|system/lib[a-z_]+)"
+MACOS_STUBS = re.compile(r"/SDKs/MacOSX[0-9.]*\.sdk/(usr/lib/(lib(m|dl|c|z|iconv|ffi|pthread|charset|charset\.1|System|System\.B)|system/lib[A-Za-z0-9_]+)"
                          r"|System/Library/Frameworks/Security\.framework/(Versions/A/)?Security)\.tbd$")
 
 

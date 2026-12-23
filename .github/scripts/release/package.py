@@ -22,7 +22,7 @@ import build
 import inventory
 import lock
 import pins
-from common import COMMAND, PRODUCT, Refused, host_target, read_text, require, run, sha256_file, write_json, write_text
+from common import COMMAND, PRODUCT, Refused, acquire_by, host_target, read_text, require, run, sha256_file, write_json, write_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = ".github/scripts/release"
@@ -90,8 +90,12 @@ def compile_offline(target, downloads, source, out, changed_gmp):
         shutil.rmtree(build.WORK["macos"])
         return
     name = "%s-build-%d" % (PRODUCT, os.getpid())
+    ledger = os.path.join(downloads, "acquisitions.jsonl")
+    acquire_by(["docker", "pull", "--quiet", pins.ALPINE_IMAGE], ledger)
     try:
-        run(["docker", "run", "--name", name, pins.ALPINE_IMAGE, "apk", "add", "--no-progress", *pins.ALPINE_PACKAGES])
+        run(["docker", "create", "--name", name, pins.ALPINE_IMAGE, "sleep", "600"])
+        run(["docker", "start", name])
+        acquire_by(["docker", "exec", name, "apk", "add", "--no-progress", *pins.ALPINE_PACKAGES], ledger)
         run(["docker", "commit", name, name])
         run(["docker", "run", "--rm", "--network", "none", "-v", "%s:%s:ro" % (HERE, HERE), "-v", "%s:%s:ro" % (downloads, downloads),
              "-v", "%s:%s:ro" % (source, source), "-v", "%s:%s:ro" % (changed_gmp, changed_gmp), "-v", "%s:%s" % (out, out), name, "sh", "-c",
@@ -188,6 +192,8 @@ def main():
         changed = os.path.join(base, "gmp-marked.tar.xz")
         marked_gmp(downloads, changed)
         compile_offline(target, downloads, source, out, changed)
+        if os.path.exists(os.path.join(downloads, "acquisitions.jsonl")):
+            shutil.copy(os.path.join(downloads, "acquisitions.jsonl"), out)
         assemble(tree, target, a.tag, a.state, checkout, a.source_sha, a.tooling_sha, downloads, out, source)
         check_source(checkout, a.source_sha)
         os.makedirs(a.dist, exist_ok=True)

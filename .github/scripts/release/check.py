@@ -74,6 +74,7 @@ def check(a, evidence):
         info = static(tree)
         planted = controls.run_controls(tree, scratch, target, static)
         write_text(os.path.join(evidence, "controls.txt"), "".join("refused as it should be: %s\n" % n for n in planted))
+        runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
         ran = runtime.check_all(tree, target, version, scratch, os.path.join(out, "nokori-test"), checkout)
         names = suite_and_relinked(target, version, scratch, tree, out, checkout)
         write_text(os.path.join(evidence, "tests.txt"), "\n".join(names) + "\n")
@@ -99,8 +100,9 @@ def main():
     started = time.time()
     try:
         receipt = check(a, evidence)
-        for name in ("build.log", "build-info.json", "observed.tsv", "plan.json"):
-            shutil.copy(os.path.join(a.build, "out", name), evidence)
+        for name in ("acquisitions.jsonl", "build.log", "build-info.json", "observed.tsv", "plan.json"):
+            if name != "acquisitions.jsonl" or os.path.exists(os.path.join(a.build, "out", name)):
+                shutil.copy(os.path.join(a.build, "out", name), evidence)
         write_json(a.archive + ".receipt.json", receipt)
         print(read_text(a.archive + ".receipt.json"))
         print("checked in %d s" % (time.time() - started))

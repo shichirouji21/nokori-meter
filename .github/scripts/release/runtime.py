@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 import verify
-from common import Refused, require, run, write_text
+from common import Refused, acquire_by, require, run, write_text
 
 OFFLINE = "(version 1)(allow default)(deny network*)"
 # For the tests that talk to a server of their own on this machine.
@@ -67,6 +67,12 @@ class Place:
             probe = "import socket\ntry: socket.create_connection(('192.0.2.1', 9), 5)\nexcept PermissionError: print('denied')\nexcept OSError as e: print(e)"
             _code, out, err = self.run({"PATH": "/usr/bin:/bin"}, [sys.executable, "-I", "-c", probe])
             require(out.strip() == "denied", "the sandbox does not deny the network: %s%s" % (out, err))
+
+
+def fetch_images(target, ledger):
+    for _name, image in places(target):
+        if image:
+            acquire_by(["docker", "pull", "--quiet", image], ledger)
 
 
 def places(target):

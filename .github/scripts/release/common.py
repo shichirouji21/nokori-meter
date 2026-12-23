@@ -70,6 +70,20 @@ def run(argv, env=None, cwd=None, log=None):
     return out
 
 
+def acquire_by(argv, ledger, attempts=3, pause=10, sleep=time.sleep):
+    """Runs a command that only fetches something which is checked by its name, like an image by its digest. It is
+    tried at most `attempts` times, and every attempt is a line of the ledger."""
+    for attempt in range(1, attempts + 1):
+        p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        with open(ledger, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "command": argv, "attempt": attempt, "status": p.returncode}) + "\n")
+        if p.returncode == 0:
+            return
+        if attempt < attempts:
+            sleep(pause)
+    raise Refused("%s failed %d times:\n%s" % (" ".join(argv[:4]), attempts, p.stdout.decode("utf-8", "replace")[-1500:]))
+
+
 def fetch(urls, sha256, dest, ledger, attempts=3, pause=5, sleep=time.sleep):
     """Puts the file with this SHA-256 at dest, from the first address that serves it. A transport failure is
     tried again, at most `attempts` times for each address; other content than the pinned one is not. Every

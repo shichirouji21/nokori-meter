@@ -13,7 +13,7 @@ change it and use the program with your version. This directory has what that ta
 | `sources/release-scripts.tar.gz` | the scripts that built this archive |
 
 The build also needs GHC @GHC_VERSION@ and cabal-install @CABAL_VERSION@. The scripts fetch the official distributions
-and check them against the checksums in `pins.py`. Everything else comes from this directory.
+and check them against the checksums in `pins.py`. Everything else comes from this archive.
 
 GHC's distribution for macOS brings its own copy of GMP. The scripts remove it from their private copy of GHC, so the
 program can only get the GMP that you give them.
@@ -25,6 +25,7 @@ You need Apple's command line tools and Python 3.9 or later. Run this in the dir
 ```bash
 mkdir ~/nokori-relink
 cp -R sources ~/nokori-relink/downloads
+cp ../share/nokori-meter/ca-bundle.crt ~/nokori-relink/downloads/
 cd ~/nokori-relink
 tar -xzf downloads/release-scripts.tar.gz
 tar -xJf downloads/@GMP_SOURCE@
