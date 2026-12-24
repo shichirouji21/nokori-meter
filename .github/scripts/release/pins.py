@@ -57,7 +57,9 @@ GHC_LIBRARIES = {
 GMP_VERSION = "6.3.0"
 GMP_SOURCE = "gmp-6.3.0.tar.xz"
 GMP_SHA256 = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
-GMP_URLS = ("https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz", "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz")
+# Two mirrors of GNU, run by different people, then the two origins. The checksum decides, whoever answers.
+GMP_URLS = ("https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz", "https://mirrors.ocf.berkeley.edu/gnu/gmp/gmp-6.3.0.tar.xz",
+            "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz", "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz")
 
 # Mozilla's root certificates as curl extracts them, shipped unchanged.
 CA_DATE = "2026-12-03"

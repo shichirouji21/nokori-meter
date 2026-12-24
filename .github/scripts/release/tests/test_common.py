@@ -1,10 +1,16 @@
 import json
 import os
+import re
 import tempfile
 import unittest
+import urllib.parse
+from unittest import mock
 
+import build
 import common
-from common import Refused, sha256_bytes
+import lock
+import pins
+from common import Refused, read_text, sha256_bytes, write_text
 
 
 class Acquire(unittest.TestCase):
@@ -47,6 +53,86 @@ class Acquire(unittest.TestCase):
         with self.assertRaises(Refused) as e:
             common.run(["/bin/sh", "-c", "echo All tests passed; exit 3"])
         self.assertIn("status 3", str(e.exception))
+
+
+class Addresses(unittest.TestCase):
+    """GMP comes from the first of several addresses that has the pinned bytes. A stand-in takes the place of curl:
+    it answers for each address as the test says, and nothing here reaches a network."""
+
+    CURL = """#!/bin/sh
+while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
+answer=$(grep -F "$1 " "$ANSWERS" | cut -d' ' -f2)
+case $answer in
+good) printf good > "$out";;
+other) printf other > "$out";;
+cut) printf goo > "$out"; exit 18;;
+late) printf good > "$out"; exit 28;;
+*) exit 28;;
+esac
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        held = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(held.cleanup)
+        cls.bin = held.name
+        write_text(os.path.join(cls.bin, "curl"), cls.CURL)
+        os.chmod(os.path.join(cls.bin, "curl"), 0o755)
+
+    def fetch(self, *answers, urls=pins.GMP_URLS):
+        """What is at the end, and the ledger: [(address, curl's exit status, whether the bytes were the pinned ones)]."""
+        self.assertEqual(len(answers), len(urls))
+        with tempfile.TemporaryDirectory() as d:
+            write_text(d + "/answers", "".join("%s %s\n" % pair for pair in zip(urls, answers)))
+            dest, pin, waits = d + "/downloads/file", sha256_bytes(b"good"), []
+            with mock.patch.dict(os.environ, {"PATH": self.bin + ":/usr/bin:/bin", "ANSWERS": d + "/answers"}):
+                try:
+                    common.fetch(urls, pin, dest, d + "/downloads/ledger", sleep=waits.append)
+                    end = read_text(dest)
+                except Refused as e:
+                    end = str(e)
+                    self.assertFalse(os.path.exists(dest), "refused, and a file is there")
+            self.assertFalse(os.path.exists(dest + ".part"), "part of a file stayed behind")
+            return end, [(l["url"], l["curl"], l["sha256"] == pin) for l in map(json.loads, read_text(d + "/downloads/ledger").splitlines())]
+
+    def test_each_address_can_be_the_one_that_helps(self):
+        for n, url in enumerate(pins.GMP_URLS):
+            with self.subTest(url):
+                end, ledger = self.fetch(*["silent"] * n, "good", *["silent"] * (len(pins.GMP_URLS) - n - 1))
+                self.assertEqual((end, ledger), ("good", [(u, 28, False) for u in pins.GMP_URLS[:n] for _three in range(3)] + [(url, 0, True)]))
+
+    def test_other_bytes_are_never_taken_and_not_asked_for_again(self):
+        first, second = pins.GMP_URLS[:2]
+        self.assertEqual(self.fetch("other", "good", "good", "good"), ("good", [(first, 0, False), (second, 0, True)]))
+        end, ledger = self.fetch(*["other"] * 4)
+        self.assertIn("no address served file with its pinned checksum", end)
+        self.assertEqual(ledger, [(u, 0, False) for u in pins.GMP_URLS])
+
+    def test_an_answer_that_was_cut_or_ended_badly_counts_for_nothing(self):
+        for how, status in (("cut", 18), ("late", 28)):
+            with self.subTest(how):
+                end, ledger = self.fetch(how, "silent", "silent", "silent")
+                self.assertIn("no address served", end)
+                self.assertEqual(ledger[:3], [(pins.GMP_URLS[0], status, False)] * 3)
+                self.assertEqual(self.fetch(how, "good", "silent", "silent")[0], "good")
+
+    def test_when_no_address_answers_it_ends_after_three_attempts_each(self):
+        end, ledger = self.fetch(*["silent"] * 4)
+        self.assertIn("no address served file with its pinned checksum", end)
+        self.assertEqual(ledger, [(u, 28, False) for u in pins.GMP_URLS for _three in range(3)])
+
+    def test_two_mirrors_of_different_operators_come_before_the_origins(self):
+        hosts = [urllib.parse.urlsplit(u).hostname for u in pins.GMP_URLS]
+        self.assertEqual(hosts, ["mirrors.kernel.org", "mirrors.ocf.berkeley.edu", "ftp.gnu.org", "gmplib.org"])
+        for url in pins.GMP_URLS:
+            self.assertRegex(url, r"^https://[a-z.]+/(gnu|download)/gmp/%s$" % re.escape(pins.GMP_SOURCE))
+
+    def test_every_build_uses_them_and_no_other_input_has_a_new_host(self):
+        for target in pins.GHC:
+            found = {path: urls for path, urls, _sha in build.inputs(target, lock.read_lock())}
+            self.assertEqual(found[pins.GMP_SOURCE], pins.GMP_URLS)
+            self.assertEqual({urllib.parse.urlsplit(u).hostname for path, urls in found.items() for u in urls if path != pins.GMP_SOURCE}, {"downloads.haskell.org", "hackage.haskell.org", "curl.se"})
+            self.assertEqual({len(urls) for path, urls in found.items() if path != pins.GMP_SOURCE}, {1})
 
 
 if __name__ == "__main__":
