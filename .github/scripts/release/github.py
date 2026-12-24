@@ -23,7 +23,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import collect
 from common import Refused, require, sha256_bytes, sha256_file
 
 PAGES = 50
@@ -133,13 +132,14 @@ class GitHub:
 
     # ---- runs of the release workflow
 
-    def run(self, inputs, tooling, run_id):
-        """A run of this dispatch with these scripts. A run is known by what it is, never by being the newest."""
+    def run(self, inputs, head, ref, run_id):
+        """A run of this dispatch, started on this commit by this branch or tag. A run is known by what it is, never by
+        being the newest. For a tag GitHub gives the tagged commit, not the tag object."""
         require(re.fullmatch(r"[1-9]\d*", str(run_id)), "not the id of a run: %r" % run_id)
         found, title = self.get("actions/runs/%s" % run_id), title_of(inputs)
-        fits = (found.get("path") or "").split("@")[0] == WORKFLOW and found.get("event") == "workflow_dispatch" and found.get("head_sha") == tooling \
-            and found.get("display_title") == title and (found.get("repository") or {}).get("full_name") == self.repo
-        require(str(found.get("id")) == str(run_id) and fits, "run %s is %r of %s at %s, not %r at %s" % (run_id, found.get("display_title"), found.get("path"), found.get("head_sha"), title, tooling))
+        fits = (found.get("path") or "").split("@")[0] == WORKFLOW and found.get("event") == "workflow_dispatch" and found.get("head_sha") == head \
+            and found.get("head_branch") == ref and found.get("display_title") == title and (found.get("repository") or {}).get("full_name") == self.repo
+        require(str(found.get("id")) == str(run_id) and fits, "run %s is %r of %s at %s by %s, not %r at %s by %s" % (run_id, found.get("display_title"), found.get("path"), found.get("head_sha"), found.get("head_branch"), title, head, ref))
         return found
 
     def runs(self, inputs, day):
@@ -213,6 +213,7 @@ def title_of(inputs):
 
 def files_of(bundle, tag):
     """All files of a checked bundle with their checksums."""
+    import collect  # here, because decide.py imports this module and is to need little
     digests = collect.check_bundle(bundle, tag)
     return dict(digests, SHA256SUMS=sha256_file(os.path.join(bundle, "SHA256SUMS")))
 

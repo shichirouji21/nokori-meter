@@ -79,9 +79,9 @@ class World:
         elif path.startswith(base + "/git/matching-refs/tags/"):
             answer = [{"ref": "refs/tags/" + n, "object": o} for n, o in self.hub.refs.items() if n.startswith(path.rsplit("/", 1)[1])]
         elif "/compare/" in path:
-            old, new = path.rsplit("/", 1)[1].split("...")
+            old, new = (self.hub.main if c == "main" else c for c in path.rsplit("/", 1)[1].split("..."))
             follows = subprocess.run(["git", "merge-base", "--is-ancestor", old, new], cwd=self.clone).returncode == 0
-            answer = {"status": "ahead" if follows else "diverged", "merge_base_commit": {"sha": old if follows else "0" * 40}}
+            answer = {"status": "identical" if old == new else "ahead" if follows else "diverged", "merge_base_commit": {"sha": old if follows else "0" * 40}}
         elif path.startswith(base + "/pulls/"):
             answer = self.pull
         elif path == base + "/releases/latest":
@@ -132,14 +132,16 @@ class World:
                 self.hub.asset(self.hub.releases[-1], name, f.read())
 
     def finish_verify(self, state="pending", change=lambda _target, _found: None):
+        """What the platforms leave. `state` is that of the command without a version, for all or as {target: state}."""
         run = self.runs[-1]
         run.update(status="completed", conclusion="success")
         self.jobs = dict({n: "success" for n in publish.JOBS["verify-published"]}, draft="skipped", build="skipped", collect="skipped", attach="skipped")
         for target in TARGETS:
-            last = {"state": state, "command": "x"}
-            if state != "passed":
+            last = {"state": state[target] if isinstance(state, dict) else state, "command": "x"}
+            if last["state"] not in ("passed", published.SUPERSEDED):
                 last["until"] = "2026-12-24T12:00:00Z"
             found = {"repository": REPO, "tag": TAG, "commit": self.commit, "manifest_sha256": self.held("manifest"), "target": target, "published_at": self.held("published"), "settings": "none of the client's settings changed",
+                     "tooling_sha": run["inputs of the test"]["expected_tooling_sha"], "started on": {"ref": "refs/tags/" + run["head_branch"], "sha": run["head_sha"]},
                      "routes": {"by hand": {"state": "passed"}, "mise, fixed version": {"state": "passed"}, "mise, no version": last}}
             found["verdict"] = published.verdict(found["routes"])
             change(target, found)

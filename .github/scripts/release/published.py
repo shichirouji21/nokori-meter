@@ -3,16 +3,23 @@
   python3 published.py look    --repo OWNER/NAME --tag vX.Y.Z --commit SHA --manifest SHA256 --out FILE
       the state of the release on GitHub: public, for that commit, exactly the files of the kept manifest
   python3 published.py install --repo OWNER/NAME --tag vX.Y.Z --commit SHA --manifest SHA256 --state-of-release FILE
-                               --source CHECKOUT --tools DIR --evidence DIR [--waive-age]
+                               --source CHECKOUT --tooling-sha SHA --tools DIR --evidence DIR [--waive-age]
       installs by the documented commands, by hand and with mise, and checks what they install
 
 MANIFEST is the checksum of SHA256SUMS that was kept before the release was published. Everything is measured
-against it, so files that merely agree with each other do not pass. `install` has no token and builds nothing.
+against it, so files that merely agree with each other do not pass. `install` has no token and builds nothing. The
+result names the commit of the scripts that ran and the ref and commit that the run was started on.
 
-mise offers a release to a command that names no version only some time after its publication. While that is so,
-the route is "pending", with the time it ends, and the verdict is "incomplete", not "passed". --waive-age allows the
-limit to be lifted for that one command, in a rehearsal repository only. The command runs as written first. Only when
-mise refuses it for the age of this release does it run once more without the limit, and the result says so."""
+By hand and with a version, a command installs this release or fails. A command without a version installs what mise
+chooses, and that is judged by itself (`unpinned_state`):
+  passed                      it chose this release, and what it installed is the kept archive
+  pending                     mise holds this release back because it is young, whether it says so or takes an older one
+  superseded                  it chose a newer release than this one, and that will not change
+  failed                      everything else, an older release after the limit included
+What it chose instead of this release is not run: nothing here is known about it.
+
+--waive-age allows the limit to be lifted for that one command, in a rehearsal repository only. The command runs as
+written first. Only when the route is pending does it run once more without the limit, and the result says so."""
 
 import argparse
 import datetime
@@ -39,8 +46,14 @@ from common import TARGETS, Refused, fetch, host_target, read_text, require, sha
 
 UTC = datetime.timezone.utc
 AGE_LIMIT = re.compile(r"no versions found for (\S+) matching minimum_release_age \((\d+)h\): it hid \d+ releases?, the newest being (\S+) \(released ")
+UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+SUPERSEDED = "superseded / not applicable"
+ROUTES = ("by hand", "mise, fixed version", "mise, no version")
+# The first release that has these files. v1.0.0 has an archive for Intel Macs as well, and scripts of its own.
+FIRST = (1, 0, 1)
 WAIVED = "MISE_MINIMUM_RELEASE_AGE=0s"
 LIMIT_WAIT = 20 * 60
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 # ------------------------------------------------------------------ calculations
@@ -53,27 +66,70 @@ def instant(text):
         raise Refused("no time of publication: %r" % text)
 
 
-def too_young(status, output, repo, version, published_at, now):
-    """When the client itself refused the command because of this release's age: the time when that ends.
-    None when the command succeeded. Any other failure is a refusal here."""
-    published = instant(published_at)
-    require(published <= now + datetime.timedelta(minutes=10), "the release is published in the future: %s" % published_at)
-    if status == 0:
-        return None
+def stamp(when):
+    return when.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def number(version):
+    """A version as numbers. Another form cannot be put in an order here."""
+    require(isinstance(version, str) and re.fullmatch(r"(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}", version), "not a version X.Y.Z: %r" % (version,))
+    return tuple(map(int, version.split(".")))
+
+
+def span(text):
+    """A length of time as mise writes it. It also takes dates and longer units, which are not judged here."""
+    found = re.fullmatch(r"(\d{1,6})([smhdw])", text or "")
+    require(found, "the age limit %r of mise is in a form that is not read here" % (text,))
+    return datetime.timedelta(seconds=int(found.group(1)) * UNITS[found.group(2)])
+
+
+def refusal(output, repo):
+    """(the newest version that mise held back, the limit that it names), when it refused because of an age."""
     said = AGE_LIMIT.search(" ".join(output.split()))
-    require(said, "mise failed, and not because of the age of the release:\n%s" % output[-1500:])
-    require(said.group(1) == "github:" + repo and said.group(3) == version, "mise holds back %s of %s, not %s" % (said.group(3), said.group(1), version))
-    ends = published + datetime.timedelta(hours=int(said.group(2)))
-    require(now < ends, "mise holds the release back although it is older than %s hours (published %s)" % (said.group(2), published_at))
-    return ends
+    require(said, "mise failed, and not because of the age of a release:\n%s" % output[-1500:])
+    require(said.group(1) == "github:" + repo, "mise speaks of %s, not of %s" % (said.group(1), repo))
+    return said.group(3), datetime.timedelta(hours=int(said.group(2)))
+
+
+def unpinned_state(version, published_at, limit, asked_at, chosen=None, hidden=None, named=None):
+    """The state of the command without a version, from what one run observed and from nothing else.
+
+    `limit` is mise's age limit and `asked_at` the time at which the command was started. Either mise `chosen` a version,
+    or it refused: then `hidden` is the newest version that it held back, and `named` the limit that it gave. Returns
+    (state, reason, the time when the limit ends or None); a failure is a refusal."""
+    published = instant(published_at)
+    require(published <= asked_at + datetime.timedelta(minutes=10), "the release is published in the future: %s" % published_at)
+    require((chosen is None) != (hidden is None), "mise chose a version or refused, not both and not neither")
+    this, ends = number(version), published + limit
+    young = "%s was published at %s, and mise holds a release back for %s" % (version, published_at, limit)
+    if chosen is not None:
+        if number(chosen) == this:
+            return "passed", "mise chose %s" % version, None
+        if number(chosen) > this:
+            return SUPERSEDED, "mise chose %s, which is newer than %s" % (chosen, version), None
+        require(asked_at < ends, "mise chose %s, not %s, although the limit had ended at %s" % (chosen, version, stamp(ends)))
+        return "pending", "mise chose the older %s; %s" % (chosen, young), ends
+    require(named == limit, "mise names an age limit of %s, and %s was expected" % (named, limit))
+    require(number(hidden) >= this, "mise holds back %s as the newest version, not %s" % (hidden, version))
+    require(asked_at < ends, "mise holds %s back although the limit had ended at %s" % (version, stamp(ends)))
+    return "pending", "mise refused, with %s as the newest version that it holds back; %s" % (hidden, young), ends
 
 
 def verdict(routes):
-    """"passed" only when every route ran as it is written; "incomplete" while something is pending or was waived."""
-    require(set(routes) == {"by hand", "mise, fixed version", "mise, no version"}, "not every route was tried")
-    states = [r["state"] for r in routes.values()]
-    require(all(s in ("passed", "pending", "passed, not as written") for s in states) and [routes[k]["state"] for k in ("by hand", "mise, fixed version")] == ["passed"] * 2, "a route failed")
-    return "passed" if set(states) == {"passed"} else "incomplete"
+    """What one platform found: "passed" only when all three routes ran as they are written; "incomplete" while one is
+    pending or did not run as written; "superseded" when only the one without a version was, which is final."""
+    require(set(routes) == set(ROUTES), "not every route was tried")
+    require(all(routes[r]["state"] == "passed" for r in ROUTES[:2]), "a route failed")
+    states = {"passed": "passed", "pending": "incomplete", "passed, not as written": "incomplete", SUPERSEDED: "superseded"}
+    last = routes[ROUTES[2]]["state"]
+    require(last in states, "a route failed")
+    return states[last]
+
+
+def combined(verdicts):
+    """The verdict of a release from those of its platforms: the first of these that one of them has."""
+    require(verdicts and all(v in ("failed", "incomplete", "superseded", "passed") for v in verdicts), "not every platform has a verdict")
+    return next(v for v in ("failed", "incomplete", "superseded", "passed") if v in verdicts)
 
 
 # ------------------------------------------------------------------ the release on GitHub
@@ -83,11 +139,12 @@ def look(hub, tag, commit, manifest):
     release = hub.get("releases/tags/" + tag)
     names = sorted([package.asset_name(tag, t) for t in TARGETS] + ["SHA256SUMS"])
     digests = {a.get("name"): str(a.get("digest")).replace("sha256:", "", 1) for a in release.get("assets") or []}
+    require(number(tag[1:]) >= FIRST, "%s was made and is verified by its own scripts; these are for v%d.%d.%d and later, which have no archive for Intel Macs" % ((tag,) + FIRST))
     require(sorted(digests) == names, "the release holds %s" % (", ".join(sorted(map(str, digests))) or "nothing"))
     github.check_release(release, tag, release.get("id"), digests, draft=False)
     require(digests["SHA256SUMS"] == manifest, "SHA256SUMS on GitHub is %s, not the kept one, %s" % (digests["SHA256SUMS"], manifest))
     instant(release.get("published_at"))
-    return {"id": release["id"], "tag": tag, "commit": commit, "published_at": release["published_at"], "digests": digests, "latest": hub.get("releases/latest").get("tag_name")}
+    return {"id": release["id"], "tag": tag, "commit": commit, "published_at": release["published_at"], "digests": digests}
 
 
 # ------------------------------------------------------------------ installing
@@ -234,13 +291,15 @@ class Install:
         return digest
 
     def mise(self, name, command, env):
-        """One documented mise command in fresh state. Waits once when GitHub limits questions without a login."""
+        """One documented mise command in fresh state: where, when it was started, its exit status and what it said.
+        Waits once when GitHub limits questions without a login."""
         for attempt in (1, 2):
             home = self.fresh("%s %d" % (name, attempt))
+            started = datetime.datetime.now(UTC)
             status, output = shell(command, home, self.tools + ":/usr/bin:/bin", env, os.path.join(home, "here"))
             self.say("%s, attempt %d: %s: exit status %d" % (name, attempt, " ".join(["%s=%s" % kv for kv in env.items()] + [command.strip()]), status), output)
             if status == 0 or attempt == 2 or not re.search(r"rate limit", output, re.I):
-                return home, status, output
+                return home, started, status, output
             wait = self.limit_ends()
             self.say("GitHub's limit for questions without a login; waiting %d s" % wait, "")
             time.sleep(wait)
@@ -254,16 +313,28 @@ class Install:
         require(wait <= LIMIT_WAIT, "GitHub limits questions without a login for another %d s" % wait)
         return max(wait, 1)
 
-    def installed_by_mise(self, home, name):
-        """What mise says that it installed is compared with the trusted archive before any of it runs."""
+    def ask(self, home, *question):
+        """A question to mise in the state that a command left: (exit status, what it said, its complaints)."""
         env = {"HOME": home, "PATH": self.tools + ":/usr/bin:/bin", "NO_COLOR": "1"}
+        p = subprocess.run([os.path.join(self.tools, "mise"), *question], env=env, cwd=os.path.join(home, "here"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
 
-        def ask(*question):
-            p = subprocess.run([os.path.join(self.tools, "mise"), *question], env=env, cwd=os.path.join(home, "here"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            said = p.stdout.decode("utf-8", "replace")
-            require(p.returncode == 0, "mise %s ended with status %d: %s%s" % (" ".join(question), p.returncode, said[-600:], p.stderr.decode("utf-8", "replace")[-600:]))
-            return said
-        listed = ask("ls", "--json")
+    def answered(self, home, *question):
+        status, said, wrong = self.ask(home, *question)
+        require(status == 0, "mise %s ended with status %d: %s%s" % (" ".join(question), status, said[-600:], wrong[-600:]))
+        return said
+
+    def age_limit(self, home):
+        """(mise's age limit, where it was read). A value that it reports counts; it reports none when nothing is set."""
+        status, said, wrong = self.ask(home, "settings", "get", "minimum_release_age")
+        if status == 0:
+            return span(said.strip().strip('"')), "mise settings get minimum_release_age"
+        require("is not set" in wrong, "mise does not say what its age limit is: %s%s" % (said[-300:], wrong[-300:]))
+        return span(pins.MISE_AGE_LIMIT), "the default of mise %s, from its settings.toml" % pins.MISE_VERSION
+
+    def chosen(self, home):
+        """(version, directory) of the one thing that mise installed. Nothing of it has run."""
+        listed = self.answered(home, "ls", "--json")
         try:
             (tool, versions), = json.loads(listed).items()
             one, = versions
@@ -271,11 +342,17 @@ class Install:
         except (ValueError, KeyError, TypeError, AttributeError):
             raise Refused("mise lists something else than one tool in one version: %r" % listed[-600:])
         require(tool.split("[")[0] == "github:" + self.repo, "mise installed %s" % tool)
-        require(version == self.version and there is True, "mise chose the release %s, not %s" % (version, self.version))
+        require(there is True and isinstance(version, str), "mise lists %r and did not install it" % (version,))
+        return version, place
+
+    def installed_by_mise(self, home, name):
+        """What mise says that it installed is compared with the trusted archive before any of it runs."""
+        version, place = self.chosen(home)
+        require(version == self.version, "mise chose the release %s, not %s" % (version, self.version))
         installed = os.path.realpath(place)
         require(installed.startswith(os.path.realpath(home) + os.sep), "mise installed outside of its own directory: %s" % installed)
         self.compare(installed, name)
-        which = ask("which", "nokori").strip()
+        which = self.answered(home, "which", "nokori").strip()
         require(which and os.path.realpath(which) == os.path.join(installed, verify.LAUNCHER), "mise finds nokori at %r" % which)
         self.works(which, home)
         self.try_out(installed, name)
@@ -283,28 +360,45 @@ class Install:
     def pinned(self):
         command = self.one_command(documented.PINNED)
         require(command.strip().endswith("@" + self.version), "the guide at this commit is not for %s: %s" % (self.version, command))
-        home, status, output = self.mise("mise pinned", command, {})
+        home, _started, status, output = self.mise("mise pinned", command, {})
         require(status == 0, "mise failed:\n%s" % output[-1500:])
         self.installed_by_mise(home, "mise pinned")
         return {"state": "passed", "command": command}
 
+    def judged(self, home, started, status, output):
+        """The route as far as mise's choice decides it. Only this release is compared and run."""
+        limit, source = self.age_limit(home)
+        seen = {"chosen": self.chosen(home)[0]} if status == 0 else dict(zip(("hidden", "named"), refusal(output, self.repo)))
+        state, reason, ends = unpinned_state(self.version, self.release["published_at"], limit, started, **seen)
+        route = {"state": state, "reason": reason, "asked at": stamp(started), "limit": "%d s" % limit.total_seconds(), "limit from": source}
+        if "chosen" in seen:
+            route["chosen"] = seen["chosen"]
+        if ends:
+            route["until"] = stamp(ends)
+        return route
+
     def unpinned(self, waive):
         command = self.one_command(documented.UNPINNED)
         require("@" not in command, "the README's command names a version: %s" % command)
-        home, status, output = self.mise("mise unpinned", command, {})
-        ends = too_young(status, output, self.repo, self.version, self.release["published_at"], datetime.datetime.now(UTC))
-        if ends is None:
+        home, *answer = self.mise("mise unpinned", command, {})
+        route = dict(self.judged(home, *answer), command=command)
+        if route["state"] == "passed":
             self.installed_by_mise(home, "mise unpinned")
-            return {"state": "passed", "command": command}
-        until = ends.strftime("%Y-%m-%dT%H:%M:%SZ")
-        if not waive:
-            return {"state": "pending", "command": command, "until": until, "then": "run this verification again after that time, without a waiver"}
+        if route["state"] != "pending" or not waive:
+            if route["state"] == "pending":
+                route["then"] = "run this verification again after that time, without a waiver"
+            return route
         key, value = WAIVED.split("=")
         self.waived = True  # from here on, whatever comes of it
-        home, status, output = self.mise("mise unpinned, NOT AS WRITTEN", command, {key: value})
+        home, _started, status, output = self.mise("mise unpinned, NOT AS WRITTEN", command, {key: value})
         require(status == 0, "mise failed:\n%s" % output[-1500:])
         self.installed_by_mise(home, "mise unpinned waived")
-        return {"state": "passed, not as written", "command": command, "waived with": WAIVED, "as written from": until}
+        return {"state": "passed, not as written", "command": command, "waived with": WAIVED, "as written from": route["until"], "as written": route}
+
+
+def started_on(env):
+    """The ref and the commit that GitHub started this run on. For an annotated tag that is the tagged commit."""
+    return {"ref": env.get("GITHUB_REF", ""), "sha": env.get("GITHUB_SHA", "")}
 
 
 def install(a, evidence):
@@ -313,6 +407,7 @@ def install(a, evidence):
     release = json.loads(read_text(a.state_of_release))
     require((release.get("tag"), release.get("commit")) == (a.tag, a.commit) and release["digests"]["SHA256SUMS"] == a.manifest, "%s is about another release" % a.state_of_release)
     package.check_source(a.source, a.commit)
+    package.check_source(CHECKOUT, a.tooling_sha)
     target = host_target()
     mise = os.path.join(a.tools, "mise")
     fetch(pins.MISE[target][:1], pins.MISE[target][1], mise, os.path.join(evidence, "acquisitions.jsonl"))
@@ -325,6 +420,7 @@ def install(a, evidence):
     scratch = os.path.realpath(tempfile.mkdtemp(prefix="nokori-published-", dir=os.environ.get("RUNNER_TEMP")))
     routes, i = {}, None
     result = {"repository": a.repo, "tag": a.tag, "commit": a.commit, "manifest_sha256": a.manifest, "published_at": release["published_at"], "target": target, "mise": pins.MISE_VERSION,
+              "tooling_sha": a.tooling_sha, "started on": started_on(os.environ),
               "settings": "none of the client's settings changed", "routes": routes}
     try:
         runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
@@ -351,7 +447,7 @@ def main():
     ap.add_argument("what", choices=("look", "install"))
     for name in ("repo", "tag", "commit", "manifest"):
         ap.add_argument("--" + name, required=True)
-    for name in ("out", "state-of-release", "source", "tools", "evidence"):
+    for name in ("out", "state-of-release", "source", "tooling-sha", "tools", "evidence"):
         ap.add_argument("--" + name)
     ap.add_argument("--waive-age", action="store_true")
     a = ap.parse_args()
@@ -361,7 +457,7 @@ def main():
             write_json(a.out, look(github.GitHub(a.repo, os.environ.get("GH_TOKEN")), a.tag, a.commit, a.manifest))
             print(read_text(a.out))
             return
-        require(a.state_of_release and a.source and a.tools and a.evidence, "install needs --state-of-release, --source, --tools and --evidence")
+        require(a.state_of_release and a.source and a.tooling_sha and a.tools and a.evidence, "install needs --state-of-release, --source, --tooling-sha, --tools and --evidence")
         os.makedirs(a.evidence, exist_ok=True)
         result = install(a, a.evidence)
         print(json.dumps(result, indent=2))

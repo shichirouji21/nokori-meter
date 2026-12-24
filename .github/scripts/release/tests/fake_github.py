@@ -190,9 +190,13 @@ class FakeGitHub:
                 release["published_at"] = self.time
             return h.answer(200, release)
         if method == "POST" and re.fullmatch(r"actions/workflows/[\w.-]+/dispatches", path):
-            i = given["inputs"]
+            i, ref = given["inputs"], given["ref"]
+            # A run has the commit of the ref that it was started on, and for an annotated tag the commit that it names.
+            started = self.main if ref == "main" else self.tags[self.refs[ref]["sha"]]["sha"] if ref in self.refs else None
+            if started is None:
+                return h.answer(422, {"message": "No ref found for: " + ref})
             self.next_run = getattr(self, "next_run", 899) + 1
-            self.runs.append({"id": self.next_run, "run_attempt": 1, "path": ".github/workflows/" + path.split("/")[2], "event": "workflow_dispatch", "head_sha": self.main, "status": "queued", "conclusion": None,
+            self.runs.append({"id": self.next_run, "run_attempt": 1, "path": ".github/workflows/" + path.split("/")[2], "event": "workflow_dispatch", "head_sha": started, "head_branch": ref, "status": "queued", "conclusion": None,
                               "display_title": "%s %s %s" % (i["action"], i["release_tag"], i["request"]), "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repository": {"full_name": self.repo}, "inputs of the test": i})
             return h.answer(200, {"workflow_run_id": self.next_run, "run_url": "x", "html_url": "x"}) if given.get("return_run_details") else h.answer(204)
         found = re.fullmatch(r"actions/runs/(\d+)/rerun", path)

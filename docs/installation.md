@@ -18,7 +18,7 @@ mise use -g github:shichirouji21/nokori-meter
 
 mise picks the archive for your machine and checks the download against the checksum that the release gives for it. `nokori` is then on the `PATH` of every shell in which mise is [activated](https://mise.jdx.dev/getting-started.html); in another shell, `mise exec -- nokori` runs it.
 
-By default mise offers a release to a command without a version only 24 hours after its publication (seen with mise 2026.12.16). To get it at once, or to stay on it, name the version.
+By default mise offers a release to a command without a version only 24 hours after its publication (seen with mise 2026.12.16). On the first day of a release this command can therefore install the one before it, without saying so. To get the new one at once, or to stay on it, name the version.
 
 ### mise, a fixed version
 

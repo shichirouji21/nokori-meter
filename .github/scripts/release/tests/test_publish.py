@@ -86,9 +86,9 @@ class Procedure(unittest.TestCase):
             a = publish.parser().parse_args([w for w in shlex.split(line) if w != "&&"])
             used.add(a.step)
             with self.subTest(line):
-                self.assertEqual((a.authorization, a.decision), (publish.PLACEHOLDER if a.step in WRITES else None, publish.PLACEHOLDER if a.step == "abandon" else None))
+                self.assertEqual((a.authorization, a.decision), (publish.PLACEHOLDER if a.step in WRITES else None, publish.PLACEHOLDER if a.step in ("abandon", "tooling", "tagged") else None))
                 self.assertTrue(a.record or a.step == "status" and a.repo == publish.documented.REPOSITORY)
-        self.assertEqual(used, {"begin", "tag", "draft", "build", "wait", "keep", "inspect", "publish", "verify", "rerun", "verdict", "status", "settle", "abandon"})
+        self.assertEqual(used, {"begin", "tag", "draft", "build", "wait", "keep", "inspect", "publish", "verify", "rerun", "verdict", "status", "settle", "abandon", "tooling", "tagged"})
         for step in ["begin", "status"] + list(publish.STEPS):
             self.assertRegex(page, r"publish\.py %s |`%s[ `]" % (step, step))
         for option in re.findall(r"`(?:\w+ )?(--[a-z-]+)[ `]", page):
@@ -126,165 +126,6 @@ class Receiver(Case):
                 self.do("tag", code=1, says="with %d; use `settle`" % status)
                 self.assertEqual((other.log, self.w.held("open")["what"], self.w.hub.refs), ([], "tag object", {}))
                 self.do("abandon", "--decision", "a test")
-
-
-class Tooling(Case):
-    def later(self):
-        write_text(self.w.clone + "/script", "corrected")
-        self.w.hub.main = self.w.another("scripts")
-        return self.w.hub.main
-
-    def test_corrected_scripts_build_the_same_source(self):
-        self.up_to("build")
-        self.refuses("tooling", "--commit", "b" * 40, says="is not finished")
-        self.w.finish_build("failure")
-        self.do("wait", code=1)
-        self.refuses("tooling", "--commit", self.w.commit, says="nothing to change")
-        new = self.later()
-        self.refuses("build")
-        self.refuses("tooling", "--commit", "b" * 40)
-        self.assertEqual(self.w.held("tooling"), self.w.commit)
-        self.do("tooling", "--commit", new)
-        self.do("build")
-        self.assertEqual([self.w.held("run")["inputs"][k] for k in ("expected_source_sha", "expected_tooling_sha")], [self.w.commit, new])
-        self.w.finish_build()
-        for step, more in (("wait", ()), ("keep", ()), ("inspect", ()), ("publish", ("--latest",))):
-            self.do(step, *more)
-
-    def test_an_inspection_with_the_former_scripts_does_not_count(self):
-        self.up_to("inspect")
-        self.do("tooling", "--commit", self.later())
-        self.refuses("publish", "--latest", says="'inspected' was not done")
-        self.do("inspect")
-        self.do("publish", "--latest")
-
-    def test_corrected_scripts_verify_a_public_release(self):
-        self.up_to("verify")
-        self.w.finish_verify("passed")
-        self.do("wait")
-        self.do("tooling", "--commit", self.later())
-        self.do("verify")
-        self.w.finish_verify("passed")
-        self.do("wait")
-        self.do("verdict", says="PASSED")
-
-    def main_moves(self):
-        """Somebody else's commit is the tip of main, and this clone is where it was."""
-        new = self.later()
-        git("reset", "-q", "--hard", self.w.commit, cwd=self.w.clone)
-        return new
-
-    def with_the_scripts_of(self, new):
-        """What the procedure says after the review: a clone at the new commit, the record told, and step 7 as a new run."""
-        git("reset", "-q", "--hard", new, cwd=self.w.clone)
-        self.refuses("verify", says="the checkout is at")
-        self.do("tooling", "--commit", new)
-        self.refuses("verdict", says="'run' was not done")
-        self.do("verify")
-        self.w.finish_verify("passed")
-        self.do("wait")
-        self.do("verdict", says="PASSED")
-        self.assertEqual([(v["run"], v["verdict"]) for v in self.w.held("verifications")], [(self.w.runs[-1]["id"], "passed")])
-
-    def test_main_that_moves_between_the_publication_and_the_verification(self):
-        self.up_to("publish")
-        new = self.main_moves()
-        self.refuses("verify", says="main is at " + new)
-        self.assertEqual((self.w.held("open"), len(self.w.runs)), (None, 1))
-        self.with_the_scripts_of(new)
-
-    def test_main_that_moves_between_a_good_run_and_its_verdict(self):
-        self.up_to("verify")
-        self.w.finish_verify("passed")
-        self.do("wait")
-        run, new = self.w.held("run"), self.main_moves()
-        for step in ("verdict", "verify", "rerun"):
-            self.refuses(step)
-        self.refuses("verdict", says="main is at " + new)
-        self.assertEqual((self.w.held("run"), self.w.held("verifications")), (run, None))
-        self.with_the_scripts_of(new)
-        self.assertIn(run["id"], [r["id"] for r in self.w.held("runs before")])
-
-    def test_main_that_moves_while_the_verification_runs(self):
-        self.up_to("verify")
-        new = self.main_moves()
-        git("reset", "-q", "--hard", new, cwd=self.w.clone)
-        self.refuses("tooling", "--commit", new, says="is not finished")
-        git("reset", "-q", "--hard", self.w.commit, cwd=self.w.clone)
-        self.w.finish_verify("passed")
-        self.do("wait", says="is good")
-        self.refuses("verdict", says="main is at " + new)
-        self.with_the_scripts_of(new)
-
-    def test_a_verification_that_failed_gives_no_verdict_and_a_new_one_is_a_new_run(self):
-        self.up_to("verify")
-        self.w.finish_verify("passed")
-        self.w.runs[-1]["conclusion"] = "failure"
-        self.w.jobs["verify (linux-x64)"] = "failure"
-        self.do("wait", code=1, says="verify (linux-x64) is failure")
-        self.refuses("verdict", says="is no good one")
-        self.assertIsNone(self.w.held("verifications"))
-        self.do("verify")
-        self.assertEqual(len(self.w.runs), 3)
-
-    def lost_runner(self):
-        self.w.finish_verify("passed")
-        self.w.runs[-1]["conclusion"] = "failure"
-        self.w.jobs["verify (linux-x64)"] = "failure"
-        self.do("wait", code=1, says="verify (linux-x64) is failure")
-
-    def test_a_verification_that_lost_a_runner_is_run_again_and_nothing_else_is(self):
-        self.up_to("verify")
-        self.lost_runner()
-        kept = self.w.held("kept")
-        for step, more in (("tag", ()), ("draft", ()), ("build", ()), ("keep", ()), ("inspect", ()), ("publish", ("--latest",)), ("verdict", ())):
-            self.refuses(step, *more)
-        before = self.w.hub.writes()
-        self.do("rerun")
-        self.refuses("verdict", says="is no good one")
-        self.w.finish_verify("pending")
-        self.do("wait", says="attempt 2, is good")
-        self.do("verdict", code=publish.INCOMPLETE, says="VERDICT: INCOMPLETE")
-        run = self.w.held("run")
-        self.assertEqual(self.w.hub.writes(), before + [("POST", "actions/runs/%d/rerun" % run["id"])])
-        self.assertEqual((run["mode"], run["attempt"], len(self.w.runs), self.w.held("kept")), ("verify-published", 2, 2, kept))
-        self.assertEqual([(v["run"], v["attempt"], v["verdict"]) for v in self.w.held("verifications")], [(run["id"], 2, "incomplete")])
-        self.refuses("rerun", says="only a run that failed")
-
-    def test_a_lost_answer_to_that_is_settled_first(self):
-        self.up_to("verify")
-        self.lost_runner()
-        self.w.hub.lose = ("answer", "/rerun$")
-        self.do("rerun", code=1, says="no answer")
-        for step in ("rerun", "verify", "wait", "verdict"):
-            self.refuses(step, says="is open")
-        self.do("settle", says="was done; it is closed")
-        self.w.finish_verify("passed")
-        self.do("wait")
-        self.do("verdict", says="PASSED")
-        self.assertEqual(len([w for w in self.w.hub.writes() if w[1].endswith("/rerun")]), 1)
-
-    def test_a_latest_release_that_is_not_confirmed_is_looked_at_again_and_not_published_again(self):
-        self.up_to("inspect")
-        other = self.w.hub.release("v0.9.0", draft=False)
-        self.do("publish", "--latest", code=1, says="is public since 2026-12-23T12:00:00Z, but the latest release is v0.9.0")
-        self.assertEqual((self.w.held("published"), self.w.held("open")), ("2026-12-23T12:00:00Z", None))
-        self.refuses("publish", "--latest", says="the release is public")
-        self.do("verify")
-        self.w.finish_verify("passed")
-        self.do("wait")
-        self.refuses("verdict", says="the latest release is v0.9.0")
-        self.w.hub.releases.remove(other)
-        self.w.hub.releases.insert(0, other)
-        self.do("verdict", says="VERDICT: PASSED")
-        self.assertEqual(self.w.hub.writes().count(("PATCH", "releases/101")), 1)
-
-    def test_scripts_that_do_not_follow_from_the_source(self):
-        self.up_to("draft")
-        git("checkout", "-q", "--orphan", "other", cwd=self.w.clone)
-        self.w.hub.main = self.w.another("other")
-        self.refuses("tooling", "--commit", self.w.hub.main, says="does not follow from")
-        self.assertEqual(self.w.held("tooling"), self.w.commit)
 
 
 class Refusals(Case):
@@ -408,7 +249,9 @@ class Refusals(Case):
         self.assertEqual(self.w.held("run")["inputs"]["waive_age"], "true")
 
     def test_results_of_something_else_give_no_verdict(self):
-        changes = {"another manifest": lambda t, f: f.update(manifest_sha256="0" * 64), "another target": lambda t, f: f.update(target="linux-x64"), "another time": lambda t, f: f.update(published_at="2026-12-22T00:00:00Z"),
+        changes = {"scripts that the record does not name": lambda t, f: f.update(tooling_sha="b" * 40), "no scripts named": lambda t, f: f.pop("tooling_sha"), "another commit": lambda t, f: f.update(commit="b" * 40),
+                   "a run on main": lambda t, f: f.update({"started on": {"ref": "refs/heads/main", "sha": self.w.commit}}), "a run on another commit": lambda t, f: f["started on"].update(sha="b" * 40),
+                   "another manifest": lambda t, f: f.update(manifest_sha256="0" * 64), "another target": lambda t, f: f.update(target="linux-x64"), "another time": lambda t, f: f.update(published_at="2026-12-22T00:00:00Z"),
                    "a verdict that its routes do not give": lambda t, f: f.update(verdict="passed"), "a route that failed": lambda t, f: f["routes"]["by hand"].update(state="failed"),
                    "a waiver that calls itself passed": lambda t, f: (f["routes"]["mise, no version"].update(state="passed"), f.update(verdict="passed", settings=published.WAIVED + " for one command"))}
         self.up_to("publish")
@@ -419,6 +262,26 @@ class Refusals(Case):
                 self.do("wait")
                 self.refuses("verdict")
                 self.assertIsNone(self.w.held("verifications"))
+
+    def test_a_run_that_github_started_elsewhere_is_not_taken(self):
+        self.up_to("publish")
+        for what in (dict(head_branch="main"), dict(head_sha="b" * 40), dict(head_sha=self.w.hub.refs[TAG]["sha"]), dict(head_branch="v1.0.2")):
+            with self.subTest(what):
+                self.w.hub.lose = ("answer", "/dispatches$")
+                self.do("verify", code=1)
+                held = dict(self.w.runs[-1])
+                self.w.runs[-1].update(what)
+                self.refuses("settle", says="stays open")
+                self.w.runs[-1].update(held)
+                self.do("settle")
+                self.w.finish_verify("passed")
+                self.do("wait")
+
+    def test_the_guidelines_are_in_the_record(self):
+        self.begin()
+        self.assertEqual(self.w.held("guidelines"), publish.GUIDELINES)
+        self.assertRegex(publish.GUIDELINES["commit"], r"^[0-9a-f]{40}$")
+        self.do("status", says="guidelines: shichirouji21/agent-workspace at " + publish.GUIDELINES["commit"])
 
     def test_public_files_that_are_others_from_here(self):
         self.up_to("verify")

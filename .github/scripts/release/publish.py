@@ -6,11 +6,16 @@ which, and what has to be authorized. The release workflow never runs this file.
   python3 publish.py STEP   --record DIR
   python3 publish.py status (--record DIR | --repo OWNER/NAME --tag vX.Y.Z)
 
-Steps that only read:   check, wait, keep, inspect, verdict, status, settle, tooling --commit SHA
+Steps that only read:   check, wait, keep, inspect, verdict, status, settle, tooling --commit SHA --decision TEXT
 Steps that write, each with --authorization TEXT, which says who allowed it, when, and what:
                         tag, draft, build, rerun, publish (--latest | --not-latest), verify [--waive-age]
-When the owner has decided that an open write is given up:
-                        abandon --decision TEXT
+When the owner has decided that an open write is given up, or that a verification may run the files of the tag as they are
+although the scripts were corrected:
+                        abandon --decision TEXT, tagged --decision TEXT
+
+Up to the publication, and in the look right after it, `main` has to be at the commit whose scripts the record names. Later
+nothing asks where `main` is, nor which release is the latest: a verification starts on the release's tag, runs the
+scripts of the commit that the record names, and only reads.
 
 Every write goes to https://api.github.com/repos/OWNER/NAME and nowhere else: not through git's remotes, not through
 the settings of `gh`, and not where a redirect leads. Before it is sent, everything that it rests on is looked at
@@ -49,11 +54,20 @@ from common import TARGETS, Refused, read_text, require, run, sha256_bytes, sha2
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 HOST = "github.com"
-INCOMPLETE = 3
+# The exit status of `verdict`: 0 passed, 1 failed or refused, 3 to be repeated later, 4 final without having passed.
+INCOMPLETE, SUPERSEDED = 3, 4
 PLACEHOLDER = "WHO, WHEN, WHAT"
 # What has to have run in each mode. Every other job has to be skipped.
 JOBS = {"build-and-attach": ["preflight", "draft", "collect", "attach"] + ["build (%s)" % t for t in TARGETS],
         "verify-published": ["preflight", "public"] + ["verify (%s)" % t for t in TARGETS]}
+
+
+# What a verification runs from the tagged commit, before it checks out the scripts that the record names. A correction of
+# these files does not reach a tag that is there. A test compares the list with what decide.py imports.
+TAGGED = (github.WORKFLOW,) + tuple(".github/scripts/release/%s.py" % n for n in ("common", "decide", "documented", "github"))
+# The revision of the shared guidelines that this procedure follows. It goes into each record.
+GUIDELINES = {"repository": "shichirouji21/agent-workspace", "commit": "c312aa25303e7e23ce51af5ad71133596b8d04f3",
+              "paths": ["guidelines/release-assets-guidelines.md", "guidelines/readme-and-docs.md", "guidelines/release-publication-guidelines.md"]}
 
 
 def now():
@@ -161,18 +175,29 @@ class Remote:
         self.home()
         tip = self.tip()
         require(tip == r["tooling"], "main is at %s, not at %s" % (tip, r["tooling"]))
-        if r["tooling"] != r["commit"]:
-            way = self.hub.get("compare/%s...%s" % (r["commit"], r["tooling"]))
-            require(way.get("status") == "ahead" and way["merge_base_commit"]["sha"] == r["commit"], "%s does not follow from %s" % (r["tooling"], r["commit"]))
+        self.follows(r["tooling"])
         if not r.get("rehearsal"):
             pull = self.hub.get("pulls/%d" % r["pr"])
             require(pull.get("merged") is True and pull["base"]["ref"] == "main" and pull["head"]["sha"] == r["commit"],
                     "pull request %d is not the merged one of %s: merged %s, into %s, head %s" % (r["pr"], r["commit"], pull.get("merged"), pull["base"]["ref"], pull["head"]["sha"]))
 
-    def as_recorded(self):
-        """Everything that was done is still so, nothing more is there, and nothing that was given up has come."""
+    def follows(self, commit):
+        """The scripts of the record are those of the released commit or of one that follows from it."""
+        if commit != self.r["commit"]:
+            way = self.hub.get("compare/%s...%s" % (self.r["commit"], commit))
+            require(way.get("status") == "ahead" and way["merge_base_commit"]["sha"] == self.r["commit"], "%s does not follow from %s" % (commit, self.r["commit"]))
+
+    def on_main(self, commit):
+        """Whether main has this commit, wherever main is by now."""
+        way = self.hub.get("compare/%s...main" % commit)
+        return way.get("status") in ("ahead", "identical") and (way.get("merge_base_commit") or {}).get("sha") == commit
+
+    def as_recorded(self, later=False):
+        """Everything that was done is still so, nothing more is there, and nothing that was given up has come. With
+        `later`, after a publication, the branch and the pull request are not asked for."""
         r = self.r
-        self.integrated()
+        require(not later or r.get("published"), "the release is not public")
+        self.home() if later else self.integrated()
         found = self.tags()
         if r.get("tagged"):
             require([f["object"]["sha"] for f in found] == [r["tag object"]["sha"]], "the tag %s is not the one of this record" % r["tag"])
@@ -263,11 +288,16 @@ def unchanged(r):
         files_of_kept(r)
 
 
-def ready(r, remote):
+def ready(r, remote, later=False):
     """Nothing is open, and everything that a step rests on is as it was accepted."""
     nothing_open(r)
     unchanged(r)
-    return remote.as_recorded()
+    return remote.as_recorded(later)
+
+
+def verifies(begun):
+    """Whether a write starts a verification of what is public. Everything else belongs to the way to the publication."""
+    return begun["what"] == "run" and begun["inputs"]["action"] == "verify-published" or begun["what"] == "rerun" and begun["run"]["mode"] == "verify-published"
 
 
 # ------------------------------------------------------------------ the writes
@@ -324,9 +354,18 @@ def see_draft(remote, begun, answer):
     return {"release": chosen["id"]}
 
 
+def starts_on(r, inputs):
+    """The branch or tag, and the commit, that a run starts on: a build on main, a verification on the release's tag."""
+    return {"ref": r["tag"], "head": r["commit"]} if inputs["action"] == "verify-published" else {"ref": "main", "head": inputs["expected_tooling_sha"]}
+
+
+def the_run(remote, inputs, number):
+    return remote.hub.run(inputs, run_id=number, **starts_on(remote.r, inputs))
+
+
 def send_run(remote, begun):
     given = {k: v for k, v in begun["inputs"].items() if v}
-    return post(remote, "POST", "actions/workflows/%s/dispatches" % os.path.basename(github.WORKFLOW), {"ref": "main", "inputs": given, "return_run_details": True})
+    return post(remote, "POST", "actions/workflows/%s/dispatches" % os.path.basename(github.WORKFLOW), {"ref": starts_on(remote.r, begun["inputs"])["ref"], "inputs": given, "return_run_details": True})
 
 
 def see_run(remote, begun, answer):
@@ -334,13 +373,13 @@ def see_run(remote, begun, answer):
     what it has done to the draft, does not matter here."""
     number = (answer or {}).get("workflow_run_id")
     if number:
-        found = remote.hub.run(begun["inputs"], remote.r["tooling"], run_id=number)
+        found = the_run(remote, begun["inputs"], number)
     else:
         there = remote.runs_of(begun)
         require(len(there) == 1, "GitHub lists %d runs of this dispatch" % len(there))
-        found = remote.hub.run(begun["inputs"], remote.r["tooling"], run_id=there[0]["id"])
+        found = the_run(remote, begun["inputs"], there[0]["id"])
     before = remote.r.get("run")
-    return {"run": {"id": found["id"], "inputs": begun["inputs"], "mode": begun["inputs"]["action"], "attempt": 1}, "runs before": (remote.r.get("runs before") or []) + ([before] if before else [])}
+    return {"run": {"id": found["id"], "inputs": begun["inputs"], "mode": begun["inputs"]["action"], "attempt": 1, "started on": {"ref": found["head_branch"], "sha": found["head_sha"]}}, "runs before": (remote.r.get("runs before") or []) + ([before] if before else [])}
 
 
 def send_rerun(remote, begun):
@@ -349,9 +388,9 @@ def send_rerun(remote, begun):
 
 def see_rerun(remote, begun, _answer):
     held = begun["run"]
-    found = remote.hub.run(held["inputs"], remote.r["tooling"], run_id=held["id"])
+    found = the_run(remote, held["inputs"], held["id"])
     require(found["run_attempt"] == held["attempt"] + 1, "the run %d is at attempt %d; %d was to come" % (held["id"], found["run_attempt"], held["attempt"] + 1))
-    return {"run": {"id": held["id"], "inputs": held["inputs"], "mode": held["mode"], "attempt": held["attempt"] + 1}}
+    return {"run": {"id": held["id"], "inputs": held["inputs"], "mode": held["mode"], "attempt": held["attempt"] + 1, "started on": held.get("started on")}}
 
 
 def send_publication(remote, begun):
@@ -412,7 +451,7 @@ def patiently(look, tries, pause):
 def undisturbed(r, remote, begun):
     """After a write: nothing else changed meanwhile."""
     try:
-        ready(r, remote)
+        ready(r, remote, later=verifies(begun))
     except Refused as e:
         raise Refused("the write %r was done and is recorded, but something else changed: %s" % (begun["what"], e))
 
@@ -498,7 +537,7 @@ def begin(a, hub_for):
         os.mkdir(new, 0o700)
         write_text(os.path.join(new, "notes.md"), preflight.changelog_section(read_text(os.path.join(d, "source/CHANGELOG.md")), a.tag[1:]))
         shutil.copy(a.approved, os.path.join(new, "approved.json"))
-        held = {"repo": a.repo, "tag": a.tag, "commit": a.commit, "tooling": a.commit, "rehearsal": a.rehearsal, "begun": now(), "inputs": {f: sha256_file(os.path.join(new, f)) for f in ("notes.md", "approved.json")}}
+        held = {"repo": a.repo, "tag": a.tag, "commit": a.commit, "tooling": a.commit, "rehearsal": a.rehearsal, "begun": now(), "guidelines": GUIDELINES, "inputs": {f: sha256_file(os.path.join(new, f)) for f in ("notes.md", "approved.json")}}
         if a.pr:
             held["pr"] = int(a.pr)
         write_text(os.path.join(new, "release.json"), json.dumps(held))
@@ -514,21 +553,41 @@ def begin(a, hub_for):
 
 
 def check(r, remote, a):
-    ready(r, remote)
+    ready(r, remote, later=bool(r.get("published")))
     return "GitHub, this clone and the record agree"
 
 
 def tooling(r, remote, a):
-    """From now on the workflow and scripts of a later commit of main are used. The released source stays."""
+    """From now on the scripts of a later commit of main are used, when the owner has agreed to them. The released source
+    stays, and so do the files that a verification runs from the tag."""
     nothing_open(r)
     require(re.fullmatch(r"[0-9a-f]{40}", a.commit or ""), "--commit needs all 40 digits of the commit with the reviewed scripts")
+    require(filled_in(a.decision), "tooling needs --decision: who agreed to the scripts of this commit, when, and what")
     require(r["tagged"] and a.commit != r["tooling"], "before the tag, and for the same scripts, there is nothing to change")
     require(not r.get("run") or r["run"].get("conclusion"), "the run %s is not finished" % (r.get("run") or {}).get("id"))
     scripts_at(a.commit)
     before, r.held["tooling"] = r["tooling"], a.commit
-    remote.as_recorded()
-    r.note(tooling=a.commit, inspected=None, run=None, **{"tooling before": (r.get("tooling before") or []) + [before], "runs before": (r.get("runs before") or []) + ([r["run"]] if r.get("run") else [])})
-    return "the scripts are those of %s; the released source stays %s" % (a.commit, r["commit"])
+    if r.get("published"):
+        remote.follows(a.commit)
+        require(remote.on_main(a.commit), "%s is not on main" % a.commit)
+        remote.as_recorded(later=True)
+    else:
+        remote.as_recorded()
+    other = [f for f in run(["git", "-C", CHECKOUT, "diff", "--name-only", r["commit"], a.commit, "--", *TAGGED]).split("\n") if f]
+    r.note(tooling=a.commit, inspected=None, run=None, **{"tooling before": (r.get("tooling before") or []) + [before], "runs before": (r.get("runs before") or []) + ([r["run"]] if r.get("run") else []),
+                                                          "tooling decision": a.decision.strip(), "other than tagged": other or None, "tagged decision": None})
+    said = "the scripts are those of %s; the released source stays %s" % (a.commit, r["commit"])
+    if other:
+        said += "\nA verification runs these files from the tag, where they are not corrected: %s.%s" % (", ".join(other), "" if r.get("published") else "\n`publish` waits for the owner's decision about that: tagged --decision")
+    return said
+
+
+def tagged(r, remote, a):
+    """The owner has decided that a verification may run the files of the tag as they are."""
+    require(r.get("other than tagged"), "the scripts of the record change nothing that is run from the tag")
+    require(filled_in(a.decision), "tagged needs --decision: who decided it, when, and what")
+    r.note(**{"tagged decision": a.decision.strip()})
+    return "noted: %s run from the tag as they are" % ", ".join(r["other than tagged"])
 
 
 def tagger():
@@ -598,17 +657,17 @@ def verify(r, remote, a):
     require(not a.waive_age or r.get("rehearsal"), "the age limit is waived in a rehearsal only")
     before = r.get("run")
     require(not before or before.get("conclusion"), "the run %s is not finished" % (before or {}).get("id"))
-    ready(r, remote)
+    ready(r, remote, later=True)
     return dispatch(r, remote, a, "verify-published", a.waive_age)
 
 
 def rerun(r, remote, a):
     held = r["run"]
     require(held.get("conclusion") == "failure", "only a run that failed is run again")
-    ready(r, remote)
+    ready(r, remote, later=held["mode"] == "verify-published")
     if held["mode"] == "build-and-attach":
         require(remote.hub.draft(r["tag"], r["commit"]) == r["release"], "the draft changed")
-    found = remote.hub.run(held["inputs"], r["tooling"], run_id=held["id"])
+    found = the_run(remote, held["inputs"], held["id"])
     require((found["run_attempt"], found["status"]) == (held["attempt"], "completed"), "the run %s is at attempt %s, %s" % (held["id"], found["run_attempt"], found["status"]))
     write(r, remote, a, "rerun", run=held)
     return "started all jobs of the run %s again, as attempt %d" % (held["id"], r["run"]["attempt"])
@@ -618,7 +677,7 @@ def wait(r, remote, a, pause=20, limit=4 * 3600):
     nothing_open(r)
     held, end = r["run"], time.time() + limit
     while True:
-        found = remote.hub.run(held["inputs"], r["tooling"], run_id=held["id"])
+        found = the_run(remote, held["inputs"], held["id"])
         require(found["run_attempt"] == held["attempt"], "the run %s is at attempt %s, and the record at %s" % (held["id"], found["run_attempt"], held["attempt"]))
         if found["status"] == "completed":
             break
@@ -694,6 +753,7 @@ def publish(r, remote, a):
     require(a.latest != a.not_latest, "say --latest for the newest stable version, --not-latest for any other")
     require(not r.get("published"), "the release is public")
     nothing_open(r)
+    require(not r.get("other than tagged") or r.get("tagged decision"), "a verification will run %s from the tag, without the correction. The owner decides whether to publish: tagged --decision" % ", ".join(r.get("other than tagged") or []))
     seen = r["inspected"]
     require((seen["release"], seen["manifest"], seen["tooling"]) == (r["release"], r["manifest"], r["tooling"]), "something else was inspected")
     inspect(r, remote, a)
@@ -708,36 +768,43 @@ def announced(r, remote):
 
 
 def verdict(r, remote, a):
-    """What the last verification found on each platform, and the public files once more from here."""
+    """What the last verification found on each platform, and the public files once more from here. Only results that
+    were made for this release, by the scripts that the record names and by a run on the release's tag count."""
     held = finished(r, "verify-published")
-    ready(r, remote)
+    ready(r, remote, later=True)
     directory = os.path.join(r.dir, "public-%s-%d" % (held["id"], held["attempt"]))
     if not os.path.isdir(directory):
         os.replace(fetch_artifacts(r, held, directory, {"public-" + t: t for t in TARGETS}), directory)
-    lines, verdicts, until = [announced(r, remote)], set(), []
+    start = starts_on(r, held["inputs"])
+    lines, verdicts, until = ["%s is public since %s" % (r["tag"], r["published"]), "the run %s, attempt %d, started on %s at %s and ran the scripts of %s" % (held["id"], held["attempt"], start["ref"], start["head"], r["tooling"])], {}, []
     waived = held["inputs"]["waive_age"] == "true"
     for target in TARGETS:
         found = json.loads(read_text(os.path.join(directory, target, "public.json")))
-        wanted = {"repository": r["repo"], "tag": r["tag"], "commit": r["commit"], "manifest_sha256": r["manifest"], "target": target, "published_at": r["published"]}
+        wanted = {"repository": r["repo"], "tag": r["tag"], "commit": r["commit"], "manifest_sha256": r["manifest"], "target": target, "published_at": r["published"],
+                  "tooling_sha": r["tooling"], "started on": {"ref": "refs/tags/" + start["ref"], "sha": start["head"]}}
         wrong = sorted(k for k, v in wanted.items() if found.get(k) != v)
-        require(not wrong, "the result for %s is about something else: %s" % (target, ", ".join(wrong)))
+        require(not wrong, "the result for %s is about something else: %s" % (target, ", ".join("%s is %s" % (k, json.dumps(found.get(k), sort_keys=True)) for k in wrong)))
         said = published.verdict(found["routes"])
         changed = found["settings"].startswith(published.WAIVED)
         lifted = found["routes"]["mise, no version"]["state"] == "passed, not as written"
         require(found["verdict"] == said and changed == lifted and changed <= waived, "the result for %s contradicts itself or its run" % target)
-        verdicts.add(said)
+        verdicts[target] = said
         for name, route in found["routes"].items():
-            until += [route[k] for k in ("until", "as written from") if k in route]
-            lines.append("%-11s %-10s %-20s %s%s" % (target, said, name, route["state"], "".join(", until " + route[k] for k in ("until", "as written from") if k in route)))
+            ends = [route[k] for k in ("until", "as written from") if k in route]
+            until += ends
+            lines.append("%-11s %-10s %-20s %s%s" % (target, said, name, route["state"], "".join(", until " + e for e in ends) + ("; " + route["reason"] if route["state"] != "passed" and route.get("reason") else "")))
     for name, digest in files_of_kept(r).items():
         got = sha256_bytes(anonymous("https://%s/%s/releases/download/%s/%s" % (HOST, r["repo"], r["tag"], name)))
         require(got == digest, "%s downloads from here as another file: %s" % (name, got))
-    said = "passed" if verdicts == {"passed"} else "incomplete"
-    result = {"run": held["id"], "attempt": held["attempt"], "verdict": said, "until": max(until) if until else None}
+    said = published.combined(list(verdicts.values()))
+    result = {"run": held["id"], "attempt": held["attempt"], "verdict": said, "platforms": verdicts, "until": max(until) if until else None, "tooling": r["tooling"], "started on": {"ref": start["ref"], "sha": start["head"]}}
     r.note(verifications=[v for v in r.get("verifications") or [] if (v["run"], v["attempt"]) != (held["id"], held["attempt"])] + [result])
     lines.append("the public files are the kept ones, also from here")
-    lines.append("VERDICT: %s" % (said.upper() if said == "passed" else "INCOMPLETE. The command without a version did not run as written on every platform. Verify again after %s, without a waiver" % max(until)))
-    return "\n".join(lines), 0 if said == "passed" else INCOMPLETE
+    explained, code = {
+        "passed": ("PASSED", 0),
+        "incomplete": ("INCOMPLETE. The command without a version did not run as written on every platform. Verify again after %s, without a waiver" % (max(until) if until else "the limit"), INCOMPLETE),
+        "superseded": ("SUPERSEDED. By hand and with a version the release installs. The command without a version installs a newer release, so for this one it is not applicable, and never will be", SUPERSEDED)}[said]
+    return "\n".join(lines + ["VERDICT: " + explained]), code
 
 
 def anonymous(url):
@@ -751,6 +818,7 @@ def status(r, remote, a):
     lines = ["recorded: " + json.dumps(r.held, sort_keys=True)] if isinstance(r, Record) else ["no record"]
     if r.get("open"):
         lines.append("OPEN: the write %r of %s" % (r["open"]["what"], r["open"]["at"]))
+    lines.append("guidelines: %(repository)s at %(commit)s" % GUIDELINES)
     lines.append("repository: %s" % remote.hub.get("").get("id"))
     lines.append("main: " + remote.tip())
     lines += ["tag: " + json.dumps(t, sort_keys=True) for t in remote.tags()] or ["tag: none"]
@@ -761,11 +829,11 @@ def status(r, remote, a):
         lines += ["  %s, %s bytes, %s, %s" % (f["name"], f["size"], f["state"], f.get("digest")) for f in x["assets"]] or ["  no file"]
     lines += [] if found else ["release: none"]
     for x in remote.hub.get("actions/workflows/%s/runs?event=workflow_dispatch&per_page=20&page=1" % os.path.basename(github.WORKFLOW))["workflow_runs"]:
-        lines.append("run %s attempt %s: %s, %s, %s, at %s" % (x["id"], x["run_attempt"], x["display_title"], x["status"], x["conclusion"], x["head_sha"]))
+        lines.append("run %s attempt %s: %s, %s, %s, at %s by %s" % (x["id"], x["run_attempt"], x["display_title"], x["status"], x["conclusion"], x["head_sha"], x.get("head_branch")))
     return "\n".join(lines)
 
 
-STEPS = {f.__name__: f for f in (check, tooling, tag, draft, build, rerun, wait, keep, inspect, publish, verify, verdict, settle, abandon)}
+STEPS = {f.__name__: f for f in (check, tooling, tagged, tag, draft, build, rerun, wait, keep, inspect, publish, verify, verdict, settle, abandon)}
 
 
 def parser():

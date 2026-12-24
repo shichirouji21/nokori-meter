@@ -1,34 +1,54 @@
 # Portable release archives
 
-How the four archives of a release are made, what the checks show, and how to change an input. How a release is done with them, step by step, is in [the release procedure](../../../docs/releasing.md).
+How the three archives of a release are made, what the checks show, and how to change an input. How a release is done with them, step by step, is in [the release procedure](../../../docs/releasing.md).
 
 | Archive | Runner | Program |
 | --- | --- | --- |
 | `nokori-meter-vX.Y.Z-macos-arm64.tar.gz` | `macos-15` | links libraries of macOS only |
-| `nokori-meter-vX.Y.Z-macos-x64.tar.gz` | `macos-15-intel` | links libraries of macOS only |
 | `nokori-meter-vX.Y.Z-linux-arm64.tar.gz` | `ubuntu-24.04-arm` | static, against musl |
 | `nokori-meter-vX.Y.Z-linux-x64.tar.gz` | `ubuntu-24.04` | static, against musl |
 
-`SHA256SUMS` covers the four. [The installation guide](../../../docs/installation.md#what-a-release-archive-holds) shows what is in one. The vendors' clients `codex`, `gh` and `claude` are never in an archive: they hold the user's logins.
+`SHA256SUMS` covers the three. There has been no archive for Macs with an Intel processor since v1.0.1, and the scripts refuse to build, collect or verify one. [The installation guide](../../../docs/installation.md#what-a-release-archive-holds) shows what is in one. The vendors' clients `codex`, `gh` and `claude` are never in an archive: they hold the user's logins.
 
 ## How they are built, and why this way
 
-- **One route for all four.** GHC and cabal-install are the official binary distributions, by checksum. The pinned nixpkgs has no Intel macOS, and a program built by Nix does not run without its store.
+- **One route for all three.** GHC and cabal-install are the official binary distributions, by checksum. A program built by Nix does not run without its store.
 - **The Haskell packages are a locked set of sources** (`packages.lock.tsv`), at the versions of the pinned nixpkgs, plus the C sources of zlib, which the Nix package takes from nixpkgs instead. Each source and each revision of its metadata has a checksum. They are fetched first, each at most three times. The build then runs without a network, from a local directory, and cabal's plan must be exactly the lock. Hackage's index is not used.
 - **GMP is built from its source and linked statically**, for any CPU of the architecture. GHC's distribution for macOS has a GMP of its own inside `ghc-bignum`, and the linker takes that one whatever else it is given. `build.py` removes it from its private copy of GHC. The source is fetched from the first of four addresses that has the pinned bytes: two mirrors of GNU, then GNU and GMP themselves. The origins come last because in December 2026 some of GitHub's machines could not connect to one or both of them.
-- **For Intel Macs, GMP is built from C alone**, with its own option `--disable-assembly`; its source is unchanged. GMP's assembly for x86-64 has two branches of one byte into another function, in `mpn_add_nc` and `mpn_sub_nc`. Apple's linker ld-1267, seen in December 2026 with clang 21.0.0, links them to the beginning of that function. The program then computes wrongly without a word. GMP's own tests, which every build runs, find this; the tests of nokori might not. The Linux build does not have the problem: there the assembler settles these branches itself. C is slower than assembly, which does not matter for the few large numbers that nokori handles. `branches.py` looks at every object that was linked into the two executables for Intel Macs and ends the build when one has such a branch. It looks for this one fault and says nothing about others.
 - **A launcher names the certificates.** nokori reads them from a file, and the output contract fixes the order: `SSL_CERT_FILE`, `NOKORI_CA_BUNDLE`, the system. The launcher sets the second one when it is unset or empty, like the wrapper of the Nix package, so the program needs no rule of its own for archives. It is compiled because a shell script would need `readlink` from a `PATH` that a status bar may not have.
 - **The place of the build is fixed**, `/private/tmp/nokori-meter-build` or `/build`: two of its paths end up in the program.
 
 ## Whose code is inside
 
-`COMPONENTS.tsv` and `NOTICE.md` in each archive answer this. They rest on three observations (`inventory.py`):
+`COMPONENTS.tsv` and `NOTICE.md` in each archive answer this. They rest on three observations:
 
-1. **What was linked.** Every object in the linker's map must have a known owner, or the build ends.
+1. **What was linked.** Every object in the linker's map must have a known owner, or the build ends (`inventory.py`).
 2. **What it came from.** Every package that the program depends on in cabal's plan is listed, linked or not, because GHC copies code of one package into another without a trace in the map. The plan must agree with the lock (`program` or `build`) and with `GHC_LIBRARIES` in `pins.py`.
-3. **What was read.** Code of other projects inside those packages (`WORKS`) was found in December 2026 by searching their sources for statements of origin and copyright, and by reading what was found. `REVIEWED` ties the list to the lock that was read: another lock ends the build until it was read as well.
+3. **What was read.** Packages contain code and data of other projects. `scan.py` looks for marks of that in the exact sources: every program package, the generators whose templates end up in a parser, GHC's libraries and runtime system, libffi, GMP, and the sources of this repository. A person reads each lead and writes an answer to it in `dispositions.tsv`. A lead without an answer ends the build, and so does an answer that no longer fits.
 
-Where this ends: code that was copied without a word about it is not found. Headers of other projects that are merely included are not listed. Alpine's packages have no pin, because Alpine keeps only the current build of each; the build ends when its musl or GCC is not of the version whose licence was read. The files `NOTICES-IN-SOURCE.txt` are made by a search and claim no completeness; the sources in the archive are the authority. All of this is an engineering reading of the licences and not legal advice.
+`mapping.py` is the one place for what was found: each work with its version, its licence as its own source declares it, the upstream file that has the text, and what the licence asks for. It also names the few works that sit in a linked library but not in the program (`ABSENT`). Every build looks for them in the linker's map, and every check looks for them in the program.
+
+### Where the texts come from
+
+Until v1.0.0 the texts of GHC's libraries were taken from GHC's binary distribution. That installs the compiler's licence for every library, and so the archives of v1.0.0 have the wrong text for 24 of them. The code that wrote the notices also decided whether they were right, so nothing noticed.
+
+Now every text comes from the source that it belongs to: the locked package, GHC's source distribution, or an upstream file that `NOTICE_SOURCES` in `pins.py` names by commit and checksum. Two pieces of code read them:
+
+- `inventory.py` writes `licenses/`.
+- `notices.py` reads the same pinned sources by itself and compares the finished, unpacked archive with them. It does not import the code that writes, not even through another module; a test keeps it so. It also checks the rows of `COMPONENTS.tsv`, that every file of a source that names a holder stands in `NOTICES-IN-SOURCE.txt` or falls under a rule in `mapping.py`, and that the shipped Public Suffix List gives the table inside the program.
+
+This runs on the runner that built an archive, and again for all three in the collecting job, which fetches the upstream sources itself.
+
+### Where this ends
+
+- The scan finds what gives a mark. Code that was copied without a word about it is not found, unless it is a large table. An example that was only found by reading is the UTF-8 decoder in GHC's `text`: 364 numbers from Bjoern Hoehrmann's page, with a comment that calls the page an explanation. A string with 64 escapes or more is a mark since then; a smaller table is not.
+- A person can be wrong. An answer that calls a lead the package's own work, when it is not, passes every check.
+- Within one file, whether the comment of every holder was extracted rests on the search in `inventory.py`.
+- Headers of other projects that are merely included are not listed.
+- Alpine's packages have no pin, because Alpine keeps only the current build of each. The build ends when its musl or GCC is not of the version whose licence was read. Their sources are not searched.
+- GHC's source distribution is taken to be the source of its binary distributions. They are the same release, and the libraries have the same licences on Hackage; nothing proves it byte for byte.
+
+All of this is an engineering reading of the licences and not legal advice.
 
 GMP is under the LGPL, which lets a user change it and link the program again. Each archive has its source, the source of everything else that is linked from source, these scripts, and `RELINKING.md`, which says how. Every build shows that it works: it links the program a second time with a GMP that announces itself, and runs it.
 
@@ -39,8 +59,9 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 | Check | What it shows |
 | --- | --- |
 | `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
-| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no path of a build machine; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
-| `controls.py` | faults planted in copies of the real archive, each refused for its own reason |
+| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no path of a build machine; every source against its pin or commit; and that the notices can be made again from their sources, byte for byte |
+| `notices.py`, `scan.py` | the notices against the upstream sources, as described above, and the words in `REQUIRED` that have to be there whatever the other checks say |
+| `controls.py` | planted faults, each refused for its own reason: in copies of the real archive, in the code that writes the notices, and in the data that writing and checking share |
 | `runtime.py` | the launcher; versions, help and errors through every kind of link; which certificates are used, with and without the variables, and that a broken choice fails closed; Claude's login with a stand-in; the executable-level tests of the repository |
 | the whole test suite | the program's own tests, built from the locked packages, on this platform |
 
@@ -48,7 +69,7 @@ Every program runs in an environment made from nothing, without a network, and w
 
 "No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
 
-The receipt of an archive has its checksum, those of the programs inside, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes four receipts of one attempt or none. It asks each for every check that belongs to its platform, asks all four for the same tests, and makes the static checks again on the archives.
+The receipt of an archive has its checksum, those of the programs inside, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes three receipts of one attempt or none. It asks each for every check that belongs to its platform, asks all three for the same tests, and makes the static checks again on the archives.
 
 After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything.
 
@@ -58,15 +79,19 @@ After a publication `published.py` installs by the documented commands. It compa
 
 | File | What it does |
 | --- | --- |
-| `preflight.py` | decides what a run is for; checks versions, notes and documented commands |
+| `decide.py` | decides what a run is for; with `common.py`, `documented.py` and `github.py` it is all that a verification runs from the released tag |
+| `preflight.py` | checks versions, notes and documented commands |
 | `pins.py`, `packages.lock.tsv` | every input from outside |
 | `lock.py` | reads the lock, writes cabal's project, compares the plan |
 | `build.py`, `launcher.c` | fetches the inputs; builds the program, the launcher and the tests |
-| `branches.py` | for Intel Macs, finds branches that Apple's linker may link wrongly |
-| `inventory.py`, `licences/` | whose code is inside; notices |
+| `sources.py` | fetches and reads the upstream sources of the notices |
+| `mapping.py` | works of others: licence, text, obligation, and what a person decided |
+| `scan.py`, `dispositions.tsv` | the search for works of others, and the answer to each lead |
+| `inventory.py` | what was linked; writes the notices |
+| `notices.py` | decides whether the notices are right |
 | `package.py`, `RELINKING.md` | puts the archive together |
 | `archive.py`, `binary.py`, `verify.py`, `controls.py`, `runtime.py`, `check.py` | the checks above |
-| `collect.py`, `identities.py` | the five files of a release; the comparison with the tested programs |
+| `collect.py`, `identities.py` | the four files of a release; the comparison with the tested programs |
 | `github.py` | reads a release and fills an empty draft |
 | `published.py`, `documented.py` | installs a public release by the documented commands and checks it |
 | `publish.py` | the steps of [the release procedure](../../../docs/releasing.md), for the maintainer; the workflow never runs it |
@@ -78,22 +103,31 @@ On a Mac, for its own architecture; on Linux with Docker. The checkout has to be
 ```bash
 SHA=$(git rev-parse HEAD)
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/nokori-package.XXXXXX")
-python3 .github/scripts/release/package.py --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.0 --state candidate \
+python3 .github/scripts/release/package.py --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.1 --state candidate \
   --downloads "$OUT/downloads" --build "$OUT/build" --dist "$OUT/dist"
-python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.0 --state candidate \
-  --build "$OUT/build" --evidence "$OUT/evidence" --run '{"repository": "local", "run": 1, "attempt": 1, "mode": "build"}'
+python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.1 --state candidate \
+  --build "$OUT/build" --downloads "$OUT/downloads" --evidence "$OUT/evidence" --run '{"repository": "local", "run": 1, "attempt": 1, "mode": "build"}'
 ```
 
 A failed build on a Mac leaves `/private/tmp/nokori-meter-build` behind for reading, and the next one refuses to start while it is there. Remove it yourself when you have read it. On Linux the containers and the image of a build are removed in every case.
 
 ## Changing an input
 
-- **A pin:** change its lines in `pins.py`. For a new GHC read `GHC_LIBRARIES`, `BIGNUM_OWN` in `build.py` and the entries of `WORKS` that name GHC again.
+- **A pin:** change its lines in `pins.py`. For a new GHC also read `GHC_LIBRARIES`, `BIGNUM_OWN` in `build.py`, the works in `mapping.py` that name GHC, and its source, as below.
+- **Whatever goes into the program**, which is a package, GHC, GMP or a file under `src/`, `app/` or `cbits/`: its answers in `dispositions.tsv` are for one checksum. Fetch the sources, print the leads that have no answer, and read them where they are:
+
+  ```bash
+  python3 .github/scripts/release/build.py acquire --downloads downloads
+  python3 .github/scripts/release/sources.py fetch --into downloads/notices
+  python3 .github/scripts/release/scan.py leads --sources downloads/notices --packages downloads/packages --gmp downloads/gmp-6.3.0.tar.xz
+  ```
+
+  Write an answer for each, and a row in `mapping.py` for each new work, with a text from its own upstream. Only then put the new checksum into the `input` line; `scan.py inputs` prints them all. A licence that is unclear, or a text without a fixed origin, is a question for the owner.
 - **The Haskell packages:** let cabal resolve the new versions against Hackage with the pinned GHC and `zlib +bundled-c-zlib`, then write the lock from its plan and index:
 
   ```bash
   python3 .github/scripts/release/lock.py update dist/cache/plan.json 01-index.tar packages/hackage.haskell.org > packages.lock.tsv
   ```
 
-  Read the sources of what changed for works of other projects, bring `WORKS` up to date, and only then set `REVIEWED` to the checksum of the new lock.
+  Then read what changed for works of others, as above.
 - **The certificates:** take the newest dated file from curl's [CA extract](https://curl.se/docs/caextract.html), and change its date, address, checksum and number in `pins.py`.

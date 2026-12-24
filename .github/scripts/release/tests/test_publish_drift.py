@@ -70,6 +70,8 @@ class Drift(Case):
             return found
         found.update({"the notes of the release": self.value(release, "body", "Other."), "the name of the release": self.value(release, "name", "Other"), "a prerelease": self.value(release, "prerelease", True), "a second release for the tag": self.second_release,
                       "a draft or not": self.value(release, "draft", lambda old: not old["draft"]), "another file in the release": self.another_file})
+        if step == "verify":
+            del found["main"]  # it may be anywhere after the publication
         if step in ("publish", "verify"):
             kept = w.held("kept")
             found.update({"a kept file": self.file(kept + "/bundle/SHA256SUMS"), "the kept collection": self.file(kept + "/collection/collection.json"), "a file of the release": self.value(lambda: release()["assets"][0], "digest", "sha256:" + "0" * 64)})
@@ -106,7 +108,7 @@ class Drift(Case):
         self.check_step("publish", "inspect", 20)
 
     def test_verify(self):
-        self.check_step("verify", "publish", 20)
+        self.check_step("verify", "publish", 19)
 
     def test_a_draft_that_becomes_a_prerelease_during_the_build(self):
         self.up_to("build")

@@ -1,6 +1,7 @@
 """Nothing that was not compared is unpacked or run. The program here leaves a mark when it runs."""
 
 import argparse
+import datetime
 import json
 import os
 import shutil
@@ -135,9 +136,12 @@ class Mise(Case):
         write_text(os.path.join(self.place, ".mise.backend"), "its own note\n")
         self.says()
 
-    def says(self, version=VERSION, tool="github:o/r[api_url=x]", ls=0, which=0, found=None, place=None, installed=True):
+    def says(self, version=VERSION, tool="github:o/r[api_url=x]", ls=0, which=0, found=None, place=None, installed=True, limit="mise ERROR Setting [minimum_release_age] is not set"):
+        """`limit` is its answer about its age limit: a value, or a complaint, with which it fails as the real one does."""
         listed = json.dumps({tool: [{"version": version, "install_path": place or self.place, "installed": installed}]})
-        script = "#!/bin/sh\ncase $1 in\nls) echo '%s'; exit %d;;\nwhich) echo '%s'; exit %d;;\nesac\nexit 9\n" % (listed, ls, found or os.path.join(self.place, verify.LAUNCHER), which)
+        asked = "echo '%s' >&2; exit 1" % limit if "ERROR" in limit else "echo '%s'; exit 0" % limit
+        script = "#!/bin/sh\ncase $1 in\nls) echo '%s'; exit %d;;\nwhich) echo '%s'; exit %d;;\nsettings) [ \"$*\" = 'settings get minimum_release_age' ] || exit 8; %s;;\nesac\nexit 9\n" % (
+            listed, ls, found or os.path.join(self.place, verify.LAUNCHER), which, asked)
         write_text(os.path.join(self.tools, "mise"), script)
         os.chmod(os.path.join(self.tools, "mise"), 0o755)
 
@@ -171,37 +175,79 @@ class Mise(Case):
         self.refused("mise which nokori ended with status 1", self.go)
 
     def test_other_answers(self):
-        for how, says in ((dict(version="0.9.0"), "mise chose the release 0.9.0"), (dict(tool="github:o/other"), "mise installed github:o/other"), (dict(installed=False), "mise chose"), (dict(found="/bin/echo"), "mise finds nokori at"),
+        for how, says in ((dict(version="0.9.0"), "mise chose the release 0.9.0"), (dict(tool="github:o/other"), "mise installed github:o/other"), (dict(installed=False), "did not install it"), (dict(found="/bin/echo"), "mise finds nokori at"),
                           (dict(place="/usr"), "outside of its own directory"), (dict(place=os.path.join(self.dir, "tree")), "outside of its own directory")):
             with self.subTest(how):
                 self.says(**how)
                 self.refused(says, self.go)
 
-    def unpinned(self, *answers, waive=False):
-        """The whole route of the command without a version; `answers` are what it says each time: (status, output)."""
+    def unpinned(self, *answers, waive=False, asked=None, published_at=None):
+        """The whole route of the command without a version; `answers` are what it says each time: (status, output).
+        `asked` is the time at which it was started."""
         given = iter(answers)
-        self.install.release = {"published_at": self.lately()}
-        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/r"), mock.patch.object(self.install, "mise", lambda *_a: (self.home,) + next(given)):
+        self.install.release = {"published_at": published_at or self.lately()}
+        now = asked or datetime.datetime.now(datetime.timezone.utc)
+        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/r"), mock.patch.object(self.install, "mise", lambda *_a: (self.home, now) + next(given)):
             return self.install.unpinned(waive)
 
-    def test_only_a_refusal_for_the_age_of_this_release_is_pending(self):
-        self.assertEqual(self.unpinned((1, HELD))["state"], "pending")
+    def test_a_refusal_for_the_age_of_this_release_is_pending(self):
+        route = self.unpinned((1, HELD))
+        self.assertEqual((route["state"], route["limit"], "chosen" in route), ("pending", "86400 s", False))
+        self.assertIn("default of mise", route["limit from"])
         self.assertEqual(self.ran(), [])
         self.assertEqual(self.unpinned((1, HELD), (0, ""), waive=True)["state"], "passed, not as written")
         self.assertEqual(self.unpinned((0, ""))["state"], "passed")
 
-    def test_an_older_release_that_mise_installs_instead_is_a_failure(self):
-        # It offers what is old enough, without a word about the newer one. An hour after the publication this is no refusal.
-        self.says(version="0.9.0")
-        for waive in (False, True):
-            self.refused("mise chose the release 0.9.0, not 1.0.1", lambda: self.unpinned((0, ""), waive=waive))
-        self.refused("mise chose the release 0.9.0, not 1.0.1", lambda: self.unpinned((1, HELD), (0, ""), waive=True))
-        self.refused("mise holds back 0.9.0", lambda: self.unpinned((1, HELD.replace("being 1.0.1", "being 0.9.0"))))
+    def test_an_older_release_that_mise_installs_meanwhile_is_pending_and_is_not_run(self):
+        # It offers what is old enough, without a word about the newer one.
+        self.says(version="1.0.0")
+        route = self.unpinned((0, ""))
+        self.assertEqual((route["state"], route["chosen"]), ("pending", "1.0.0"))
+        self.assertIn("mise chose the older 1.0.0", route["reason"])
+        self.assertEqual(self.ran(), [])
+        self.refused("mise holds back 0.9.0 as the newest version, not 1.0.1", lambda: self.unpinned((1, HELD.replace("being 1.0.1", "being 0.9.0"))))
 
-    def test_a_newer_release_is_a_failure_for_a_correction_of_an_older_one(self):
-        # What --not-latest publishes is never what the command without a version installs.
-        self.says(version="2.0.0")
-        self.refused("mise chose the release 2.0.0, not 1.0.1", lambda: self.unpinned((0, "")))
+    def test_after_the_limit_an_older_release_is_a_failure(self):
+        self.says(version="1.0.0")
+        at = datetime.datetime(2026, 12, 24, 10, 0, tzinfo=datetime.timezone.utc)
+        published_at = "2026-12-23T10:00:00Z"
+        self.refused("mise chose 1.0.0, not 1.0.1, although the limit had ended at 2026-12-24T10:00:00Z", lambda: self.unpinned((0, ""), asked=at, published_at=published_at))
+        # What counts is when the command was started, and not when somebody looks at what it did.
+        self.assertEqual(self.unpinned((0, ""), asked=at - datetime.timedelta(seconds=1), published_at=published_at)["until"], "2026-12-24T10:00:00Z")
+
+    def test_a_newer_release_supersedes_this_one_and_is_not_run(self):
+        self.says(version="1.1.0")
+        for waive in (False, True):
+            route = self.unpinned((0, ""), waive=waive)
+            self.assertEqual((route["state"], route["chosen"]), (published.SUPERSEDED, "1.1.0"))
+            self.assertRegex(route["asked at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(self.ran(), [])
+
+    def test_the_limit_can_be_lifted_when_mise_took_an_older_release(self):
+        self.says(version="1.0.0")
+        answers = iter([(0, ""), (0, "")])
+
+        def then(*_a):
+            answer = next(answers)
+            if self.asked:
+                self.says()  # without the limit it is this release
+            self.asked = True
+            return (self.home, datetime.datetime.now(datetime.timezone.utc)) + answer
+        self.asked, self.install.release = False, {"published_at": self.lately()}
+        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/r"), mock.patch.object(self.install, "mise", then):
+            route = self.install.unpinned(True)
+        self.assertEqual((route["state"], route["as written"]["chosen"]), ("passed, not as written", "1.0.0"))
+        self.assertEqual(len(self.ran()), 1)
+
+    def test_the_age_limit_that_mise_reports_counts(self):
+        self.says(version="1.0.0", limit="7d")
+        route = self.unpinned((0, ""))
+        self.assertEqual((route["limit"], route["limit from"]), ("604800 s", "mise settings get minimum_release_age"))
+        self.refused("mise names an age limit of 1 day, 0:00:00, and 7 days, 0:00:00 was expected", lambda: self.unpinned((1, HELD)))
+        for limit, words in (("2024-06-01", "is in a form that is not read here"), ("mise ERROR no such setting", "mise does not say what its age limit is")):
+            with self.subTest(limit):
+                self.says(limit=limit)
+                self.refused(words, lambda: self.unpinned((0, "")))
 
     def test_nothing_is_compared_with_nothing(self):
         self.install.trusted = None

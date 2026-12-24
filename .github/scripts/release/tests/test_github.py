@@ -243,7 +243,7 @@ class Run(Case):
                           ("GET", r"actions/runs/\d+$"): lambda h, _n: h.answer(200, next(r for r in self.runs if str(r["id"]) == h.path.rsplit("/", 1)[1])) or True}
 
     def started(self, id, **more):
-        r = dict({"id": id, "run_attempt": 1, "path": ".github/workflows/release-binaries.yml", "event": "workflow_dispatch", "head_sha": self.TOOLING, "status": "queued", "conclusion": None,
+        r = dict({"id": id, "run_attempt": 1, "path": ".github/workflows/release-binaries.yml", "event": "workflow_dispatch", "head_sha": COMMIT, "head_branch": TAG, "status": "queued", "conclusion": None,
                   "display_title": github.title_of(self.INPUTS), "created_at": "2026-12-23T10:00:05Z", "repository": {"full_name": "o/r"}}, **more)
         self.runs.insert(0, r)
         return r
@@ -252,7 +252,7 @@ class Run(Case):
     INPUTS["request"] = github.request_of("0123abcd", INPUTS)
 
     def find(self, run_id):
-        return self.api.run(self.INPUTS, self.TOOLING, run_id)
+        return self.api.run(self.INPUTS, COMMIT, TAG, run_id)
 
     def listed(self):
         return [r["id"] for r in self.api.runs(self.INPUTS, self.DAY)]
@@ -289,7 +289,7 @@ class Run(Case):
         self.refused("does not end", self.listed)
 
     def test_refuses_another_run(self):
-        for more in (dict(head_sha=OTHER), dict(event="push"), dict(path=".github/workflows/ci.yml"), dict(display_title="candidate " + COMMIT), dict(repository={"full_name": "o/fork"})):
+        for more in (dict(head_sha=OTHER), dict(head_sha=self.TOOLING), dict(head_branch="main"), dict(head_branch=None), dict(event="push"), dict(path=".github/workflows/ci.yml"), dict(display_title="candidate " + COMMIT), dict(repository={"full_name": "o/fork"})):
             with self.subTest(more):
                 self.started(99, **more)
                 self.refused("run 99 is", self.find, "99")

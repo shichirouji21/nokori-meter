@@ -5,7 +5,11 @@
 #   pull request       builds and checks the three archives of its own head commit; writes nothing
 #   build              the same for the commit it is started on, or for a tag
 #   build-and-attach   the same for a tag, and puts the four files into the tag's empty draft
-#   verify-published   installs a public release from outside on the three platforms; builds nothing
+#   verify-published   installs a public release from outside on the three platforms; builds nothing. It is started on the
+#                      release's tag and does not ask where the default branch is
+#
+# Of a verification, this file and what the step "Decide" runs are those of the tag. Every other script is checked out by
+# the commit that the release record names, which has to follow from the released one.
 #
 # No run makes a tag or a release, publishes, replaces or deletes anything. Only the jobs `draft` and `attach` can
 # write; they run the reviewed scripts and nothing of an archive, a tag's checkout or a pull request.
@@ -32,7 +36,7 @@ on:
         type: string
         default: ""
       expected_tooling_sha:
-        description: Full commit whose scripts were reviewed; it must be the one this run starts on (optional for build)
+        description: Full commit whose scripts were reviewed. It is the one this run starts on, or for verify-published one that follows from the tag (optional for build)
         type: string
         default: ""
       expected_manifest_sha256:
@@ -48,7 +52,7 @@ on:
         type: string
         default: ""
       waive_age:
-        description: Rehearsal repositories only. Allow mise's age limit to be lifted if mise refuses the command without a version; it then counts as not run as written
+        description: Rehearsal repositories only. Allow mise's age limit to be lifted if it holds the release back from the command without a version; that then counts as not run as written
         type: boolean
         default: false
 
@@ -65,6 +69,7 @@ defaults:
 
 env:
   SCRIPTS: tooling/.github/scripts/release
+  START_SCRIPTS: start/.github/scripts/release
 
 jobs:
   preflight:
@@ -80,15 +85,13 @@ jobs:
       waive_age: ${{ steps.decide.outputs.waive_age }}
       release_tag: ${{ steps.source.outputs.release_tag }}
     steps:
-      - name: Check out the scripts
+      - name: Check out the commit that this run starts on
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: tooling
+          path: start
           persist-credentials: false
-      - name: Test the scripts
-        run: python3 -B "$SCRIPTS/selftest.py"
       - name: Decide what this run is for
         id: decide
         env:
@@ -96,6 +99,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          START_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           INPUT_ACTION: ${{ inputs.action }}
           INPUT_TAG: ${{ inputs.release_tag }}
           INPUT_SOURCE_SHA: ${{ inputs.expected_source_sha }}
@@ -105,10 +109,28 @@ jobs:
           INPUT_REQUEST: ${{ inputs.request }}
           INPUT_WAIVE_AGE: ${{ inputs.waive_age }}
         run: |
-          python3 -B "$SCRIPTS/preflight.py" decide > "$RUNNER_TEMP/decided"
-          tooling=$(git -C tooling rev-parse HEAD)
-          grep -qxF "tooling_sha=$tooling" "$RUNNER_TEMP/decided"
+          start=$(git -C start rev-parse HEAD)
+          test "$start" = "$START_SHA"
+          python3 -B "$START_SCRIPTS/decide.py" > "$RUNNER_TEMP/decided"
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/decided"
+      - name: Check out the scripts, with the history that shows what they follow from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.decide.outputs.tooling_repo }}
+          ref: ${{ steps.decide.outputs.tooling_sha }}
+          path: tooling
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test the scripts, which are those of the released commit or follow from it
+        env:
+          MODE: ${{ steps.decide.outputs.mode }}
+          SOURCE_SHA: ${{ steps.decide.outputs.source_sha }}
+          TOOLING_SHA: ${{ steps.decide.outputs.tooling_sha }}
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          if [ "$MODE" != build ]; then git -C tooling merge-base --is-ancestor "$SOURCE_SHA" "$TOOLING_SHA"; fi
+          python3 -B "$SCRIPTS/selftest.py"
       - name: Check out the source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,11 +142,12 @@ jobs:
         id: source
         env:
           INPUT_TAG: ${{ inputs.release_tag }}
+          PUBLISHED: ${{ steps.decide.outputs.mode == 'verify-published' && 'published' || '' }}
           SOURCE_SHA: ${{ steps.decide.outputs.source_sha }}
         run: |
           source=$(git -C source rev-parse HEAD)
           test "$source" = "$SOURCE_SHA"
-          python3 -B "$SCRIPTS/preflight.py" source source "$INPUT_TAG" > "$RUNNER_TEMP/source"
+          python3 -B "$SCRIPTS/preflight.py" source source "$INPUT_TAG" ${PUBLISHED:+published} > "$RUNNER_TEMP/source"
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/source"
 
   # The two jobs that can write do not go by what an earlier job says it is for: a pull request can change what a job
@@ -410,7 +433,7 @@ jobs:
           host=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")
           test "$host" = "$TARGET"
           python3 -B "$SCRIPTS/published.py" install --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" \
-            --state-of-release state/release.json --source source --tools "$RUNNER_TEMP/client" --evidence evidence ${WAIVE_AGE:+--waive-age} | tee result
+            --state-of-release state/release.json --source source --tooling-sha "$TOOLING_SHA" --tools "$RUNNER_TEMP/client" --evidence evidence ${WAIVE_AGE:+--waive-age} | tee result
           { echo "### $TARGET"; echo; sed 's/^/    /' result; } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the evidence, also of a failure
         if: always()

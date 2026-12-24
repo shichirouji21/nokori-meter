@@ -75,9 +75,23 @@ class Workflow(unittest.TestCase):
 
     def test_every_job_looks_at_what_it_checked_out(self):
         for name, body in self.jobs.items():
-            for path in set(re.findall(r"^          path: (tooling|source)$", body, re.M)):
+            for path in set(re.findall(r"^          path: (start|tooling|source)$", body, re.M)):
                 with self.subTest(job=name, path=path):
-                    self.assertRegex(body, r'\n +%s=\$\(git -C %s rev-parse HEAD\)\n +(test "\$%s" = "\$\w+"|grep -qxF "tooling_sha=\$tooling" "\$RUNNER_TEMP/decided")\n' % (path, path, path))
+                    self.assertRegex(body, r'\n +%s=\$\(git -C %s rev-parse HEAD\)\n +test "\$%s" = "\$\w+"\n' % (path, path, path))
+
+    def test_of_the_commit_that_a_run_starts_on_only_the_deciding_step_runs(self):
+        for name, body in self.jobs.items():
+            used = re.findall(r"\$START_SCRIPTS/(\w+)\.py", body)
+            self.assertEqual(used, ["decide"] if name == "preflight" else [], name)
+        steps = re.findall(r"^      - name: (.*)$", self.jobs["preflight"], re.M)
+        self.assertEqual(steps, ["Check out the commit that this run starts on", "Decide what this run is for", "Check out the scripts, with the history that shows what they follow from",
+                                 "Test the scripts, which are those of the released commit or follow from it", "Check out the source", "Check versions, notes and documented commands of the source"])
+
+    def test_the_jobs_that_only_read_run_the_scripts_that_the_record_names(self):
+        for name in ("public", "verify"):
+            self.assertIn("ref: ${{ needs.preflight.outputs.tooling_sha }}\n          path: tooling\n", self.jobs[name])
+            self.assertNotIn("github.sha", self.jobs[name])
+        self.assertIn('--tooling-sha "$TOOLING_SHA"', self.jobs["verify"])
 
     def test_the_publishers_script_is_not_run_here(self):
         self.assertNotIn("$SCRIPTS/publish.py", self.text)
@@ -145,9 +159,9 @@ class Steps(unittest.TestCase):
 
     ONE, OTHER, MANIFEST = "a" * 40, "b" * 40, "c" * 64
     STAND_INS = {
-        "git": 'case "$*" in "-C tooling rev-parse HEAD") what=tooling;; "-C source rev-parse HEAD") what=source;; *) exit 9;; esac\nanswer $what @ONE@ @OTHER@\n',
+        "git": 'case "$*" in "-C start rev-parse HEAD") what=start;; "-C tooling rev-parse HEAD") what=tooling;; "-C source rev-parse HEAD") what=source;; "-C tooling merge-base --is-ancestor @ONE@ @ONE@") what=follows;; *) exit 9;; esac\nanswer $what @ONE@ @OTHER@\n',
         "sha256sum": 'case "$*" in --strict*) answer sums "" "";; *) answer manifest "@MANIFEST@  x" "@OTHER@  x";; esac\n',
-        "python3": 'case "$*" in\n*host_target*) answer host macos-arm64 linux-x64;;\n*"preflight.py decide") answer decide "tooling_sha=@ONE@" "tooling_sha=@OTHER@";;\n'
+        "python3": 'case "$*" in\n*host_target*) answer host macos-arm64 linux-x64;;\n*decide.py) answer decide "tooling_sha=@ONE@" "tooling_sha=@OTHER@";;\n'
                    '*) for word in "$@"; do case "$word" in */*.py) name=${word##*/};; esac; done\n echo "$name" >> "$CALLED"\n answer "$name" "101" "102";;\nesac\n'}
     ANSWER = '#!/bin/bash\nanswer() { if [ "$1" = "$FAILS" ]; then exit 1; elif [ "$1" = "$WRONG" ]; then echo "$3"; else echo "$2"; fi; }\n'
 
@@ -180,7 +194,7 @@ class Steps(unittest.TestCase):
             for name in ("output", "summary", "called"):
                 write_text(os.path.join(d, name), "")
             env = {"PATH": self.bin + ":/usr/bin:/bin", "CALLED": d + "/called", "FAILS": fails, "WRONG": wrong, "GITHUB_OUTPUT": d + "/output", "GITHUB_STEP_SUMMARY": d + "/summary", "RUNNER_TEMP": d, "GITHUB_RUN_ATTEMPT": "1",
-                   "GITHUB_REPOSITORY": "o/r", "SCRIPTS": "tooling/scripts", "GITHUB_SHA": self.ONE, "SOURCE_SHA": self.ONE, "TOOLING_SHA": self.ONE, "TARGET": "macos-arm64", "MANIFEST": self.MANIFEST, "RELEASE_ID": "101", "TAG": "v1.0.1",
+                   "GITHUB_REPOSITORY": "o/r", "SCRIPTS": "tooling/scripts", "START_SCRIPTS": "start/scripts", "START_SHA": self.ONE, "MODE": "verify-published", "PUBLISHED": "published", "GITHUB_SHA": self.ONE, "SOURCE_SHA": self.ONE, "TOOLING_SHA": self.ONE, "TARGET": "macos-arm64", "MANIFEST": self.MANIFEST, "RELEASE_ID": "101", "TAG": "v1.0.1",
                    "STATE": "tagged", "THIS_RUN": "{}", "INPUT_TAG": "v1.0.1"}
             script = os.path.join(d, "step.sh")
             write_text(script, shell)
@@ -194,9 +208,9 @@ class Steps(unittest.TestCase):
                 self.assertEqual(self.run_step(shell)[0], 0)
 
     def test_nothing_runs_after_a_wrong_checkout_or_value(self):
-        compared, seen = {"tooling": ("TOOLING_SHA", "GITHUB_SHA"), "source": ("SOURCE_SHA",), "host": ("TARGET",), "manifest": ("MANIFEST",)}, []
+        compared, seen = {"start": ("START_SHA",), "tooling": ("TOOLING_SHA", "GITHUB_SHA"), "source": ("SOURCE_SHA",), "host": ("TARGET",), "manifest": ("MANIFEST",)}, []
         for job, name, shell in self.steps:
-            for what in re.findall(r"^(tooling|source|host|manifest)=\$\(", shell, re.M):
+            for what in re.findall(r"^(start|tooling|source|host|manifest)=\$\(", shell, re.M):
                 names = [n for n in compared[what] if "$" + n + '"' in shell]
                 if what == "manifest" and 'test "$manifest"' not in shell:
                     continue  # the job that makes it
@@ -207,12 +221,12 @@ class Steps(unittest.TestCase):
                         self.assertNotEqual(status, 0)
                         self.assertEqual((called, written), ([], ""))
                 seen.append((job, what))
-        self.assertEqual(sorted(seen), sorted([(j, "tooling") for j in ("preflight", "draft", "build", "collect", "attach", "public", "verify")] + [(j, "source") for j in ("preflight", "build", "collect", "verify")] + [("build", "host"), ("verify", "host"), ("attach", "manifest")]))
+        self.assertEqual(sorted(seen), sorted([(j, "tooling") for j in ("preflight", "draft", "build", "collect", "attach", "public", "verify")] + [(j, "source") for j in ("preflight", "build", "collect", "verify")] + [("preflight", "start"), ("build", "host"), ("verify", "host"), ("attach", "manifest")]))
 
     def test_a_script_that_fails_ends_its_step(self):
         failed = 0
         for job, name, shell in self.steps:
-            called = self.run_step(shell)[1] + (["sums"] if "sha256sum --strict" in shell else []) + (["decide"] if "preflight.py\" decide" in shell else [])
+            called = self.run_step(shell)[1] + (["sums"] if "sha256sum --strict" in shell else []) + (["decide"] if "decide.py" in shell else []) + (["follows"] if "merge-base" in shell else [])
             for what in called:
                 with self.subTest(job=job, step=name, what=what):
                     status, _called, written = self.run_step(shell, fails=what)
@@ -220,6 +234,40 @@ class Steps(unittest.TestCase):
                     self.assertEqual(written, "")
                     failed += 1
         self.assertGreaterEqual(failed, 11)
+
+    def test_scripts_that_do_not_follow_from_the_release_never_run(self):
+        """The step as it is, with a real git and real commits. Only the self-test is a stand-in, one that says that it ran."""
+        shell = next(s[2] for s in self.steps if "merge-base" in s[2])
+        with tempfile.TemporaryDirectory() as d:
+            repo = os.path.join(d, "tooling")
+            env = {"PATH": "/usr/bin:/bin", "HOME": d, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "x", "GIT_AUTHOR_EMAIL": "x@invalid", "GIT_COMMITTER_NAME": "x", "GIT_COMMITTER_EMAIL": "x@invalid"}
+            git = lambda *a: subprocess.run(["git", *a], cwd=repo, env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
+            os.mkdir(repo)
+            git("init", "-q", "-b", "main")
+
+            def commit(message, *how):
+                write_text(repo + "/scripts/selftest.py", "print('ran %s')\n" % message)
+                git("add", ".")
+                git("commit", "-q", "-m", message, *how)
+                return git("rev-parse", "HEAD")
+            before, released, later = commit("before"), commit("released"), commit("later")
+            git("checkout", "-q", before)
+            beside = commit("beside")
+            git("checkout", "-q", "--orphan", "other")
+            unrelated = commit("unrelated")
+
+            def step(tooling, mode="verify-published", source=released):
+                git("checkout", "-q", tooling)
+                write_text(d + "/step.sh", shell)
+                p = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", d + "/step.sh"], cwd=d, env=dict(env, MODE=mode, SOURCE_SHA=source, TOOLING_SHA=tooling, SCRIPTS="tooling/scripts"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                return p.returncode == 0, p.stdout.decode()
+            for tooling, name in ((released, "released"), (later, "later")):
+                self.assertEqual(step(tooling), (True, "ran %s\n" % name))
+            for tooling in (before, beside, unrelated):
+                self.assertEqual(step(tooling), (False, ""))
+                self.assertEqual(step(tooling, mode="build-and-attach"), (False, ""))
+            self.assertEqual(step(later, source="d" * 40), (False, ""))  # a commit that this history does not have
+            self.assertEqual(step(beside, mode="build", source=beside), (True, "ran beside\n"))
 
     def test_another_draft_ends_the_step(self):
         shell = next(s[2] for s in self.steps if s[0] == "draft")

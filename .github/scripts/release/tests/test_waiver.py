@@ -1,6 +1,7 @@
 """Whether mise's age limit was lifted, from the command that ran to the verdict: published.py writes it, publish.py reads it."""
 
 import argparse
+import datetime
 import json
 import os
 import unittest
@@ -31,7 +32,7 @@ class Producer:
         evidence = os.path.join(p.dir, "evidence")
         os.makedirs(evidence, exist_ok=True)
         write_text(evidence + "/state.json", json.dumps({"tag": test_install.TAG, "commit": "a" * 40, "digests": {"SHA256SUMS": p.kept}, "published_at": p.lately()}))
-        a = argparse.Namespace(repo=test_install.REPO, tag=test_install.TAG, commit="a" * 40, manifest=p.kept, tools=p.tools, source=p.dir, state_of_release=evidence + "/state.json", waive_age=waive)
+        a = argparse.Namespace(repo=test_install.REPO, tag=test_install.TAG, commit="a" * 40, manifest=p.kept, tools=p.tools, source=p.dir, tooling_sha="b" * 40, state_of_release=evidence + "/state.json", waive_age=waive)
 
         def by_hand(install):
             install.trusted = published.contents(os.path.join(p.dir, "tree"))
@@ -39,7 +40,7 @@ class Producer:
 
         def asked(_install, _name, _command, env):
             self.settings.append(dict(env))
-            return (p.home,) + next(given)
+            return (p.home, datetime.datetime.now(datetime.timezone.utc)) + next(given)
         refused = None
         with mock.patch.multiple(published.Install, by_hand=by_hand, pinned=lambda _i: {"state": "passed"}, one_command=lambda _i, _where: "mise use -g github:o/r", mise=asked), \
                 mock.patch.object(published, "fetch", lambda *_a: None), mock.patch.object(published.package, "check_source", lambda *_a: None), mock.patch.object(published.runtime, "fetch_images", lambda *_a: None), \
@@ -76,7 +77,7 @@ class Waiver(Case):
                 self.verdict_of(made, waive, code, says)
 
     def test_a_failure_says_whether_the_setting_was_used(self):
-        self.producer.says(version="0.9.0")
+        self.producer.says(version="0.9.0", tool="github:o/another")
         for answers, used in (([(0, "")], False), ([(1, HELD), (0, "")], True), ([(1, HELD), (1, "mise ERROR no space")], True), ([(1, "mise ERROR no space")], False)):
             with self.subTest(answers=len(answers), used=used):
                 made, refused = self.producer.run(*answers, waive=True)
