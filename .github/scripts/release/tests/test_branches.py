@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import struct
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from unittest import mock
 
 import branches
 import build
+import inventory
 import lock
 import pins
 from common import Refused, read_text, write_text
@@ -162,11 +164,74 @@ class Builds(unittest.TestCase):
                 text = "# Object files:\n[  0] linker synthesized\n[  1] %s\n# Sections:\n" % path
                 if good:
                     called = self.build("macos-x64", d, lambda b: b.launcher(d), text)
-                    self.assertEqual(called[0][-4:-1] + called[1][:4], ["-c", "-o", "W/launcher.o", "/usr/bin/clang", "-o", "W/launcher", "W/launcher.o"])
+                    self.assertEqual(called[0][-4:-1] + called[1][:4], ["-c", "-o", "W/tmp/launcher.o", "/usr/bin/clang", "-o", "W/launcher", "W/tmp/launcher.o"])
                     self.assertIn("no branch of one byte in the 1 objects of 1 files", read_text(os.path.join(d, "build.log")))
                 else:
                     with self.assertRaises(Refused):
                         self.build("macos-x64", d, lambda b: b.launcher(d), text)
+
+    def linked(self, step):
+        """Runs a step of the build for Intel Macs. The stand-in for a compiler puts an object where the command says,
+        and the one for a linker writes a map of what it was given: nothing in it is chosen by the test."""
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        d = os.path.realpath(held.name)
+        b = build.Build("macos-x64", d, d)
+        for name in ("tmp", "out", "source"):
+            os.mkdir(os.path.join(d, name))
+        stub = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/lib/libSystem.tbd"
+        plan = {"install-plan": [{"id": "alpha-1.0-abc", "pkg-name": "alpha", "pkg-version": "1.0"}, {"id": "own", "pkg-name": build.PRODUCT, "pkg-version": "1.0.0", "component-name": "exe:nokori", "bin-file": os.path.join(d, "built")}]}
+
+        def put(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(bsd(("x.o", GOOD)) if path.endswith(".a") else GOOD)
+
+        def linker(path, files):
+            write_text(path, "# Path: x\n# Object files:\n[  0] linker synthesized\n%s\n# Sections:\n" % "\n".join("[%3d] %s" % (i + 1, f + ("(x.o)" if f.endswith(".a") else "")) for i, f in enumerate(files + [stub])))
+
+        def run(argv, **_how):
+            if "-c" in argv and argv[0].endswith("clang"):
+                put(argv[argv.index("-o") + 1])
+            elif any(a.startswith("-Wl,-map,") for a in argv):
+                linker(next(a for a in argv if a.startswith("-Wl,-map,"))[9:], [a for a in argv if a.endswith(".o")])
+            elif argv[0] == "cabal":
+                dist = next(a for a in argv if a.startswith("--builddir="))[11:]
+                write_text(os.path.join(dist, "cache/plan.json"), json.dumps(plan))
+                if argv[-1] == "exe:nokori":
+                    # As in a real map: our own objects, the one that GHC compiles for the link, and the four kinds of library.
+                    given = [dist + "/build/x86_64-osx/x/nokori-tmp/Main.o", d + "/tmp/ghc123_0/ghc_2.o", dist + "/build/x86_64-osx/libHSnokori-meter-1.0.0-inplace.a", d + "/cabal/store/ghc-9.10.3-x/alpha-1.0-abc/lib/libHSalpha-1.0-abc.a",
+                             d + "/ghc/lib/ghc-9.10.3/lib/x86_64-osx-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a", d + "/gmp/lib/libgmp.a"]
+                    for f in given:
+                        put(f)
+                    linker(re.search(r"-optl-Wl,-map,(\S+)", read_text(os.path.join(d, "source/nokori-meter-portable.project"))).group(1), given)
+                    write_text(os.path.join(d, "built"), "x")
+            return ""
+        with mock.patch.object(build, "run", run), mock.patch.object(b, "finish", lambda *_a: None), mock.patch.multiple(build.lock, check_plan=lambda *_a: None, check_program=lambda *_a: None), contextlib.redirect_stdout(io.StringIO()):
+            step(b, os.path.join(d, "out"))
+        return d, plan
+
+    def test_what_was_looked_at_for_branches_has_an_owner_as_well(self):
+        # package.py gives the same maps to the inventory, which knows places and refuses all others.
+        d, plan = self.linked(lambda b, out: b.launcher(out))
+        text = read_text(os.path.join(d, "out/launcher.map"))
+        self.assertEqual(branches.check(text), (1, 1))
+        inventory.check_launcher(inventory.observe(text, True, d, plan), "macos-x64")
+        for name in ("program", "again"):
+            with self.subTest(name):
+                d, plan = self.linked(lambda b, out: b.program(name, out, tests=False))
+                text = read_text(os.path.join(d, "out/nokori.map"))
+                self.assertEqual(branches.check(text), (6, 6))
+                observed = inventory.observe(text, True, d, plan)
+                self.assertEqual(observed, {("own", build.PRODUCT), ("hackage", "alpha-1.0"), ("ghc", "rts-1.0.2"), ("gmp", "gmp-" + pins.GMP_VERSION), ("system", "libSystem.tbd")})
+                inventory.check_observed(observed, "macos-x64", ["alpha-1.0"], ["rts-1.0.2"])
+
+    def test_a_good_object_in_another_place_has_no_owner(self):
+        d, plan = self.linked(lambda b, out: b.launcher(out))
+        for place in (d + "/launcher.o", d + "/misc/launcher.o", d + "/out/launcher.o", d + "-other/tmp/launcher.o", "/tmp/launcher.o", d + "/gmp/lib/libother.a", d + "/cabal/store/ghc-9.10.3-x/beta-1.0-abc/lib/libHSbeta-1.0-abc.a"):
+            with self.subTest(place.replace(d, "WORK")), self.assertRaises(Refused) as e:
+                inventory.observe("# Object files:\n[  0] linker synthesized\n[  1] %s\n# Sections:\n" % place, True, d, plan)
+            self.assertIn("nothing owns the linked file", str(e.exception))
 
     def test_the_other_launchers_are_built_as_before(self):
         for target, compiler in (("macos-arm64", "/usr/bin/clang"), ("linux-arm64", "gcc"), ("linux-x64", "gcc")):

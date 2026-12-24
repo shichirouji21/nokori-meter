@@ -185,8 +185,8 @@ class Build:
         source = os.path.join(HERE, "launcher.c")
         flags = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-o", file, source]
         if self.intel_mac:
-            # In two steps, so that the object is still there to be looked at.
-            object_file = os.path.join(self.work, "launcher.o")
+            # In two steps, so that the object is still there to be looked at; in tmp, where the inventory knows our objects.
+            object_file = os.path.join(self.env["TMPDIR"], "launcher.o")
             self.run("/usr/bin/clang", *flags[:-3], "-c", "-o", object_file, source)
             self.run("/usr/bin/clang", "-o", file, object_file, "-Wl,-map,%s/launcher.map" % out)
             self.look_at_branches(os.path.join(out, "launcher.map"))
