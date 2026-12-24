@@ -8,8 +8,11 @@ from unittest import mock
 
 import lock
 import mapping
+import package
 import pins
 import scan
+import sources
+import upstream
 from common import Refused, read_text
 
 OWN = "name: x\nlicense: BSD3\nauthor: Roberta Example\n"
@@ -166,6 +169,51 @@ class Recorded(unittest.TestCase):
             with open(os.path.join(d, "cbits/new.c"), "w") as f:
                 f.write("int x;\n")
             self.refused("own/cbits/new.c", checkout=d)
+
+
+class ReadByAPerson(unittest.TestCase):
+    """A work that no signal marks is recorded with 0 leads, for one file, and stays true with the sources."""
+
+    HEAD = "input\thackage/a-1\t" + "0" * 64 + "\n"
+
+    def answers(self, line):
+        return scan.parse_dispositions(self.HEAD + "lead\thackage/a-1\t" + line + "\tfound by reading\n")[1]
+
+    def test_it_names_one_file_and_a_work(self):
+        self.assertEqual(self.answers("cbits/x.c\t0\twork:w")[0].number, 0)
+        self.answers("cbits/x.c\t0\tabsent:w")
+        for line in ("cbits/x.c\t0\town", "cbits/x.c\t0\tterms", "cbits/x.c\t0\tcomponent:b-1", "cbits/*.c\t0\twork:w", "**\t0\twork:w", "cbits/x.c\t00\twork:w", "cbits/x.c\t-1\twork:w"):
+            with self.subTest(line), self.assertRaises(Refused):
+                self.answers(line)
+
+    def test_it_ends_when_a_signal_marks_the_file_or_the_work_has_no_row(self):
+        answers = self.answers("cbits/x.c\t0\twork:w")
+        self.assertEqual(scan.compare({"hackage/a-1": {}}, answers, {"w"}, set(), set()), [])
+        self.assertIn("is for 0 leads, and there are 1", scan.compare({"hackage/a-1": {("cbits/x.c", "from"): ["after y"]}}, answers, {"w"}, set(), set())[0])
+        self.assertIn("names the work w, which has no row", scan.compare({"hackage/a-1": {}}, answers, set(), set(), set())[0])
+
+    def test_the_file_has_to_be_there(self):
+        with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout):
+            held = package.upstream(sources.Sources, fetched, tree + "/licenses/sources")
+            answer = lambda path: [scan.Answer("hackage/http-client-0.7.19", path, 0, "work:decaf", "found by reading")]
+            scan.check_read(held, answer("Client.hs"), checkout)
+            for path in ("Client.h", "client.hs", "http-client-0.7.19/Client.hs"):
+                with self.subTest(path), self.assertRaises(Refused):
+                    scan.check_read(held, answer(path), checkout)
+
+
+    def test_the_whole_check_asks_for_it(self):
+        """Packaging and the check of an archive call `check`, so it has to come to this as well."""
+        for path, good in (("Client.hs", True), ("Gone.hs", False)):
+            line = "lead\thackage/http-client-0.7.19\t%s\t0\twork:decaf\tfound by reading\n" % path
+            with self.subTest(path), tempfile.TemporaryDirectory() as d, upstream.world(d, answers=upstream.ANSWERS + line) as (fetched, tree, checkout):
+                held = package.upstream(sources.Sources, fetched, tree + "/licenses/sources")
+                if good:
+                    self.assertTrue(scan.check(held, checkout))
+                else:
+                    with self.assertRaises(Refused) as e:
+                        scan.check(held, checkout)
+                    self.assertIn("answers for files that are not there: hackage/http-client-0.7.19: Gone.hs", str(e.exception))
 
 
 class Mapping(unittest.TestCase):

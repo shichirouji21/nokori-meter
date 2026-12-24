@@ -185,10 +185,11 @@ def parse_dispositions(text):
             require(len(fields) == 3 and re.fullmatch(r"[0-9a-f]{64}", fields[2]) and fields[1] not in read, "dispositions line %d is no input" % number)
             read[fields[1]] = fields[2]
             continue
-        require(fields[0] == "lead" and len(fields) == 6 and re.fullmatch(r"[1-9]\d*", fields[3]) and len(fields[5]) > 5, "dispositions line %d is no answer" % number)
+        require(fields[0] == "lead" and len(fields) == 6 and re.fullmatch(r"0|[1-9]\d*", fields[3]) and len(fields[5]) > 5, "dispositions line %d is no answer" % number)
         answer = Answer(fields[1], fields[2], int(fields[3]), fields[4], fields[5])
         kind, _, name = answer.answer.partition(":")
         require(kind in ANSWERS and bool(name) == (kind in ("work", "component", "absent")), "dispositions line %d has the answer %r" % (number, answer.answer))
+        require(answer.number or kind in ("work", "absent") and "*" not in answer.pattern, "dispositions line %d: without a lead, one file and the work in it have to be named" % number)
         answers.append(answer)
     require(read and answers, "the dispositions are empty")
     return read, answers
@@ -320,11 +321,20 @@ def check_answers(found, answers=None):
     require(not wrong, "%d answers are missing or wrong:\n%s" % (len(wrong), "\n".join(wrong[:40])))
 
 
+def check_read(sources, answers=None, checkout=CHECKOUT):
+    """The files that a person found, and that no lead marks, are there under the names that the answers give."""
+    answers = parse_dispositions(read_text(DISPOSITIONS))[1] if answers is None else answers
+    held = {k: v[0] for k, v in jobs(sources, lock.read_lock(), checkout).items()}
+    wrong = ["%s: %s" % (a.input, a.pattern) for a in answers if not a.number and a.pattern not in held.get(a.input, ())]
+    require(not wrong, "answers for files that are not there: %s" % ", ".join(wrong))
+
+
 def check(sources, checkout=CHECKOUT):
     """Looks through the sources and refuses a lead without its answer. Returns the leads."""
     check_recorded(checkout)
     found = look(sources, checkout=checkout)
     check_answers(found)
+    check_read(sources, checkout=checkout)
     return found
 
 

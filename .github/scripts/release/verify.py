@@ -106,7 +106,10 @@ def check_sources(tree, checkout, source_sha, tooling_sha, version):
 # What has to be there whatever the other checks say, and words that it has to have. Written down from the licences and not
 # computed, so that something that is missing from what all of them read is missed here. A word belongs to one obligation.
 REQUIRED = {
-    "NOTICE.md": ("GMP is under the LGPL", "RELINKING.md", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0", "from the unmodified list on 2015-04-29",
+    "COMPONENTS.tsv": ("no licence stated by the origin; distributed by crypton under BSD-3-Clause", "a tutorial on progressive-coding.com"),
+    "works/openexr-half/LICENSE": ("Industrial Light & Magic, a division of Lucas Digital Ltd. LLC", "Neither the name of Industrial Light & Magic"), "works/saarinen-keccak/LICENSE": ("Markku-Juhani O. Saarinen", "Permission is hereby granted, free of charge"),
+    "works/cai-utf8/LICENSE": ("Yibo Cai", "Permission is hereby granted, free of charge"), "works/chacha-merged/LICENSE": ("D. J. Bernstein", "Public domain"),
+    "NOTICE.md": ("GMP is under the LGPL", "RELINKING.md", "http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0", "from the unmodified list on 2015-04-29",
                   "sources/public-suffix-list/effective_tld_names.dat", "a0b418c12ff3c9878f21bff92bb174c239a9cfe3", "does not limit your rights in it", "Mozilla's list of root certificates",
                   "it names its licence and the file of Mozilla that it was made from", "ghc-9.10.3-src.tar.xz"),
     "RELINKING.md": ("LGPL, version 3 or later", "gmp-6.3.0.tar.xz", "build.py build", "libexec/nokori-meter/nokori"),
@@ -137,8 +140,21 @@ REQUIRED_ON_LINUX = {
 }
 
 
+# Words for the archive of one target only.
+REQUIRED_FOR = {"linux-x64": {"COMPONENTS.tsv": ("figure 5 of Intel's paper 323640",), "NOTICE.md": ("Intel's paper 323640", "grants no licence")}}
+
+
+def required(target):
+    """{file in licenses/: the words that have to be in it}."""
+    found = {}
+    for more in (REQUIRED, REQUIRED_ON_LINUX if target.startswith("linux-") else {}, REQUIRED_FOR.get(target, {})):
+        for path, words in more.items():
+            found[path] = found.get(path, ()) + words
+    return found
+
+
 def check_required(tree, target):
-    for path, words in dict(REQUIRED, **(REQUIRED_ON_LINUX if target.startswith("linux-") else {})).items():
+    for path, words in required(target).items():
         file = os.path.join(tree, "licenses", path)
         require(os.path.isfile(file), "required, and not there: licenses/%s" % path)
         with open(file, encoding="utf-8", errors="replace") as f:

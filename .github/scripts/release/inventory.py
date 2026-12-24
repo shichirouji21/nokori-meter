@@ -107,9 +107,9 @@ def check_observed(observed, target, hackage, ghc):
     require(needed <= kinds, "the map shows nothing of: %s" % ", ".join(sorted(needed - kinds)))
 
 
-def absent_objects(map_text, macos, work, plan):
-    """The works of mapping.ABSENT that the linker did take: {name}. Whose an object is comes from its library's owner and
-    not from the name of the file, because for macOS cabal shortens that name (libHScryptn-1.0.6-006e2e60.a)."""
+def linked_objects(map_text, macos, work, plan):
+    """{(component, object)} of everything that the linker took from a library. Whose an object is comes from its library's
+    owner and not from the name of the file, because for macOS cabal shortens that name (libHScryptn-1.0.6-006e2e60.a)."""
     if macos:
         members = re.findall(r"^\[ *\d+\] (\S.*?\.a)(?:\[\d+\])?\(([^()]*)\)$", map_text, re.M)
     else:
@@ -118,7 +118,12 @@ def absent_objects(map_text, macos, work, plan):
     require(members, "the map names no member of an archive")
     units = units_of(plan)
     owners = {library: re.sub(r"-\d+(\.\d+)*$", "", owner(library, macos, work, units)[1]) for library in {m[0] for m in members}}
-    taken = {(owners[library], member) for library, member in members}
+    return {(owners[library], member) for library, member in members}
+
+
+def absent_objects(map_text, macos, work, plan):
+    """The works of mapping.ABSENT that the linker did take: {name}."""
+    taken = linked_objects(map_text, macos, work, plan)
     return {name for name, absent in mapping.ABSENT.items() if any(whose == absent.component and re.fullmatch(absent.objects, member) for whose, member in taken)}
 
 
@@ -225,7 +230,7 @@ def components(target, packages, libraries):
     found += [Component(p.name, p.version, None, "a Haskell package from Hackage", "haskell/%s-%s" % (p.name, p.version), remark(p.name)) for p in packages if p.use == "program"]
     found += [Component(p.name, p.version, None, "a generator whose templates are in the parser of toml-parser", "haskell/%s-%s" % (p.name, p.version), remark(p.name)) for p in packages if p.name in mapping.GENERATORS]
     found += [Component(*l.rsplit("-", 1), None, "a library that comes with GHC " + pins.GHC_VERSION, "ghc/" + l, remark(l.rsplit("-", 1)[0])) for l in libraries]
-    return found + [Component(w.name, w.version, w.licence, w.what, "works/" + w.name, w.remark) for w in mapping.WORKS if w.on in ("all", target.split("-")[0])]
+    return found + [Component(w.name, w.version, w.licence, w.what, w.place or "works/" + w.name, w.remark) for w in mapping.WORKS if w.on in ("all", target.split("-")[0], target)]
 
 
 def licence_files(target, version, upstream, own_licence, notice, relinking):
@@ -241,6 +246,8 @@ def licence_files(target, version, upstream, own_licence, notice, relinking):
             files.update(("gmp/" + f, upstream.archive("gmp")[f]) for f in mapping.GMP_TEXTS)
         elif c.place == "mozilla-ca-certificates":
             files[c.place + "/LICENSE"] = upstream.text(mapping.CERTIFICATES_TEXT)
+        elif c.name in works and works[c.name].place:
+            require(c.place + "/LICENSE" in files, "%s has no text of its own, and %s has none either" % (c.name, c.place))
         elif c.place.startswith("works/"):
             files.update(("%s/%s" % (c.place, f), upstream.text(address)) for f, address in works[c.name].texts.items())
         else:

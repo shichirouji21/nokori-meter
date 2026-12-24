@@ -107,7 +107,7 @@ def main():
     started = time.time()
     try:
         receipt = check(a, evidence)
-        for name in ("acquisitions.jsonl", "build.log", "build-info.json", "observed-nokori.tsv", "observed-launcher.tsv", "plan.json"):
+        for name in ("acquisitions.jsonl", "build.log", "build-info.json", "observed-nokori.tsv", "observed-objects.tsv", "observed-launcher.tsv", "plan.json"):
             if name != "acquisitions.jsonl" or os.path.exists(os.path.join(a.build, "out", name)):
                 shutil.copy(os.path.join(a.build, "out", name), evidence)
         write_json(a.archive + ".receipt.json", receipt)

@@ -76,7 +76,7 @@ lead\thackage/http-client-0.7.19\tpublicsuffixlist/Network/PublicSuffixList/Data
 lead\tghc/rts-1.0.2\t./\t1\town\tC of the GHC team
 lead\tghc/rts-1.0.2\tAdjustor.c\t1\tterms\tby Someone
 """
-ONLY = ("NOTICE.md", "RELINKING.md", "works/public-suffix-list/LICENSE", "works/publicsuffixlist/LICENSE", "works/decaf/LICENSE.txt")
+ONLY = ("NOTICE.md", "COMPONENTS.tsv", "RELINKING.md", "works/public-suffix-list/LICENSE", "works/publicsuffixlist/LICENSE", "works/decaf/LICENSE.txt")
 
 
 @contextlib.contextmanager
@@ -111,6 +111,8 @@ def world(directory, ghc=None, client=None, answers=ANSWERS):
     write_text(os.path.join(checkout, "cbits/x.c"), "int own;\n")
     write_text(os.path.join(checkout, scan.OWN[-1]), "int main;\n")
     works = tuple(w for w in mapping.WORKS if w.name in ("publicsuffixlist", "public-suffix-list", "decaf"))
+    # Those without a text of their own point to the one package that is here.
+    works += tuple(w._replace(place="haskell/http-client-0.7.19") for w in mapping.WORKS if w.place)
     os.makedirs(os.path.join(tree, "libexec/nokori-meter"))
     with open(os.path.join(tree, verify.PROGRAM), "wb") as f:
         f.write(b"program " + TABLE.replace("\\NUL", "\0").encode().replace(b"\0", b"\xc0\x80") + b" end")

@@ -1,6 +1,7 @@
 # What was read for works of other projects, and the answer to each lead that scan.py finds there (scan.py says how).
 #   input  INPUT  SHA-256                              an input that was read in exactly this form
-#   lead   INPUT  PATTERN  NUMBER  ANSWER  REASON      the answer to that many leads; another number is refused
+#   lead   INPUT  PATTERN  NUMBER  ANSWER  REASON      the answer to that many leads; another number is refused.
+#                                                      0 is for one file that a person found and that no lead marks
 # ANSWER is one of:  work:NAME       a row of WORKS in mapping.py
 #                    component:NAME  copied from a component that is listed anyway, whose licence is shipped there
 #                    own             the input's own work, under its own licence
@@ -154,7 +155,7 @@ lead	hackage/crypton-1.0.6	Crypto/Cipher/Camellia/Primitive.hs	1	own	the boxes o
 lead	hackage/crypton-1.0.6	Crypto/Cipher/DES/Primitive.hs	2	absent:des	a copy of the module in the package Crypto
 lead	hackage/crypton-1.0.6	Crypto/Cipher/Twofish/Primitive.hs	2	absent:twofish	after Go's twofish.go
 lead	hackage/crypton-1.0.6	Crypto/Internal/Compat.hs	1	own	a remark on unsafePerformIO
-lead	hackage/crypton-1.0.6	Crypto/KDF/BCryptPBKDF.hs	1	own	written in Haskell after OpenBSD's description of the function
+lead	hackage/crypton-1.0.6	Crypto/KDF/BCryptPBKDF.hs	1	absent:bcrypt-pbkdf	a port of OpenBSD's function, by its own words
 lead	hackage/crypton-1.0.6	Crypto/MAC/KMAC.hs	1	own	an algorithm after its standard
 lead	hackage/crypton-1.0.6	Crypto/Number/F2m.hs	1	own	a remark on a polynomial
 lead	hackage/crypton-1.0.6	Crypto/Number/Prime.hs	1	own	a list of the first primes
@@ -163,13 +164,17 @@ lead	hackage/crypton-1.0.6	Crypto/PubKey/RSA/PSS.hs	1	own	a remark on a paramete
 lead	hackage/crypton-1.0.6	Crypto/PubKey/Rabin/RW.hs	1	own	written after a book, with a C file as inspiration
 lead	hackage/crypton-1.0.6	Crypto/Random/HmacDRG.hs	1	own	an algorithm after its standard
 lead	hackage/crypton-1.0.6	cbits/	1	own	Vincent Hanquez's C and that of later authors of the package; files after others have answers of their own
-lead	hackage/crypton-1.0.6	cbits/aes/**	3	own	Vincent Hanquez's AES; its tables are the cipher's, and one function follows a figure in a paper of Intel
+lead	hackage/crypton-1.0.6	cbits/crypton_sha3.c	0	work:saarinen-keccak	the permutation and its tables are those of Saarinen's Keccak code
+lead	hackage/crypton-1.0.6	cbits/crypton_chacha.c	0	work:chacha-merged	the setup of the key is that of Bernstein's chacha-merged.c
+lead	hackage/crypton-1.0.6	cbits/aes/	1	own	Vincent Hanquez's AES and Olivier Cheron's GCM; two files after others have answers of their own
+lead	hackage/crypton-1.0.6	cbits/aes/generic.c	1	work:aes-tutorial	the AES of a tutorial on progressive-coding.com, which states no licence; the tables are the cipher's
+lead	hackage/crypton-1.0.6	cbits/aes/x86ni.c	1	work:intel-gfmul	one function is figure 5 of Intel's paper 323640, which grants no licence
 lead	hackage/crypton-1.0.6	cbits/argon2/**	26	work:cc0	Argon2 by its authors, under CC0 or the Apache licence as one likes; CC0 is taken
 lead	hackage/crypton-1.0.6	cbits/blake2/**	22	work:cc0	BLAKE2 by Samuel Neves, under CC0, OpenSSL's or the Apache licence as one likes; CC0 is taken
 lead	hackage/crypton-1.0.6	cbits/crypton_pbkdf2.c	1	work:cc0	fast-pbkdf2 by Joseph Birr-Pixton, dedicated to the public domain by CC0
 lead	hackage/crypton-1.0.6	cbits/crypton_poly1305.c	2	terms	Vincent Hanquez's file, with parts of poly1305-donna, which is in the public domain or under MIT as one likes
 lead	hackage/crypton-1.0.6	cbits/crypton_tiger.c	1	own	Vincent Hanquez's Tiger; the tables are the algorithm's
-lead	hackage/crypton-1.0.6	cbits/crypton_whirlpool.c	1	own	Vincent Hanquez's Whirlpool; the tables are the algorithm's
+lead	hackage/crypton-1.0.6	cbits/crypton_whirlpool.c	1	absent:whirlpool	by Paulo S.L.M. Barreto and Vincent Rijmen, changed by Stijn van Drongelen
 lead	hackage/crypton-1.0.6	cbits/curve25519/**	7	terms	Google's curve25519-donna: one file with its BSD terms, the other released into the public domain
 lead	hackage/crypton-1.0.6	cbits/decaf/**	37	work:decaf	Decaf by Mike Hamburg for Cryptography Research
 lead	hackage/crypton-1.0.6	cbits/ed25519/**	20	terms	ed25519-donna by Andrew M., with parts by Adam Langley and Olivier Cheron, each file in the public domain
@@ -178,7 +183,7 @@ lead	hackage/crypton-1.0.6	cbits/include64/p256/p256_gf.h	1	terms	Google's P-256
 lead	hackage/crypton-1.0.6	cbits/p256/**	3	terms	Google's P-256, with its BSD terms in the files; one function follows Decaf, which has a row
 lead	hackage/distributive-0.6.3	src/Data/Distributive/Generic.hs	1	own	a remark on generic instances
 lead	hackage/dlist-1.0	Data/DList/Internal.hs	1	component:containers-0.7	two instances after Data.Sequence
-lead	hackage/half-0.3.3	cbits/	1	own	conversions of numbers, without another holder
+lead	hackage/half-0.3.3	cbits/	1	work:openexr-half	the two conversions of OpenEXR's class half
 lead	hackage/half-0.3.3	src/Numeric/Half/Internal.hs	1	component:rts-1.0.2	one function after GHC's StgPrimFloat.c, under the compiler's licence
 lead	hackage/happy-lib-2.2	**/	5	own	the parts of happy, each in a directory of its own
 lead	hackage/happy-lib-2.2	backend-lalr/src/Happy/Backend/LALR/ProduceCode.lhs	1	own	the text that happy writes into a parser
@@ -254,7 +259,7 @@ lead	ghc/bytestring-0.12.2.0	Data/ByteString/Builder/RealFloat/*.hs	2	own	Lawren
 lead	ghc/bytestring-0.12.2.0	cbits/	1	own	C of the library's authors, without another holder
 lead	ghc/bytestring-0.12.2.0	cbits/aarch64/	1	terms	Koz Ross's UTF-8 check, with its BSD terms in the file
 lead	ghc/bytestring-0.12.2.0	cbits/aligned-static-hs-data.c	1	own	tables of digits and of powers of five
-lead	ghc/bytestring-0.12.2.0	cbits/is-valid-utf8.c	2	terms	Koz Ross's UTF-8 check, with its BSD terms in the file
+lead	ghc/bytestring-0.12.2.0	cbits/is-valid-utf8.c	2	work:cai-utf8	Koz Ross's file, whose terms are in the extract, with the tables and the plain form of Yibo Cai's code
 lead	ghc/containers-0.7	src/Data/Containers/ListUtils.hs	1	own	a remark on fusion
 lead	ghc/containers-0.7	src/Data/IntMap/Internal.hs	1	work:lens	alterF
 lead	ghc/containers-0.7	src/Data/IntSet/Internal.hs	1	own	a table for the number of a bit

@@ -315,6 +315,8 @@ def notice_faults():
             ("no row and no answer of %s" % name, without_row_and_answer(name), {"publicsuffixlist": "publicsuffixlist/ (dirs) has no answer", "public-suffix-list": "DataStructure.hs (data) has no answer"}[name]),
             ("no row of %s in the archive" % name, put("COMPONENTS.tsv", lines(lambda l, n=name.encode(): not l.startswith(n + b"\t"))), "the program has the table of public suffixes inside, and COMPONENTS.tsv has no " + name)]
     return faults + [
+        ("no row of the tutorial's AES in the archive", put("COMPONENTS.tsv", lines(lambda l: not l.startswith(b"aes-tutorial\t"))), "COMPONENTS.tsv has no aes-tutorial"),
+        ("another word about the tutorial's AES", put("COMPONENTS.tsv", lambda good, data: data.replace(b"no licence stated by the origin; ", b"", 1)), "for the licence; its source gives 'no licence stated by the origin"),
         ("no source of the suffix list", gone(listed), listed + " is not there"),
         ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)), "licenses/NOTICE.md does not have the words"),
         ("no licence of the suffix list", gone("works/public-suffix-list/LICENSE"), "works/public-suffix-list/LICENSE is not there"),
@@ -353,7 +355,7 @@ def run_notice_faults(good, scratch, expected):
 
 def forgotten(target):
     """Obligations that the producer of the notices forgets: it neither writes nor expects them. (name, path)"""
-    paths = sorted(dict(verify.REQUIRED, **(verify.REQUIRED_ON_LINUX if target.startswith("linux-") else {})))
+    paths = sorted(verify.required(target))
     return [("forgotten by the producer: " + p, p) for p in paths]
 
 

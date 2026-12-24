@@ -24,7 +24,7 @@ How the three archives of a release are made, what the checks show, and how to c
 
 1. **What was linked.** Every object in the linker's map must have a known owner, or the build ends (`inventory.py`).
 2. **What it came from.** Every package that the program depends on in cabal's plan is listed, linked or not, because GHC copies code of one package into another without a trace in the map. The plan must agree with the lock (`program` or `build`) and with `GHC_LIBRARIES` in `pins.py`.
-3. **What was read.** Packages contain code and data of other projects. `scan.py` looks for marks of that in the exact sources: every program package, the generators whose templates end up in a parser, GHC's libraries and runtime system, libffi, GMP, and the sources of this repository. A person reads each lead and writes an answer to it in `dispositions.tsv`. A lead without an answer ends the build, and so does an answer that no longer fits.
+3. **What was read.** Packages contain code and data of other projects. `scan.py` looks for marks of that in the exact sources: every program package, the generators whose templates end up in a parser, GHC's libraries and runtime system, libffi, GMP, and the sources of this repository. A person reads each lead and writes an answer to it in `dispositions.tsv`. A lead without an answer ends the build, and so does an answer that no longer fits. A work that a person found and no mark shows has an answer for 0 leads, which names its file.
 
 `mapping.py` is the one place for what was found: each work with its version, its licence as its own source declares it, the upstream file that has the text, and what the licence asks for. It also names the few works that sit in a linked library but not in the program (`ABSENT`). Every build looks for them in the linker's map, and every check looks for them in the program.
 
@@ -42,7 +42,10 @@ This runs on the runner that built an archive, and again for all three in the co
 ### Where this ends
 
 - The scan finds what gives a mark. Code that was copied without a word about it is not found, unless it is a large table. An example that was only found by reading is the UTF-8 decoder in GHC's `text`: 364 numbers from Bjoern Hoehrmann's page, with a comment that calls the page an explanation. A string with 64 escapes or more is a mark since then; a smaller table is not.
-- A person can be wrong. An answer that calls a lead the package's own work, when it is not, passes every check.
+- A person can be wrong. An answer that calls a lead the package's own work, when it is not, passes every check. That happened: `half` has no word about OpenEXR, from which its two conversions come.
+- Therefore the C files without another holder were compared once, for v1.0.1, with 59 files that such code is often taken from: OpenEXR, Mbed TLS, LibTomCrypt, OpenSSL, Linux, FreeBSD and OpenBSD, libsodium, tiny-AES-c, tiny_sha3, poly1305-donna, scrypt, fastpbkdf2, cyb70289/utf8, NumPy, CPython and libgcc among them. It shows OpenEXR in `half`, Saarinen's Keccak and Bernstein's ChaCha in `crypton`, and Yibo Cai's code in `bytestring`. This comparison is no part of a build or a check. A new package or version has not been compared.
+- Two routines of `crypton` follow origins that state no licence: its portable AES a tutorial on progressive-coding.com, and `gfmul_pclmuldq`, which is only in programs for x86-64, a figure in Intel's paper 323640. The owner decided to ship them and to say so. The rows and `NOTICE.md` say what is known, and nothing more.
+- Some answers are readings that a specialist might judge differently: `nubBy` and `StgPrimFloat.c` in GHC, which name the compiler HBC; three lines in `text` that count bits; GHC's `GetOpt`, which behaves like GNU's; one call of `mkdir` in the runtime system, and a function there that stands below a quoted one of glibc; and the casts of numbers in `binary` and `cereal`, which an answer on Stack Overflow describes.
 - Within one file, whether the comment of every holder was extracted rests on the search in `inventory.py`.
 - Headers of other projects that are merely included are not listed.
 - Alpine's packages have no pin, because Alpine keeps only the current build of each. The build ends when its musl or GCC is not of the version whose licence was read. Their sources are not searched.
@@ -68,6 +71,8 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 Every program runs in an environment made from nothing, without a network, and with nokori's Keychain access switched off. On Linux the archive runs in Alpine 3.23, Debian 10 and Ubuntu 16.04. Which certificates the program uses is seen without a server: with usable ones it says `network_error`, since there is no network, and with unusable ones `tls_trust_unavailable`.
 
 "No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
+
+The build also leaves the list of all objects that the linker took from libraries, `observed-objects.tsv`. It shows whether a certain file of a package is in the program.
 
 The receipt of an archive has its checksum, those of the programs inside, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes three receipts of one attempt or none. It asks each for every check that belongs to its platform, asks all three for the same tests, and makes the static checks again on the archives.
 

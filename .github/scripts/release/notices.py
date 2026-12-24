@@ -123,11 +123,13 @@ def expect(sources, target, version, own_licence, packages=None, libraries=None,
         add(place, texts_of(sources, files, name, named, key), Row(name, number, licence, place, mapping.READS.get(name, "")))
         trees[place] = ("ghc", name, files)
     for w in works:
-        if w.on in ("all", target.split("-")[0]):
+        if w.on in ("all", target.split("-")[0], target):
             require(w.licence in mapping.ASKS, "nobody has read what the licence %s of %s asks" % (w.licence, w.name))
             declared = fields(sources.text(w.cabal).decode("utf-8", "replace")).get("license") if w.cabal else w.licence
             require(declared == w.licence, "%s declares the licence %s, and mapping.py says %s" % (w.name, declared, w.licence))
-            add("works/" + w.name, {f: sources.text(address) for f, address in w.texts.items()}, Row(w.name, w.version, w.licence, "works/" + w.name, w.remark))
+            require(bool(w.texts) != bool(w.place) and (not w.place or w.place in trees), "%s has no text, or two places for it" % w.name)
+            place = w.place or "works/" + w.name
+            add(place, {f: sources.text(address) for f, address in w.texts.items()}, Row(w.name, w.version, w.licence, place, w.remark))
     texts["sources/" + mapping.SUFFIX_LIST[0]] = sources.text(mapping.SUFFIX_LIST[1])
     return Expected(texts, rows, trees, suffix_table(sources))
 

@@ -72,7 +72,8 @@ class Absent(unittest.TestCase):
     UNITS = {"crypton": ("1.0.6", "cryptn-1.0.6-006e2e60", "crypton-1.0.6-" + "0a" * 32), "crypton-x509": ("1.7.7", "cryptn-x509-1.7.7-e9c15e07", "crypton-x509-1.7.7-" + "0b" * 32),
              "primitive": ("0.9.1.0", "prmtv-0.9.1.0-48f6446c", "primitive-0.9.1.0-" + "0c" * 32), "mime-types": ("0.1.2.2", "mm-typs-0.1.2.2-1d2c3b4a", "mime-types-0.1.2.2-" + "0d" * 32)}
     LIBRARIES = {"text": "text-2.1.3-c55a", "unix": "unix-2.8.7.0-f012"}
-    OBJECTS = {"simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o")}
+    OBJECTS = {"simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o"), "whirlpool": ("crypton", "crypton_whirlpool.o"),
+               "bcrypt-pbkdf": ("crypton", "BCryptPBKDF.o")}
     FINE = (("text", "Validate.o"), ("crypton", "Primitive.o"), ("crypton-x509", "Box.o"), ("primitive", "MutVar.o"), ("unix", "Files.o"))
 
     def path(self, name, macos):
@@ -99,6 +100,11 @@ class Absent(unittest.TestCase):
                     with self.assertRaises(Refused) as e:
                         inventory.check_absent(text, macos, D, self.plan(macos))
                     self.assertIn("linked, and its terms are in no archive: " + name, str(e.exception))
+
+    def test_the_objects_are_listed_with_their_component(self):
+        for text, macos in self.maps(("text", "Validate.o"), ("crypton", "Box.o"), ("crypton-x509", "Box.o")):
+            found = inventory.linked_objects(text, macos, D, self.plan(macos))
+            self.assertEqual(inventory.observed_table(found), "crypton\tBox.o\ncrypton-x509\tBox.o\ntext\tValidate.o\n")
 
     def test_their_neighbours_are_fine(self):
         for text, macos in self.maps(*self.FINE):

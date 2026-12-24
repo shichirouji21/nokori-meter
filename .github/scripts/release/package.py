@@ -190,6 +190,25 @@ def upstream(kind, fetched, directory):
     return kind(fetched, os.path.join(directory, "packages"), os.path.join(directory, pins.GMP_SOURCE))
 
 
+def unlicensed(target):
+    """What is known about code whose origin states no licence. The owner decided to say this and no more."""
+    intel = target == "linux-x64"
+    return """## Code whose origin states no licence
+
+The package crypton, from which nokori has its cryptography, contains code that follows %s:
+
+- Its portable AES (`cbits/aes/generic.c` in its source) follows the tutorial "Advanced Encryption Standard (AES)" at
+  http://www.progressive-coding.com/tutorial.php?id=0, as archived on 2007-12-25
+  (https://web.archive.org/web/20071225102048/http://www.progressive-coding.com/tutorial.php?id=0). The page names no
+  licence. The project SlowAES names Laurent Haan as the author of the C code there.
+%s
+crypton distributes %s under its own licence, BSD-3-Clause, which is `haskell/crypton-1.0.6/LICENSE`.
+""" % ("two origins that state no licence" if intel else "an origin that states no licence",
+       """- Its function `gfmul_pclmuldq` (`cbits/aes/x86ni.c`) follows figure 5 of Intel's paper 323640, "Intel Carry-Less
+  Multiplication Instruction and its Usage for Computing the GCM Mode". The paper grants no licence.
+""" if intel else "", "both" if intel else "it")
+
+
 def notice(version, target):
     ghc, suffixes = pins.NOTICE_SOURCES["ghc"], pins.NOTICE_SOURCES[mapping.SUFFIX_LIST[1]]
     _https, _, _host, owner, name, commit, path = suffixes.url.split("/", 6)
@@ -226,12 +245,13 @@ You may use, change and pass on that file under the Mozilla Public License 2.0, 
 `works/public-suffix-list/LICENSE`. The licence of nokori does not limit your rights in it. The code that reads the table
 is publicsuffixlist by Myles C. Maxfield, `works/publicsuffixlist/LICENSE`.
 
+%s
 ## The certificates
 
 `../share/nokori-meter/ca-bundle.crt` is Mozilla's list of root certificates as curl extracts it, unchanged, under the
 Mozilla Public License 2.0 (`mozilla-ca-certificates/LICENSE`). There is no other source of it here, because the file is
 text that can be read and changed as it is, and it names its licence and the file of Mozilla that it was made from.
-""" % (COMMAND, version, target, PRODUCT, pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256)
+""" % (COMMAND, version, target, PRODUCT, pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, unlicensed(target))
 
 
 def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downloads, out, source_archive):
@@ -248,6 +268,8 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
             link_map = f.read()
         observed[part] = inventory.observe(link_map, macos, work, plan)
         if part == "nokori":
+            # Evidence only: with it anybody can see whether the object of a work is in the program.
+            write_text(os.path.join(out, "observed-objects.tsv"), inventory.observed_table(inventory.linked_objects(link_map, macos, work, plan)))
             inventory.check_absent(link_map, macos, work, plan)
         write_text(os.path.join(out, "observed-%s.tsv" % part), inventory.observed_table(observed[part]))
     inventory.check_observed(observed["nokori"], target, hackage, pins.GHC_LIBRARIES)

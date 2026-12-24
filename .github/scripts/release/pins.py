@@ -80,6 +80,16 @@ NOTICE_SOURCES = {
     # Apache Flink's copy of the licence on http://bjoern.hoehrmann.de/utf-8/decoder/dfa/, which has no fixed version
     "hoehrmann-LICENSE": NoticeSource("hoehrmann-LICENSE", _RAW + "apache/flink/d2f186c33350e16df76dbf762a4f7720f581873b/flink-dist/src/main/resources/META-INF/licenses/LICENSE.hoehrmann-utf8.txt",
         "2f34da51532a532d77da91783822abfa148eab0a040d9338bcc1434ec03502da", "b6e94dde30526bde0c2bbda47e4a414ccaa9f66c"),
+    # OpenEXR at its tag v2.5.5, whose files still have their first notice
+    "openexr-half": NoticeSource("openexr-half.cpp", _RAW + "AcademySoftwareFoundation/openexr/4212416433a230334cef0ac122cb8d722746035d/IlmBase/Half/half.cpp",
+        "2f09a8d2fc2d33d959403059a6adf9d384f8f9ba3d5b7aa6c23fad0a1dd6ddf2", "09a50aa2fc161c550d42397c218e170a7152c5be"),
+    "tiny-sha3-LICENSE": NoticeSource("tiny-sha3-LICENSE", _RAW + "mjosaarinen/tiny_sha3/dcbb3192047c2a721f5f851db591871d428036a9/LICENSE",
+        "4633fc5859344c6f244939c27700fb941d12c4636215a8eccde17d9a6d1dcb0d", "d2d484d8820dcf5484212735dfc0e0f165db353e"),
+    "cai-utf8-LICENSE": NoticeSource("cai-utf8-LICENSE", _RAW + "cyb70289/utf8/f454933058e14f6c40fa5d26db6cf717bc14fa1b/LICENSE",
+        "5a629d2b868081d8af08bbce5d038116f3a0e2e0d4ce9adf4d53f14e76b6b2e0", "c1f087ecc8250ac9e9207787c89911c926328826"),
+    # OpenBSD's copy of D. J. Bernstein's chacha-merged.c, with his dedication at its head
+    "chacha-merged": NoticeSource("chacha_private.h", _RAW + "openbsd/src/00e7bee78fd7b36a39ff83f814794bce4d1ee084/sys/crypto/chacha_private.h",
+        "fd0e627d27513adb18a1461ca54722ccd84893450e376ec451c7ff1c261b33d0", "8c926ea4b0c324c82eda06cb3dc3f0b0d1f2feb8"),
     # the commit that the package random names
     "bounded-rands": NoticeSource("bounded32.cpp", _RAW + "imneme/bounded-rands/3d71f53c975b1e5b29f2f3b05a74e26dab9c3d84/bounded32.cpp",
         "897b832940d1f0d986696b555fd2cf5cf90ede5d6661a3aef2dceba7d3a8f8e4", "765cb3d6944ec932b7945967a1e3e2e8e742165e"),

@@ -7,10 +7,15 @@ import collections
 
 import pins
 
-# name, version, licence, targets ("all" or a system), what it is, {file in licenses/works/NAME: address}, remark, and the
-# address of the Cabal file that declares the licence, where the work has one
-Work = collections.namedtuple("Work", "name version licence on what texts remark cabal")
-Work.__new__.__defaults__ = ("", None)
+# name, version, licence, targets ("all", a system or one target), what it is, {file in licenses/works/NAME: address}, remark,
+# the address of the Cabal file that declares the licence, where the work has one, and for a work without a text of its own
+# the directory in licenses/ of the component that distributes it
+Work = collections.namedtuple("Work", "name version licence on what texts remark cabal place")
+Work.__new__.__defaults__ = ("", None, None)
+
+# Words that the owner decided on. They say what is known and not that it is enough.
+NO_LICENCE = "no licence stated by the origin; distributed by crypton under BSD-3-Clause"
+_NOT_NAMED = "the package does not name this origin; a comparison showed the same statements in the same order"
 
 WORKS = (
     Work("publicsuffixlist", "0.1", "BSD3", "all", "code by Myles C. Maxfield in the package http-client (publicsuffixlist/), which finds the public suffix of a domain",
@@ -18,6 +23,18 @@ WORKS = (
     Work("public-suffix-list", "as in http-client-0.7.19", "MPL-2.0", "all", "Mozilla's list of public suffixes, as a table in the package http-client; its source is sources/public-suffix-list/effective_tld_names.dat",
          {"LICENSE": "MPL-2.0"}),
     Work("decaf", "in crypton-1.0.6", "MIT", "all", "the curve Ed448-Goldilocks in the package crypton (cbits/decaf), by Cryptography Research", {"LICENSE.txt": "decaf-LICENSE"}),
+    Work("openexr-half", "2.5.5", "BSD-3-Clause", "all", "the conversions between Float and Half in the package half (cbits/half.c, and the same in Haskell), after the class half of Industrial Light & Magic in OpenEXR",
+         {"LICENSE": "openexr-half::1-33"}, _NOT_NAMED + " as half::convert and halfToFloat"),
+    Work("saarinen-keccak", "in crypton-1.0.6", "MIT", "all", "the permutation of SHA-3 in the package crypton (cbits/crypton_sha3.c), after Markku-Juhani O. Saarinen's Keccak code", {"LICENSE": "tiny-sha3-LICENSE"},
+         _NOT_NAMED + ", and the same tables, in the repository tiny_sha3"),
+    Work("cai-utf8", "in bytestring-0.12.2.0", "MIT", "all", "the check of UTF-8 in GHC's library bytestring (cbits/is-valid-utf8.c), written by Koz Ross after Yibo Cai's code", {"LICENSE": "cai-utf8-LICENSE"},
+         "the file names Koz Ross only, whose terms are in the extract of bytestring; a comparison showed the tables and statements of the repository cyb70289/utf8"),
+    Work("chacha-merged", "20080118", "public domain", "all", "the setup of a key for ChaCha in the package crypton (cbits/crypton_chacha.c), after D. J. Bernstein's code", {"LICENSE": "chacha-merged::2-6"},
+         _NOT_NAMED + "; the dedication is read in OpenBSD's copy"),
+    Work("aes-tutorial", "in crypton-1.0.6", NO_LICENCE, "all", "the portable AES in the package crypton (cbits/aes/generic.c), after a tutorial on progressive-coding.com", {},
+         "the page as archived on 2007-12-25; NOTICE.md says what is known", place="haskell/crypton-1.0.6"),
+    Work("intel-gfmul", "in crypton-1.0.6", NO_LICENCE, "linux-x64", "gfmul_pclmuldq in the package crypton (cbits/aes/x86ni.c), after figure 5 of Intel's paper 323640", {},
+         "only in programs for x86-64; NOTICE.md says what is known", place="haskell/crypton-1.0.6"),
     Work("hoehrmann-utf8", "second form", "MIT", "all", "the two tables of Bjoern Hoehrmann's UTF-8 decoder in GHC's library text (Data.Text.Internal.Encoding.Utf8), and the decoder in the package streaming-commons (cbits/text-helper.c)",
          {"LICENSE": "hoehrmann-LICENSE"}, "Apache Flink's copy of the licence section of http://bjoern.hoehrmann.de/utf-8/decoder/dfa/; the code of the second form there carries a line for 2008-2010, which NOTICES-IN-SOURCE.txt of streaming-commons has"),
     Work("time-zone-database", "2025a", "public domain", "all", "IANA's time zones, as tables in the package tzdata", {"LICENSE": "tz-LICENSE"}),
@@ -28,7 +45,7 @@ WORKS = (
     Work("md5-plumb", "1993", "public domain", "all", "the MD5 code in ghc-internal (cbits/md5.c), by Colin Plumb", {"LICENSE": "ghc:libraries/ghc-internal/cbits/md5.c:1-16"}),
     Work("singletons", "in ghc-9.10.3", "BSD3", "all", "class declarations in ghc-internal, copied from the package singletons", {"LICENSE": "singletons:LICENSE"}, cabal="singletons:singletons.cabal"),
     Work("lens", "in containers-0.7", "BSD2", "all", "alterF of Data.IntMap in GHC's library containers, from the package lens", {"LICENSE": "hackage/indexed-traversable-0.1.4:LICENSE"},
-         "the text of lens 5.2.3; indexed-traversable was split off from it", "hackage/indexed-traversable-0.1.4:indexed-traversable.cabal"),
+         "the text of lens 5.2.3 (lens-5.2.3.tar.gz on Hackage, SHA-256 df1e8ca8dd89d884994e0c80761a972088326fa43ed5d47c01b14abb710b994d), byte for byte; indexed-traversable was split off from it", "hackage/indexed-traversable-0.1.4:indexed-traversable.cabal"),
     Work("filepath-1.4.2.2", "1.4.2.2", "BSD3", "all", "an older filepath inside GHC's library template-haskell (vendored-filepath/)", {"LICENSE": "filepath:LICENSE"}, cabal="filepath:filepath.cabal"),
     Work("musl-strndup", "in ghc-9.10.3", "MIT", "all", "one function in GHC's runtime system (rts/RtsUtils.c), from the C library musl", {"COPYRIGHT": "musl:COPYRIGHT"}),
     Work("bspack", "in memory-0.18.0", "BSD3", "all", "Data.ByteArray.Pack in the package memory, by Nicolas Di Prima", {"LICENSE": "bspack:LICENSE"}, cabal="bspack:bspack.cabal"),
@@ -85,6 +102,7 @@ ASKS = {
     "BSD3": "the copyright line and the terms", "BSD-3-Clause": "the copyright line and the terms", "BSD2": "the copyright line and the terms", "BSD-2-Clause": "the copyright line and the terms",
     "BSD-4-Clause-UC": "the copyright line and the terms", "MIT": "the copyright line and the terms", "ISC": "the copyright line and the terms", "NCSA": "the copyright line and the terms",
     "Unicode-3.0": "the copyright line and the terms", "Zlib": "nothing for a program; the text is there all the same", "Apache-2.0": "the licence, and the NOTICE file where there is one",
+    NO_LICENCE: "not known: the origin grants nothing in writing; the terms of the package that distributes it are there",
     "public domain": "nothing; the statement is there", "CC0-1.0": "nothing; the text is there",
     "MPL-2.0": "the licence, where the source is, and no limit on anybody's rights in it: NOTICE.md and the source itself",
     "LGPL-3.0-or-later or GPL-2.0-or-later": "the licences, the source, and a way to relink: RELINKING.md", "GPL-3.0-or-later WITH GCC-exception-3.1": "nothing for a program that a compiler made; both texts are there",
@@ -101,6 +119,8 @@ ABSENT = {
                        "crypton", r"(Blowfish|Box)\.o", (b"Crypto.Cipher.Blowfish",)),
     "des": Absent("Crypto.Cipher.DES in crypton, by Ian Lynagh, from the package Crypto, which says that it is under BSD", "crypton", r"(DES|TripleDES)\.o", (b"Crypto.Cipher.DES", b"Crypto.Cipher.TripleDES")),
     "twofish": Absent("Crypto.Cipher.Twofish in crypton, after a file of Go's library for cryptography", "crypton", r"Twofish\.o", (b"Crypto.Cipher.Twofish",)),
+    "whirlpool": Absent("Whirlpool in crypton, by Paulo S.L.M. Barreto and Vincent Rijmen, whose file grants nothing", "crypton", r"crypton_whirlpool\.o", (bytes.fromhex("d83078c0186018182646af05238c2323"),)),
+    "bcrypt-pbkdf": Absent("Crypto.KDF.BCryptPBKDF in crypton, by its own words a port of OpenBSD's function", "crypton", r"BCryptPBKDF\.o", (b"Crypto.KDF.BCryptPBKDF",)),
     "prim-ref": Absent("Data.Primitive.PrimVar in primitive, after a library of Edward Kmett that is not published under that name", "primitive", r"PrimVar\.o", (b"Data.Primitive.PrimVar",)),
     "c2hs-loader": Absent("System.Posix.DynamicLinker in GHC's unix, derived from a module of c2hs", "unix", r"(DynamicLinker|Prim|Module)\.o", (b"System.Posix.DynamicLinker",)),
 }

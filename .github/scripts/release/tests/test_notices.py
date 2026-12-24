@@ -212,5 +212,48 @@ class Table(unittest.TestCase):
                 self.assertTrue(any(words in w for w in notices.row_differences(self.ROWS, text)))
 
 
+class WithoutText(unittest.TestCase):
+    """A work whose origin states no licence has a row that says so and points to the text of who distributes it."""
+
+    ROW = "no licence stated by the origin; distributed by crypton under BSD-3-Clause"
+
+    def rows(self, target, works):
+        made = [c for c in inventory.components(target, [], ()) if c.name in works]
+        return {c.name: (c.licence, c.place) for c in made}
+
+    def test_each_has_the_words_of_the_decision_and_the_text_of_crypton(self):
+        self.assertEqual({w.name for w in mapping.WORKS if w.place}, {"aes-tutorial", "intel-gfmul"})
+        self.assertEqual({(w.licence, w.place, bool(w.texts)) for w in mapping.WORKS if w.place}, {(self.ROW, "haskell/crypton-1.0.6", False)})
+        self.assertTrue(all(w.texts for w in mapping.WORKS if not w.place))
+
+    def test_a_row_is_in_the_archives_whose_program_has_the_routine(self):
+        both = ("aes-tutorial", "intel-gfmul")
+        for target, wanted in (("linux-x64", both), ("linux-arm64", both[:1]), ("macos-arm64", both[:1])):
+            self.assertEqual(self.rows(target, both), {n: (self.ROW, "haskell/crypton-1.0.6") for n in wanted})
+            text = re.sub(r"\s+", " ", package.notice("1.0.1", target))
+            self.assertEqual(("323640" in text, "Laurent Haan" in text), (len(wanted) == 2, True))
+            self.assertEqual("323640" in str(verify.required(target)), len(wanted) == 2)
+            for said in ("complied", "in order", "defect", "allowed"):
+                self.assertNotIn(said, package.unlicensed(target))
+
+    def test_the_verifier_reads_the_rows_and_the_target_by_itself(self):
+        with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout):
+            held = os.path.join(tree, "licenses")
+            for target, there in (("linux-x64", True), ("linux-arm64", False)):
+                expected = notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), target, "1.0.1", b"x")
+                self.assertEqual([r.component for r in expected.rows if r.licence == self.ROW], ["aes-tutorial"] + ["intel-gfmul"] * there)
+            for place in ("", "haskell/other-1.0"):
+                with mock.patch.object(mapping, "WORKS", tuple(w._replace(place=place) if w.place else w for w in mapping.WORKS)), self.assertRaises(Refused):
+                    notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), "linux-x64", "1.0.1", b"x")
+
+    def test_the_code_that_writes_needs_the_text_as_well(self):
+        with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout):
+            made = lambda: inventory.licence_files("linux-x64", "1.0.1", package.upstream(inventory.Upstream, fetched, tree + "/licenses/sources"), b"x" * 60, package.notice("1.0.1", "linux-x64"), package.relinking())
+            self.assertIn(b"\naes-tutorial\t", made()["COMPONENTS.tsv"])
+            with mock.patch.object(mapping, "WORKS", tuple(w._replace(place="haskell/other-1.0") if w.place else w for w in mapping.WORKS)), self.assertRaises(Refused) as e:
+                made()
+            self.assertIn("aes-tutorial has no text of its own, and haskell/other-1.0 has none either", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
