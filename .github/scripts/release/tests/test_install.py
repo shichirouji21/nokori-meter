@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -14,6 +15,7 @@ import package
 import published
 import verify
 from common import TARGETS, Refused, host_target, sha256_file, write_text
+from test_published import HELD
 
 TAG, VERSION, REPO = "v1.0.0", "1.0.0", "o/r"
 PROGRAM = '#!/bin/sh\n[ "$1" = --version ] || exit 9\necho x >> "$HOME/ran"\necho "nokori 1.0.0"\n'
@@ -170,6 +172,32 @@ class Mise(Case):
             with self.subTest(how):
                 self.says(**how)
                 self.refused(says, self.go)
+
+    def unpinned(self, *answers, waive=False):
+        """The whole route of the command without a version; `answers` are what it says each time: (status, output)."""
+        given = iter(answers)
+        self.install.release = {"published_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))}
+        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/r"), mock.patch.object(self.install, "mise", lambda *_a: (self.home,) + next(given)):
+            return self.install.unpinned(waive)
+
+    def test_only_a_refusal_for_the_age_of_this_release_is_pending(self):
+        self.assertEqual(self.unpinned((1, HELD))["state"], "pending")
+        self.assertEqual(self.ran(), [])
+        self.assertEqual(self.unpinned((1, HELD), (0, ""), waive=True)["state"], "passed, not as written")
+        self.assertEqual(self.unpinned((0, ""))["state"], "passed")
+
+    def test_an_older_release_that_mise_installs_instead_is_a_failure(self):
+        # It offers what is old enough, without a word about the newer one. An hour after the publication this is no refusal.
+        self.says(version="0.9.0")
+        for waive in (False, True):
+            self.refused("mise chose the release 0.9.0, not 1.0.0", lambda: self.unpinned((0, ""), waive=waive))
+        self.refused("mise chose the release 0.9.0, not 1.0.0", lambda: self.unpinned((1, HELD), (0, ""), waive=True))
+        self.refused("mise holds back 0.9.0", lambda: self.unpinned((1, HELD.replace("being 1.0.0", "being 0.9.0"))))
+
+    def test_a_newer_release_is_a_failure_for_a_correction_of_an_older_one(self):
+        # What --not-latest publishes is never what the command without a version installs.
+        self.says(version="2.0.0")
+        self.refused("mise chose the release 2.0.0, not 1.0.0", lambda: self.unpinned((0, "")))
 
     def test_nothing_is_compared_with_nothing(self):
         self.install.trusted = None

@@ -11,7 +11,7 @@ Before each write it checks that the clone, the record and GitHub are still what
 Rules for the whole procedure:
 
 - Every step that writes (`tag`, `draft`, `build`, `rerun`, `publish`, `verify`) needs its own authorization by the owner of the repository. Say with `--authorization` who gave it, when and for what, in place of `WHO, WHEN, WHAT` below; this goes into the record. A green run or a merged pull request is not an authorization.
-- One person releases, with one record. Nobody else changes `main` until the release is public. Nobody else changes the tag or the release, or starts the release workflow, until the procedure is finished.
+- One person releases, with one record. Nobody else changes `main` from step 1 to the first verdict of step 7, nor later while step 7 is repeated. Nobody else changes the tag or the release, or starts the release workflow, until the procedure is finished.
 - Nothing is ever moved, overwritten, forced or deleted: no tag, no release, no file of a release.
 - The tag is public from step 2 on. The release and its files are public from step 6 on, and final.
 
@@ -114,7 +114,7 @@ Show the owner the notes, the five files, the jobs, the comparison and the known
 python3 .github/scripts/release/publish.py publish --latest --record "$RECORD" --authorization "WHO, WHEN, WHAT"
 ```
 
-This inspects the draft once more and publishes it by its number, without changing anything else in it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`.
+This inspects the draft once more and publishes it by its number, without changing anything else in it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`. Step 7 cannot pass for such a release, because the command without a version never installs it. Agree with the owner how it is to be verified before you publish it.
 
 ## 7. Verify what is public
 
@@ -124,15 +124,17 @@ python3 .github/scripts/release/publish.py verify --record "$RECORD" --authoriza
   python3 .github/scripts/release/publish.py verdict --record "$RECORD"
 ```
 
-On each of the four platforms the run installs the release by the commands of the README and the [installation guide](installation.md), without a login: by hand, with mise and a version, and with mise without a version. Nothing that was downloaded or installed runs before it was compared with the kept files. `verdict` reads the four results and downloads the public files once more from your machine.
+On each of the four platforms the run installs the release by the commands of the README and the [installation guide](installation.md), without a login: by hand, with mise and a version, and with mise without a version. Nothing that was downloaded or installed runs before it was compared with the kept files. `verdict` reads the four results and downloads the public files once more from your machine. From `verify` to `verdict`, `main` has to stay at the commit whose scripts the record names. If it moves, see [below](#when-main-moves-after-the-publication).
 
 - Exit status 0, `VERDICT: PASSED`: all three ways work as they are written on all four platforms.
-- Exit status 3, `VERDICT: INCOMPLETE`: the command without a version is `pending` on the platforms that are listed. mise offers a release to it only some time after the publication, by default 24 hours. The time when that ends is printed. The other two ways have passed.
+- Exit status 3, `VERDICT: INCOMPLETE`: on the platforms that are listed, mise refused the command without a version because of the age of this release, by default until 24 hours after the publication. The result there is `pending`, or `passed, not as written` when a rehearsal lifted the limit. The time when the limit ends is printed. The other two ways have passed.
 - Exit status 1: something is wrong. See [below](#after-the-publication).
+
+mise refuses only when no release is old enough. If an earlier release is, the command without a version installs that one and says nothing about the new one. This is another version and not `pending`: the run fails, and there is no verdict. It cannot happen with v1.0.0, the first release. Expect it with a later version during its first 24 hours.
 
 ## 8. Finish
 
-- While the verdict is `INCOMPLETE`, the release is published and its verification is not complete. After the printed time, do step 7 again. If `main` has a newer commit by then, first make a clone at that commit and use `tooling --commit` with it. Do not lift the client's age limit for this; `publish.py` and the workflow refuse to do that for this repository.
+- While the verdict is `INCOMPLETE`, the release is published and its verification is not complete. After the printed time, do step 7 again, with a new authorization. If `main` has another commit by then, [this](#when-main-moves-after-the-publication) comes first. Do not lift the client's age limit for this; `publish.py` and the workflow refuse to do that for this repository.
 - Report separately: implemented, integrated, tagged, published, verified. Name the runs and attempts, the checksums, the verdict of each platform, and what is still pending with its time and owner.
 - Remove the clone. Keep the record.
 
@@ -201,7 +203,24 @@ The files and the tag are final, even when a check fails. Say "published, verifi
 | --- | --- |
 | The verification itself is wrong | Correct it on `main` by a reviewed pull request. Then, in a clone at the new commit, use `tooling --commit` and that commit, and do step 7 again. |
 | A published file or a documented command does not work | Tell the owner at once, with the platform and the evidence. A notice in the release notes and the README needs the owner's agreement. `publish.py` refuses further steps with this record once the notes are no longer the accepted ones. The correction is a new version. |
+| The run of step 7 failed with `mise chose the release X, not Y` | mise installed another version. Do not count this as `pending`, and do not lift the age limit. Show the owner both versions, the platform and the time of the publication. If this release is only too young, the owner can authorize step 7 again after 24 hours. |
 | The public files are not the kept ones | Tell the owner at once and change nothing. |
+
+### When `main` moves after the publication
+
+The release is not affected, but `verify` and `verdict` refuse with `main is at` and the new commit. Do not move `main` back.
+
+- If it moved before `verify`, no run was started.
+- If it moved after `verify`, the run goes on with the scripts that it began with. Use `wait`, so that the record says how it ended. This run gets no verdict, even if it was good. The record keeps it, and GitHub keeps its results for 90 days.
+
+Being the tip of `main` does not make a commit reviewed. To go on:
+
+1. Find out who changed what. `status` shows the commit of the record as `tooling`. Compare `.github/workflows/release-binaries.yml` and `.github/scripts/release/` in both commits.
+2. The new commit needs a review and a green run of `Portable Release Assets` for its pull request. The owner has to agree that this release is verified with its scripts.
+3. In a clean clone at that commit, use `tooling --commit` and that commit. The former run then no longer counts.
+4. With a new authorization, do step 7 from the beginning. This is a new run.
+
+If `main` moves again, start over with 1.
 
 ## Rehearse
 

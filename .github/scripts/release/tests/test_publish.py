@@ -168,6 +168,65 @@ class Tooling(Case):
         self.do("wait")
         self.do("verdict", says="PASSED")
 
+    def main_moves(self):
+        """Somebody else's commit is the tip of main, and this clone is where it was."""
+        new = self.later()
+        git("reset", "-q", "--hard", self.w.commit, cwd=self.w.clone)
+        return new
+
+    def with_the_scripts_of(self, new):
+        """What the procedure says after the review: a clone at the new commit, the record told, and step 7 as a new run."""
+        git("reset", "-q", "--hard", new, cwd=self.w.clone)
+        self.refuses("verify", says="the checkout is at")
+        self.do("tooling", "--commit", new)
+        self.refuses("verdict", says="'run' was not done")
+        self.do("verify")
+        self.w.finish_verify("passed")
+        self.do("wait")
+        self.do("verdict", says="PASSED")
+        self.assertEqual([(v["run"], v["verdict"]) for v in self.w.held("verifications")], [(self.w.runs[-1]["id"], "passed")])
+
+    def test_main_that_moves_between_the_publication_and_the_verification(self):
+        self.up_to("publish")
+        new = self.main_moves()
+        self.refuses("verify", says="main is at " + new)
+        self.assertEqual((self.w.held("open"), len(self.w.runs)), (None, 1))
+        self.with_the_scripts_of(new)
+
+    def test_main_that_moves_between_a_good_run_and_its_verdict(self):
+        self.up_to("verify")
+        self.w.finish_verify("passed")
+        self.do("wait")
+        run, new = self.w.held("run"), self.main_moves()
+        for step in ("verdict", "verify", "rerun"):
+            self.refuses(step)
+        self.refuses("verdict", says="main is at " + new)
+        self.assertEqual((self.w.held("run"), self.w.held("verifications")), (run, None))
+        self.with_the_scripts_of(new)
+        self.assertIn(run["id"], [r["id"] for r in self.w.held("runs before")])
+
+    def test_main_that_moves_while_the_verification_runs(self):
+        self.up_to("verify")
+        new = self.main_moves()
+        git("reset", "-q", "--hard", new, cwd=self.w.clone)
+        self.refuses("tooling", "--commit", new, says="is not finished")
+        git("reset", "-q", "--hard", self.w.commit, cwd=self.w.clone)
+        self.w.finish_verify("passed")
+        self.do("wait", says="is good")
+        self.refuses("verdict", says="main is at " + new)
+        self.with_the_scripts_of(new)
+
+    def test_a_verification_that_failed_gives_no_verdict_and_a_new_one_is_a_new_run(self):
+        self.up_to("verify")
+        self.w.finish_verify("passed")
+        self.w.runs[-1]["conclusion"] = "failure"
+        self.w.jobs["verify (linux-x64)"] = "failure"
+        self.do("wait", code=1, says="verify (linux-x64) is failure")
+        self.refuses("verdict", says="is no good one")
+        self.assertIsNone(self.w.held("verifications"))
+        self.do("verify")
+        self.assertEqual(len(self.w.runs), 3)
+
     def test_scripts_that_do_not_follow_from_the_source(self):
         self.up_to("draft")
         git("checkout", "-q", "--orphan", "other", cwd=self.w.clone)
