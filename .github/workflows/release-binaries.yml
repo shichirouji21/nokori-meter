@@ -48,7 +48,7 @@ on:
         type: string
         default: ""
       waive_age:
-        description: Rehearsal repositories only. Lift mise's age limit for the command without a version; it then counts as not run as written
+        description: Rehearsal repositories only. Allow mise's age limit to be lifted if mise refuses the command without a version; it then counts as not run as written
         type: boolean
         default: false
 

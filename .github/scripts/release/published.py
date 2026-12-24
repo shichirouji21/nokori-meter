@@ -10,9 +10,9 @@ MANIFEST is the checksum of SHA256SUMS that was kept before the release was publ
 against it, so files that merely agree with each other do not pass. `install` has no token and builds nothing.
 
 mise offers a release to a command that names no version only some time after its publication. While that is so,
-the route is "pending", with the time it ends, and the verdict is "incomplete", not "passed". --waive-age lifts the
-limit for that one command, in a rehearsal repository only, and the result says that the command did not run as
-written."""
+the route is "pending", with the time it ends, and the verdict is "incomplete", not "passed". --waive-age allows the
+limit to be lifted for that one command, in a rehearsal repository only. The command runs as written first. Only when
+mise refuses it for the age of this release does it run once more without the limit, and the result says so."""
 
 import argparse
 import datetime
@@ -149,7 +149,7 @@ class Install:
         self.repo, self.tag, self.version, self.target = a.repo, a.tag, a.tag[1:], host_target()
         self.source, self.manifest, self.scratch, self.release, self.say = a.source, a.manifest, scratch, release, say
         self.tools = os.path.abspath(a.tools)
-        self.trusted = None
+        self.trusted, self.waived = None, False
 
     def documented(self, where):
         return [documented.for_repository(b, self.repo) if documented.REPOSITORY in b else b for b in documented.commands(read_text(os.path.join(self.source, where[0])), where[1])]
@@ -300,6 +300,7 @@ class Install:
         if not waive:
             return {"state": "pending", "command": command, "until": until, "then": "run this verification again after that time, without a waiver"}
         key, value = WAIVED.split("=")
+        self.waived = True  # from here on, whatever comes of it
         home, status, output = self.mise("mise unpinned, NOT AS WRITTEN", command, {key: value})
         require(status == 0, "mise failed:\n%s" % output[-1500:])
         self.installed_by_mise(home, "mise unpinned waived")
@@ -322,7 +323,7 @@ def install(a, evidence):
         log.write("== %s\n%s\n" % (what, text.rstrip()))
         log.flush()
     scratch = os.path.realpath(tempfile.mkdtemp(prefix="nokori-published-", dir=os.environ.get("RUNNER_TEMP")))
-    routes = {}
+    routes, i = {}, None
     result = {"repository": a.repo, "tag": a.tag, "commit": a.commit, "manifest_sha256": a.manifest, "published_at": release["published_at"], "target": target, "mise": pins.MISE_VERSION,
               "settings": "none of the client's settings changed", "routes": routes}
     try:
@@ -331,13 +332,14 @@ def install(a, evidence):
         routes["by hand"] = i.by_hand()
         routes["mise, fixed version"] = i.pinned()
         routes["mise, no version"] = i.unpinned(a.waive_age)
-        if a.waive_age:
-            result["settings"] = "%s for one command: %s" % (WAIVED, routes["mise, no version"]["state"])
         result["verdict"] = verdict(routes)
     except Refused as e:
         result.update(verdict="failed", failure=str(e))
         raise
     finally:
+        if i and i.waived:
+            # Used, and not merely allowed: mise may have needed no waiver.
+            result["settings"] = "%s for one command: %s" % (WAIVED, routes.get("mise, no version", {"state": "failed"})["state"])
         log.close()
         write_json(os.path.join(evidence, "public.json"), result)
         shutil.rmtree(scratch, ignore_errors=True)

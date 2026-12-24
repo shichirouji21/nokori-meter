@@ -723,7 +723,8 @@ def verdict(r, remote, a):
         require(not wrong, "the result for %s is about something else: %s" % (target, ", ".join(wrong)))
         said = published.verdict(found["routes"])
         changed = found["settings"].startswith(published.WAIVED)
-        require(found["verdict"] == said and changed <= waived and not (changed and said == "passed"), "the result for %s contradicts itself or its run" % target)
+        lifted = found["routes"]["mise, no version"]["state"] == "passed, not as written"
+        require(found["verdict"] == said and changed == lifted and changed <= waived, "the result for %s contradicts itself or its run" % target)
         verdicts.add(said)
         for name, route in found["routes"].items():
             until += [route[k] for k in ("until", "as written from") if k in route]

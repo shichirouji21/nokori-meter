@@ -81,14 +81,14 @@ class Procedure(unittest.TestCase):
     @unittest.skipUnless(os.path.exists(PAGE), "the scripts are here without the documents")
     def test_every_command_is_one_and_every_step_is_described(self):
         page, used = read_text(PAGE), set()
-        blocks = "".join(re.findall(r"^```bash\n(.*?)^```$", page, re.M | re.S)).replace("\\\n", " ")
+        blocks = "".join(re.findall(r"^ *```bash\n(.*?)^ *```$", page, re.M | re.S)).replace("\\\n", " ")
         for line in re.findall(r"python3 \.github/scripts/release/publish\.py ([^\n]*)", blocks):
             a = publish.parser().parse_args([w for w in shlex.split(line) if w != "&&"])
             used.add(a.step)
             with self.subTest(line):
                 self.assertEqual((a.authorization, a.decision), (publish.PLACEHOLDER if a.step in WRITES else None, publish.PLACEHOLDER if a.step == "abandon" else None))
                 self.assertTrue(a.record or a.step == "status" and a.repo == publish.documented.REPOSITORY)
-        self.assertEqual(used, {"begin", "tag", "draft", "build", "wait", "keep", "inspect", "publish", "verify", "verdict", "status", "settle", "abandon"})
+        self.assertEqual(used, {"begin", "tag", "draft", "build", "wait", "keep", "inspect", "publish", "verify", "rerun", "verdict", "status", "settle", "abandon"})
         for step in ["begin", "status"] + list(publish.STEPS):
             self.assertRegex(page, r"publish\.py %s |`%s[ `]" % (step, step))
         for option in re.findall(r"`(?:\w+ )?(--[a-z-]+)[ `]", page):
@@ -226,6 +226,58 @@ class Tooling(Case):
         self.assertIsNone(self.w.held("verifications"))
         self.do("verify")
         self.assertEqual(len(self.w.runs), 3)
+
+    def lost_runner(self):
+        self.w.finish_verify("passed")
+        self.w.runs[-1]["conclusion"] = "failure"
+        self.w.jobs["verify (linux-x64)"] = "failure"
+        self.do("wait", code=1, says="verify (linux-x64) is failure")
+
+    def test_a_verification_that_lost_a_runner_is_run_again_and_nothing_else_is(self):
+        self.up_to("verify")
+        self.lost_runner()
+        kept = self.w.held("kept")
+        for step, more in (("tag", ()), ("draft", ()), ("build", ()), ("keep", ()), ("inspect", ()), ("publish", ("--latest",)), ("verdict", ())):
+            self.refuses(step, *more)
+        before = self.w.hub.writes()
+        self.do("rerun")
+        self.refuses("verdict", says="is no good one")
+        self.w.finish_verify("pending")
+        self.do("wait", says="attempt 2, is good")
+        self.do("verdict", code=publish.INCOMPLETE, says="VERDICT: INCOMPLETE")
+        run = self.w.held("run")
+        self.assertEqual(self.w.hub.writes(), before + [("POST", "actions/runs/%d/rerun" % run["id"])])
+        self.assertEqual((run["mode"], run["attempt"], len(self.w.runs), self.w.held("kept")), ("verify-published", 2, 2, kept))
+        self.assertEqual([(v["run"], v["attempt"], v["verdict"]) for v in self.w.held("verifications")], [(run["id"], 2, "incomplete")])
+        self.refuses("rerun", says="only a run that failed")
+
+    def test_a_lost_answer_to_that_is_settled_first(self):
+        self.up_to("verify")
+        self.lost_runner()
+        self.w.hub.lose = ("answer", "/rerun$")
+        self.do("rerun", code=1, says="no answer")
+        for step in ("rerun", "verify", "wait", "verdict"):
+            self.refuses(step, says="is open")
+        self.do("settle", says="was done; it is closed")
+        self.w.finish_verify("passed")
+        self.do("wait")
+        self.do("verdict", says="PASSED")
+        self.assertEqual(len([w for w in self.w.hub.writes() if w[1].endswith("/rerun")]), 1)
+
+    def test_a_latest_release_that_is_not_confirmed_is_looked_at_again_and_not_published_again(self):
+        self.up_to("inspect")
+        other = self.w.hub.release("v0.9.0", draft=False)
+        self.do("publish", "--latest", code=1, says="is public since 2026-12-23T12:00:00Z, but the latest release is v0.9.0")
+        self.assertEqual((self.w.held("published"), self.w.held("open")), ("2026-12-23T12:00:00Z", None))
+        self.refuses("publish", "--latest", says="the release is public")
+        self.do("verify")
+        self.w.finish_verify("passed")
+        self.do("wait")
+        self.refuses("verdict", says="the latest release is v0.9.0")
+        self.w.hub.releases.remove(other)
+        self.w.hub.releases.insert(0, other)
+        self.do("verdict", says="VERDICT: PASSED")
+        self.assertEqual(self.w.hub.writes().count(("PATCH", "releases/101")), 1)
 
     def test_scripts_that_do_not_follow_from_the_source(self):
         self.up_to("draft")

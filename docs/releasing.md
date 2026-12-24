@@ -128,7 +128,7 @@ On each of the four platforms the run installs the release by the commands of th
 
 - Exit status 0, `VERDICT: PASSED`: all three ways work as they are written on all four platforms.
 - Exit status 3, `VERDICT: INCOMPLETE`: on the platforms that are listed, mise refused the command without a version because of the age of this release, by default until 24 hours after the publication. The result there is `pending`, or `passed, not as written` when a rehearsal lifted the limit. The time when the limit ends is printed. The other two ways have passed.
-- Exit status 1: something is wrong. See [below](#after-the-publication).
+- Exit status 1: something is wrong. See [below](#after-the-publication). `wait` ends with it when the run failed, and there is no verdict then.
 
 mise refuses only when no release is old enough. If an earlier release is, the command without a version installs that one and says nothing about the new one. This is another version and not `pending`: the run fails, and there is no verdict. It cannot happen with v1.0.0, the first release. Expect it with a later version during its first 24 hours.
 
@@ -205,6 +205,43 @@ The files and the tag are final, even when a check fails. Say "published, verifi
 | A published file or a documented command does not work | Tell the owner at once, with the platform and the evidence. A notice in the release notes and the README needs the owner's agreement. `publish.py` refuses further steps with this record once the notes are no longer the accepted ones. The correction is a new version. |
 | The run of step 7 failed with `mise chose the release X, not Y` | mise installed another version. Do not count this as `pending`, and do not lift the age limit. Show the owner both versions, the platform and the time of the publication. If this release is only too young, the owner can authorize step 7 again after 24 hours. |
 | The public files are not the kept ones | Tell the owner at once and change nothing. |
+| A runner was lost, a download or connection failed, or GitHub limited questions without a login, and the log says so | [Run step 7 again](#when-step-7-fails-for-a-reason-outside-of-the-release). |
+| `publish` says that the release is public, but another one is the latest | Do not publish again. [Look at it](#when-the-latest-release-is-not-confirmed) first. |
+
+### When step 7 fails for a reason outside of the release
+
+This is only for a lost runner, a failed download or connection, or GitHub's limit for questions without a login. A wrong file, another version or a failed check says something about the release: the table above applies, and nothing is run again. `VERDICT: INCOMPLETE` with exit status 3 is not a failure and does not belong here either.
+
+1. Keep the log and the results of this attempt. `status` shows the number of the run and of the attempt. If there are no results, the second command says so.
+
+   ```bash
+   RUN=NUMBER_OF_THE_RUN
+   ATTEMPT=NUMBER_OF_THE_ATTEMPT
+   gh run view "$RUN" --attempt "$ATTEMPT" --log --repo shichirouji21/nokori-meter > "$RECORD/run-$RUN-$ATTEMPT.log"
+   gh run download "$RUN" --repo shichirouji21/nokori-meter --dir "$RECORD/run-$RUN-$ATTEMPT"
+   ```
+
+2. If `status` shows an `OPEN` write, [settle it](#when-nobody-knows-whether-a-write-was-done) first.
+3. After a limit, wait as long as the log says.
+4. With an authorization for this, run all jobs of this run again:
+
+   ```bash
+   python3 .github/scripts/release/publish.py rerun --record "$RECORD" --authorization "WHO, WHEN, WHAT" &&
+     python3 .github/scripts/release/publish.py wait --record "$RECORD" &&
+     python3 .github/scripts/release/publish.py verdict --record "$RECORD"
+   ```
+
+The exit status means the same as in step 7. If it fails again, show both logs to the owner before anything else. Nothing is built, attached or published again: `build`, `keep` and `publish` have no place here, and they refuse.
+
+### When the latest release is not confirmed
+
+The release is published, and the record says since when. Do not use `publish` again. This only reads:
+
+```bash
+gh api repos/shichirouji21/nokori-meter/releases/latest --jq .tag_name
+```
+
+GitHub may need some time. When it names the release that step 6 was to make the latest, go on with step 7; `verdict` makes the comparison again. If it still names another one after some minutes, show that and the output of `status` to the owner, and wait for the decision.
 
 ### When `main` moves after the publication
 
@@ -228,6 +265,6 @@ The procedure is tried in a scratch repository before it is used, at the commit 
 
 - Step 1 clones the scratch repository, names it with `--repo`, and says `--rehearsal` instead of `--pr`. The commit is pushed directly to the scratch repository's `main`. The names of the archives and the tag stay.
 - The commands of the README and the installation guide are run with the scratch repository instead of the real one; the record shows them as they ran.
-- In step 7, `verify --waive-age` lifts mise's age limit for the command without a version. The verdict stays `INCOMPLETE`, and the result says `passed, not as written`.
+- In step 7, `verify --waive-age` allows mise's age limit to be lifted for the command without a version. The command runs as written first. If mise refuses it for the age of the release, it runs once more without the limit. The result then says `passed, not as written`, and the verdict stays `INCOMPLETE`. If mise does not refuse, nothing is lifted.
 
 A rehearsal shows that the steps work. It does not show the integration of the real repository, its addresses, or that a later build gives the same programs.

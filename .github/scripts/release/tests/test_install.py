@@ -141,6 +141,10 @@ class Mise(Case):
         write_text(os.path.join(self.tools, "mise"), script)
         os.chmod(os.path.join(self.tools, "mise"), 0o755)
 
+    def lately(self):
+        """The time of a publication an hour ago."""
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+
     def go(self):
         self.install.installed_by_mise(self.home, "mise")
 
@@ -176,7 +180,7 @@ class Mise(Case):
     def unpinned(self, *answers, waive=False):
         """The whole route of the command without a version; `answers` are what it says each time: (status, output)."""
         given = iter(answers)
-        self.install.release = {"published_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))}
+        self.install.release = {"published_at": self.lately()}
         with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/r"), mock.patch.object(self.install, "mise", lambda *_a: (self.home,) + next(given)):
             return self.install.unpinned(waive)
 
