@@ -196,6 +196,22 @@ class Collect(unittest.TestCase):
                 with self.assertRaises(Refused):
                     self.collect()
 
+    def test_refuses_a_receipt_without_checksums(self):
+        for value in (None, "", "0" * 63, "x" * 64):
+            self.receipt("linux-x64", lambda r: r.update(sha256=value))
+            self.refused("the receipt for linux-x64 has no checksum")
+        self.setUp()
+        for value in (None, {}, {verify.PROGRAM: "0" * 64}):
+            self.receipt("linux-x64", lambda r: r.update(programs=value))
+            self.refused("the receipt for linux-x64 does not name the programs")
+
+    def test_refuses_one_archive_for_two_targets(self):
+        shutil.copy(self.file("linux-x64"), self.file("linux-arm64"))
+        with open(self.file("linux-x64", ".receipt.json")) as f:
+            other = json.load(f)
+        self.receipt("linux-arm64", lambda r: r.update(sha256=other["sha256"], programs=other["programs"], tools=other["tools"]))
+        self.refused("two targets have the same archive")
+
     def test_refuses_to_replace_a_bundle(self):
         self.collect()
         with self.assertRaises(FileExistsError):

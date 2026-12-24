@@ -332,6 +332,11 @@ class WithoutText(unittest.TestCase):
                 with mock.patch.object(mapping, "WORKS", tuple(w._replace(place=place) if w.place else w for w in mapping.WORKS)), self.assertRaises(Refused):
                     notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), "linux-x64", "1.0.1", b"x")
 
+    def test_a_text_with_nothing_in_it_is_not_written(self):
+        with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout), self.assertRaises(Refused) as e:
+            inventory.licence_files("linux-x64", "1.0.1", package.upstream(inventory.Upstream, fetched, tree + "/licenses/sources"), b"MIT\n", package.notice("1.0.1", "linux-x64"), package.relinking())
+        self.assertIn("no text in nokori-meter/LICENSE", str(e.exception))
+
     def test_the_code_that_writes_needs_the_text_as_well(self):
         with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout):
             made = lambda: inventory.licence_files("linux-x64", "1.0.1", package.upstream(inventory.Upstream, fetched, tree + "/licenses/sources"), b"x" * 60, package.notice("1.0.1", "linux-x64"), package.relinking())
