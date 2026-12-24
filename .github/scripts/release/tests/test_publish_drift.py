@@ -5,7 +5,9 @@ import os
 import unittest
 
 import collect
-from common import read_text, sha256_bytes, write_text
+import github
+import publish
+from common import Refused, read_text, sha256_bytes, write_text
 from publisher import Case, TAG, git
 
 
@@ -70,15 +72,16 @@ class Drift(Case):
             return found
         found.update({"the notes of the release": self.value(release, "body", "Other."), "the name of the release": self.value(release, "name", "Other"), "a prerelease": self.value(release, "prerelease", True), "a second release for the tag": self.second_release,
                       "a draft or not": self.value(release, "draft", lambda old: not old["draft"]), "another file in the release": self.another_file})
-        if step == "verify":
+        if self.w.held("published"):
             del found["main"]  # it may be anywhere after the publication
-        if step in ("publish", "verify"):
+        if step == "publish" or self.w.held("published"):
             kept = w.held("kept")
             found.update({"a kept file": self.file(kept + "/bundle/SHA256SUMS"), "the kept collection": self.file(kept + "/collection/collection.json"), "a file of the release": self.value(lambda: release()["assets"][0], "digest", "sha256:" + "0" * 64)})
         return found
 
-    def check_step(self, step, before, count):
+    def check_step(self, step, before, count, first=lambda: None, code=0):
         self.up_to(before)
+        first()
         more = ("--latest",) if step == "publish" else ()
         changes = self.changes(step)
         self.assertEqual(len(changes), count)
@@ -90,7 +93,7 @@ class Drift(Case):
                 back()
                 if step == "publish":
                     self.do("inspect")
-        self.do(step, *more)
+        self.do(step, *more, code=code)
 
     def test_tag(self):
         self.check_step("tag", "begin", 8)
@@ -109,6 +112,25 @@ class Drift(Case):
 
     def test_verify(self):
         self.check_step("verify", "publish", 19)
+
+    def test_verdict(self):
+        self.check_step("verdict", "verified", 19, code=publish.INCOMPLETE)
+
+    def test_rerun_of_a_verification(self):
+        self.check_step("rerun", "verify", 19, first=self.lost_runner)
+
+    def test_check_after_the_publication(self):
+        self.check_step("check", "publish", 19)
+
+    def test_the_comparison_without_main_is_for_what_is_public(self):
+        """Asked for before the publication, it would leave out what counts then."""
+        self.up_to("inspect")
+        r = publish.Record(self.w.record)
+        remote = publish.Remote(r, github.GitHub(r["repo"], "made-up", self.w.hub.url, self.w.hub.url))
+        publish.ready(r, remote)
+        with self.assertRaises(Refused) as e:
+            publish.ready(r, remote, later=True)
+        self.assertIn("the release is not public", str(e.exception))
 
     def test_a_draft_that_becomes_a_prerelease_during_the_build(self):
         self.up_to("build")

@@ -87,6 +87,18 @@ class Workflow(unittest.TestCase):
         self.assertEqual(steps, ["Check out the commit that this run starts on", "Decide what this run is for", "Check out the scripts, with the history that shows what they follow from",
                                  "Test the scripts, which are those of the released commit or follow from it", "Check out the source", "Check versions, notes and documented commands of the source"])
 
+    def test_only_a_verification_leaves_out_what_a_build_needs(self):
+        """The word `published` spares the source's answers and its lock, so it comes from the decided mode and from nothing else."""
+        self.assertEqual(re.findall(r"^ +PUBLISHED: (.*)$", self.text, re.M), ["${{ steps.decide.outputs.mode == 'verify-published' && 'published' || '' }}"])
+        shell = re.search(r"\n( +)python3 -B \"\$SCRIPTS/preflight\.py\".*", self.jobs["preflight"])[0].strip()
+        for value, last in (("published", "published"), ("", "")):
+            with tempfile.TemporaryDirectory() as d:
+                write_text(d + "/python3", "#!/bin/sh\nshift 2\nprintf '[%s]' \"$@\"\n")
+                os.chmod(d + "/python3", 0o755)
+                subprocess.run(["/bin/bash", "-euc", shell], env={"PATH": d + ":/usr/bin:/bin", "SCRIPTS": "s", "INPUT_TAG": "", "PUBLISHED": value, "RUNNER_TEMP": d}, check=True)
+                with open(d + "/source") as f:
+                    self.assertEqual(f.read(), "[source][source][]" + ("[%s]" % last if last else ""))
+
     def test_the_jobs_that_only_read_run_the_scripts_that_the_record_names(self):
         for name in ("public", "verify"):
             self.assertIn("ref: ${{ needs.preflight.outputs.tooling_sha }}\n          path: tooling\n", self.jobs[name])

@@ -234,7 +234,7 @@ class Refusals(Case):
 
     def test_a_correction_of_an_older_version_is_not_the_latest(self):
         self.up_to("inspect")
-        self.do("publish", "--not-latest", says="the latest release is None")
+        self.do("publish", "--not-latest", says="the latest release is another one, as asked for")
         self.assertFalse(self.w.hub.releases[0]["latest"])
 
     def test_the_age_limit_is_waived_in_a_rehearsal_only(self):

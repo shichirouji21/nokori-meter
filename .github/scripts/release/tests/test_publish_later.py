@@ -1,8 +1,10 @@
 """publish.py with corrected scripts, and after the publication: a verification asks neither where main is nor which
 release is the latest."""
 
+import json
 import os
 import unittest
+from unittest import mock
 
 import publish
 import published
@@ -161,6 +163,13 @@ class Tooling(Case):
         self.w.hub.main = self.w.another("again")
         self.do("tooling", "--commit", self.w.hub.main, *AGREED)
         self.assertIsNone(self.w.held("tagged decision"))
+        # The second correction did not touch that file, and the tag still has it as it was.
+        self.assertEqual(self.w.held("other than tagged"), [publish.TAGGED[2]])
+        self.do("build")
+        self.w.finish_build()
+        for step in ("wait", "keep", "inspect"):
+            self.do(step)
+        self.refuses("publish", "--latest", says="tagged --decision")
 
     def test_a_verification_that_failed_gives_no_verdict_and_a_new_one_is_a_new_run(self):
         self.up_to("verify")
@@ -172,12 +181,6 @@ class Tooling(Case):
         self.assertIsNone(self.w.held("verifications"))
         self.do("verify")
         self.assertEqual(len(self.w.runs), 3)
-
-    def lost_runner(self):
-        self.w.finish_verify("passed")
-        self.w.runs[-1]["conclusion"] = "failure"
-        self.w.jobs["verify (linux-x64)"] = "failure"
-        self.do("wait", code=1, says="verify (linux-x64) is failure")
 
     def test_a_verification_that_lost_a_runner_is_run_again_and_nothing_else_is(self):
         self.up_to("verify")
@@ -210,17 +213,80 @@ class Tooling(Case):
         self.do("verdict", says="PASSED")
         self.assertEqual(len([w for w in self.w.hub.writes() if w[1].endswith("/rerun")]), 1)
 
-    def test_a_publication_that_is_not_the_latest_is_said_once_and_does_not_stop_the_verification(self):
+    def asked_for_the_latest(self):
+        return len([p for _m, p, _t in self.w.hub.log if "releases/latest" in p])
+
+    def test_main_moves_during_the_publication_and_another_release_is_the_latest(self):
+        """The first finding does not hide the second, and what was found stays in sight without stopping anything."""
         self.up_to("inspect")
         self.w.hub.release("v0.9.0", draft=False)
-        self.do("publish", "--latest", code=1, says="is public since 2026-12-23T12:00:00Z, but the latest release is v0.9.0")
+        self.w.hub.fault = {("PATCH", "releases/101"): lambda _h, _n: setattr(self.w.hub, "main", "b" * 40)}
+        said = self.do("publish", "--latest", code=1, says="is public since 2026-12-23T12:00:00Z, but")
+        self.w.hub.fault = {}
+        for words in ("main is at " + "b" * 40, "the latest release is v0.9.0"):
+            self.assertIn(words, said)
+            self.assertIn(words, json.dumps(self.w.held("after the publication")))
         self.assertEqual((self.w.held("published"), self.w.held("open")), ("2026-12-23T12:00:00Z", None))
         self.refuses("publish", "--latest", says="the release is public")
+        asked = self.asked_for_the_latest()
+        self.do("check")
         self.do("verify")
         self.w.finish_verify("passed")
         self.do("wait")
-        self.do("verdict", says="VERDICT: PASSED")
+        verdict = self.do("verdict", says="VERDICT: PASSED")
+        self.assertEqual(self.asked_for_the_latest(), asked)
+        for said in (verdict, self.do("verdict"), self.do("status")):
+            self.assertIn("AFTER THE PUBLICATION, nothing else changed: main is at " + "b" * 40, said)
+            self.assertIn("AFTER THE PUBLICATION, the latest release: the latest release is v0.9.0", said)
         self.assertEqual(self.w.hub.writes().count(("PATCH", "releases/101")), 1)
+
+    def test_what_was_not_good_can_be_looked_at_again_and_only_that(self):
+        self.up_to("inspect")
+        old = self.w.hub.release("v0.9.0", draft=False)
+        self.do("publish", "--latest", code=1, says="but the latest release is v0.9.0")
+        self.main_moves()  # it may, by now, and it was good right after the publication
+        self.do("settle", code=1, says="the latest release is v0.9.0")
+        self.w.hub.releases.remove(old)
+        self.assertNotIn("main is at", self.do("settle", says="the latest release is " + TAG))
+        self.assertNotIn("AFTER THE PUBLICATION", self.do("status"))
+        self.refuses("settle", says="no write is open")
+
+    def test_a_comparison_that_nobody_finished_is_not_a_good_one(self):
+        """GitHub gives no answer, or the command ends right after the publication was recorded."""
+        def ends(*_a):
+            raise KeyboardInterrupt
+        for name in ("no answer", "ended"):
+            with self.subTest(name):
+                self.setUp()
+                self.up_to("inspect")
+                if name == "ended":
+                    with mock.patch.object(publish, "after_publication", ends), self.assertRaises(KeyboardInterrupt):
+                        self.do("publish", "--latest")
+                else:
+                    self.w.hub.fault = {("GET", "releases/latest"): lambda h, _n: h.answer(500, {}) or True}
+                    self.do("publish", "--latest", code=1, says="but")
+                    self.w.hub.fault = {}
+                self.assertEqual((self.w.held("published"), self.w.held("open")), ("2026-12-23T12:00:00Z", None))
+                self.do("status", says="AFTER THE PUBLICATION, the latest release: ")
+                self.do("settle", says="the latest release is " + TAG)
+                self.assertNotIn("AFTER THE PUBLICATION", self.do("status"))
+
+    def test_a_publication_that_is_settled_is_compared_in_the_same_way(self):
+        self.up_to("inspect")
+        self.w.hub.release("v0.9.0", draft=False)
+        self.w.hub.lose = ("answer", "/releases/101$")
+        self.do("publish", "--latest", code=1, says="no answer")
+        self.assertIsNone(self.w.held("after the publication"))
+        self.w.hub.main = "b" * 40
+        said = self.do("settle", code=1, says="is public since")
+        self.assertIn("main is at " + "b" * 40, said)
+        self.assertIn("the latest release is v0.9.0", said)
+        self.assertIsNone(self.w.held("open"))
+
+    def test_a_good_publication_leaves_nothing_to_say(self):
+        self.up_to("publish")
+        self.assertEqual(set(self.w.held("after the publication").values()), {publish.GOOD})
+        self.assertNotIn("AFTER THE PUBLICATION", self.do("status"))
 
     def test_a_newer_release_supersedes_this_one_before_its_deferred_check(self):
         self.up_to("verified")

@@ -210,6 +210,12 @@ class Case(unittest.TestCase):
         return [("tag", None, "tag", ()), ("draft", None, "draft", ()), ("build", None, "build", ()), ("failed", fail, "wait", ()), ("rerun", None, "rerun", ()), ("wait", good, "wait", ()), ("keep", None, "keep", ()),
                 ("inspect", None, "inspect", ()), ("publish", None, "publish", ("--latest",)), ("verify", None, "verify", ()), ("verified", end, "wait", ())]
 
+    def lost_runner(self):
+        self.w.finish_verify("passed")
+        self.w.runs[-1]["conclusion"] = "failure"
+        self.w.jobs["verify (linux-x64)"] = "failure"
+        self.do("wait", code=1, says="verify (linux-x64) is failure")
+
     def up_to(self, last, short=True):
         """From the beginning to the end of a step. The short way has no failed build."""
         self.begin()

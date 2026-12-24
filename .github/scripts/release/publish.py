@@ -404,7 +404,8 @@ def see_publication(remote, begun, _answer):
     remote.same_release(found, draft=False)
     published.instant(found.get("published_at"))
     remote.hub.compare(r["tag"], r["commit"], r["release"], os.path.join(r.dir, r["kept"], "bundle"), draft=False, say=lambda _line: None)
-    return {"published": found["published_at"], "wanted latest": begun["latest"]}
+    # Recorded together with the publication, so that a comparison that never came to its end is not taken for a good one.
+    return {"published": found["published_at"], "wanted latest": begun["latest"], "after the publication": {part: NOT_CONFIRMED for part in AFTER}}
 
 
 # what it is called -> (send it, look whether exactly it is there, the answers that say it was done)
@@ -434,7 +435,8 @@ def write(r, remote, a, what, tries=12, pause=5, **exact):
     except ValueError:
         raise Refused("GitHub's answer to the write %r cannot be read; use `settle`" % what)
     patiently(lambda: close(r, remote, answer), tries, pause)
-    patiently(lambda: undisturbed(r, remote, begun), tries, pause)
+    if what != "publication":  # `after_publication` compares more, and all of it
+        patiently(lambda: undisturbed(r, remote, begun), tries, pause)
 
 
 def patiently(look, tries, pause):
@@ -472,8 +474,10 @@ def see(remote, begun, answer):
 
 
 def settle(r, remote, a):
-    """Looks whether the open write was done. Reads only."""
+    """Looks whether the open write was done, or once more at what was not good right after the publication. Reads only."""
     begun = r.get("open")
+    if not begun and not_good(r):
+        return after_publication(r, remote)
     require(begun, "no write is open")
     unchanged(r)
     remote.home()
@@ -481,8 +485,11 @@ def settle(r, remote, a):
         close(r, remote)
     except Refused as e:
         raise Refused("%s.\nThe write %r of %s stays open. That it is not there does not show that it was not done or does not still come. Look again later, or give this and `status` to the owner" % (e, begun["what"], begun["at"]))
+    done = "the write %r of %s was done; it is closed" % (begun["what"], begun["at"])
+    if begun["what"] == "publication":
+        return done + "\n" + after_publication(r, remote)
     undisturbed(r, remote, begun)
-    return "the write %r of %s was done; it is closed%s" % (begun["what"], begun["at"], "\n" + announced(r, remote) if begun["what"] == "publication" else "")
+    return done
 
 
 def abandon(r, remote, a):
@@ -758,13 +765,41 @@ def publish(r, remote, a):
     require((seen["release"], seen["manifest"], seen["tooling"]) == (r["release"], r["manifest"], r["tooling"]), "something else was inspected")
     inspect(r, remote, a)
     write(r, remote, a, "publication", release=r["release"], latest=a.latest)
-    return announced(r, remote)
+    return after_publication(r, remote)
 
 
-def announced(r, remote):
+def latest_is_as_wanted(r, remote):
     latest = (remote.find("releases/latest") or {}).get("tag_name")
-    require((latest == r["tag"]) == r.get("wanted latest"), "the release is public since %s, but the latest release is %s. The owner decides" % (r["published"], latest))
-    return "%s is public since %s, with the kept files; the latest release is %s" % (r["tag"], r["published"], latest)
+    require((latest == r["tag"]) == r["wanted latest"], "the latest release is %s" % latest)
+
+
+# What is compared right after the publication -> how. Later steps do not ask for either again.
+AFTER = {"nothing else changed": ready, "the latest release": latest_is_as_wanted}
+GOOD, NOT_CONFIRMED = "good", "not confirmed: the comparison did not come to its end"
+
+
+def after_publication(r, remote, tries=12, pause=5):
+    """Compares all of AFTER that is not known to be good, whatever the first finding is, and keeps each result."""
+    for part in not_good(r):
+        try:
+            patiently(lambda: AFTER[part](r, remote), tries, pause)
+            found = GOOD
+        except Refused as e:
+            found = str(e)
+        r.note(**{"after the publication": dict(r["after the publication"], **{part: found})})
+    wrong = [r["after the publication"][part] for part in not_good(r)]
+    require(not wrong, "the release is public since %s, but %s. The owner decides" % (r["published"], "; ".join(wrong)))
+    return "%s is public since %s, with the kept files; the latest release is %s" % (r["tag"], r["published"], r["tag"] if r["wanted latest"] else "another one, as asked for")
+
+
+def not_good(r):
+    held = r.get("after the publication") or {}
+    return [part for part in AFTER if held.get(part, GOOD) != GOOD]
+
+
+def said_after(r):
+    """A line for each thing that was not good right after the publication. It stops no step; the owner has to know."""
+    return ["AFTER THE PUBLICATION, %s: %s" % (part, r["after the publication"][part]) for part in not_good(r)]
 
 
 def verdict(r, remote, a):
@@ -800,6 +835,7 @@ def verdict(r, remote, a):
     result = {"run": held["id"], "attempt": held["attempt"], "verdict": said, "platforms": verdicts, "until": max(until) if until else None, "tooling": r["tooling"], "started on": {"ref": start["ref"], "sha": start["head"]}}
     r.note(verifications=[v for v in r.get("verifications") or [] if (v["run"], v["attempt"]) != (held["id"], held["attempt"])] + [result])
     lines.append("the public files are the kept ones, also from here")
+    lines += said_after(r)
     explained, code = {
         "passed": ("PASSED", 0),
         "incomplete": ("INCOMPLETE. The command without a version did not run as written on every platform. Verify again after %s, without a waiver" % (max(until) if until else "the limit"), INCOMPLETE),
@@ -818,6 +854,7 @@ def status(r, remote, a):
     lines = ["recorded: " + json.dumps(r.held, sort_keys=True)] if isinstance(r, Record) else ["no record"]
     if r.get("open"):
         lines.append("OPEN: the write %r of %s" % (r["open"]["what"], r["open"]["at"]))
+    lines += said_after(r)
     lines.append("guidelines: %(repository)s at %(commit)s" % GUIDELINES)
     lines.append("repository: %s" % remote.hub.get("").get("id"))
     lines.append("main: " + remote.tip())

@@ -178,7 +178,7 @@ When there is no record yet, name the repository and the tag instead:
 python3 .github/scripts/release/publish.py status --repo shichirouji21/nokori-meter --tag v1.0.1
 ```
 
-`check --record "$RECORD"` makes the comparison that comes before each write, and nothing else. It names the first thing that is not as it was accepted.
+`check --record "$RECORD"` makes the comparison that comes before each write, and nothing else. It names the first thing that is not as it was accepted. After the publication it compares the clone, the record, the tag and the release with its notes and files. It asks neither where `main` is nor which release is the latest.
 
 Anything that is there and is not from the record is a question for the owner. Do not begin a second record to get around a refusal.
 
@@ -228,7 +228,7 @@ The files and the tag are final, even when a check fails. Say "published, verifi
 | The run of step 7 failed with `mise chose X, not Y, although the limit had ended` | mise still installs an older release. Do not count this as `pending`, and do not lift the age limit. Show the owner both versions, the platform and the time of the publication. |
 | The public files are not the kept ones | Tell the owner at once and change nothing. |
 | A runner was lost, a download or connection failed, or GitHub limited questions without a login, and the log says so | [Run step 7 again](#when-step-7-fails-for-a-reason-outside-of-the-release). |
-| `publish` says that the release is public, but another one is the latest | Do not publish again. [Look at it](#when-the-latest-release-is-not-confirmed) first. |
+| `publish` says that the release is public, but something else changed or another release is the latest | Do not publish again. [Look at it](#when-something-was-not-good-right-after-the-publication) first. |
 
 ### When step 7 fails for a reason outside of the release
 
@@ -255,15 +255,19 @@ This is only for a lost runner, a failed download or connection, or GitHub's lim
 
 The exit status means the same as in step 7. If it fails again, show both logs to the owner before anything else. Nothing is built, attached or published again: `build`, `keep` and `publish` have no place here, and they refuse.
 
-### When the latest release is not confirmed
+### When something was not good right after the publication
 
-The release is published, and the record says since when. Do not use `publish` again. This only reads:
+The release is published, and the record says since when. Do not use `publish` again.
+
+Right after the publication `publish` compares two things: that `main`, the tag, the release and its files are still as they were accepted, and that the latest release is the one you asked for. It makes both comparisons, whatever the first one finds, and the record keeps the results. As long as one of them is not good, `status` and `verdict` show it in a line that begins with `AFTER THE PUBLICATION`. That stops no step, because step 7 does not depend on it. `not confirmed` means that the comparison did not come to its end.
+
+This looks again at what was not good, and only at that. It only reads:
 
 ```bash
-gh api repos/shichirouji21/nokori-meter/releases/latest --jq .tag_name
+python3 .github/scripts/release/publish.py settle --record "$RECORD"
 ```
 
-GitHub may need some time. If it still names another one after some minutes, show that and the output of `status` to the owner, and wait for the decision. Step 7 does not depend on it.
+GitHub may need some time for the latest release. If the line is still there after some minutes, show the output of `status` to the owner and wait for the decision. A commit that came to `main` during the publication does not go away. The owner has to know whose it was, and the line stays.
 
 ### When the scripts were corrected
 

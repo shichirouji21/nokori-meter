@@ -1,7 +1,11 @@
+import contextlib
+import io
 import os
 import shutil
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import preflight
 from common import Refused
@@ -47,6 +51,32 @@ class Versions(unittest.TestCase):
                     preflight.check_versions(self.copy, self.version)
                 with open(os.path.join(self.copy, name), "w", encoding="utf-8") as f:
                     f.write(held)
+
+
+class Building(unittest.TestCase):
+    """What is built has its answers and its lock compared first. Only a release that is public already goes without."""
+
+    def looked_at(self, *more):
+        """What the command of the workflow looks at, for the checkout that these tests are in."""
+        seen, root = [], Versions.ROOT
+        with mock.patch.object(preflight.scan, "check_recorded", lambda *_a: seen.append("answers")), mock.patch.object(preflight.lock, "read_lock", lambda *_a: seen.append("lock")), \
+                mock.patch.object(preflight.package, "relinking", lambda *_a: seen.append("relinking")), mock.patch.object(sys, "argv", ["preflight.py", "source", root, "", *more]), contextlib.redirect_stdout(io.StringIO()) as out:
+            preflight.main()
+        self.assertRegex(out.getvalue(), r"^release_tag=v\d+\.\d+\.\d+\n$")
+        return seen
+
+    def test_only_a_published_source_goes_without_its_answers(self):
+        self.assertEqual(self.looked_at(), ["lock", "answers", "relinking"])
+        self.assertEqual(self.looked_at("published"), [])
+        for more in (("Published",), ("",), ("published", "x"), ("--published",)):
+            with self.subTest(more), self.assertRaises(SystemExit):
+                self.looked_at(*more)
+
+    def test_an_input_that_nobody_read_ends_it(self):
+        with mock.patch.object(preflight.scan.pins, "GMP_SHA256", "0" * 64):
+            with self.assertRaises(Refused):
+                preflight.check_source(Versions.ROOT, "")
+            preflight.check_source(Versions.ROOT, "", building=False)
 
 
 class Notes(unittest.TestCase):
