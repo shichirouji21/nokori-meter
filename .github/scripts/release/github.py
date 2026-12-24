@@ -6,7 +6,7 @@ replaces or deletes anything, and tries no write twice.
   python3 github.py draft   --repo OWNER/NAME --tag vX.Y.Z --commit SHA
       the id of the tag's one draft, if it is empty
   python3 github.py attach  --repo OWNER/NAME --tag vX.Y.Z --commit SHA --id ID --bundle DIR
-      sends the five files of the bundle to that draft, reads all of them back and compares
+      sends the files of the bundle to that draft, reads all of them back and compares
   python3 github.py inspect --repo OWNER/NAME --tag vX.Y.Z --commit SHA --id ID --bundle DIR [--published]
       compares a filled draft, or with --published the public release, with the bundle; writes nothing
 
@@ -212,7 +212,7 @@ def title_of(inputs):
 
 
 def files_of(bundle, tag):
-    """All five files of a checked bundle with their checksums."""
+    """All files of a checked bundle with their checksums."""
     digests = collect.check_bundle(bundle, tag)
     return dict(digests, SHA256SUMS=sha256_file(os.path.join(bundle, "SHA256SUMS")))
 

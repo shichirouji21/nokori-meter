@@ -17,8 +17,8 @@ import verify
 from common import TARGETS, Refused, host_target, sha256_file, write_text
 from test_published import HELD
 
-TAG, VERSION, REPO = "v1.0.0", "1.0.0", "o/r"
-PROGRAM = '#!/bin/sh\n[ "$1" = --version ] || exit 9\necho x >> "$HOME/ran"\necho "nokori 1.0.0"\n'
+TAG, VERSION, REPO = "v1.0.1", "1.0.1", "o/r"
+PROGRAM = '#!/bin/sh\n[ "$1" = --version ] || exit 9\necho x >> "$HOME/ran"\necho "nokori 1.0.1"\n'
 
 
 class Case(unittest.TestCase):
@@ -37,13 +37,13 @@ class Case(unittest.TestCase):
         a = argparse.Namespace(repo=REPO, tag=TAG, source=self.dir, manifest=self.kept, tools=self.tools)
         os.mkdir(os.path.join(self.dir, "scratch"))
         self.install = published.Install(a, os.path.join(self.dir, "scratch"), {"published_at": "2026-12-23T00:00:00Z"}, lambda *_: None)
-        self.blocks = ["version=1.0.0\n: curl ; cp '%s'/* .\ndirectory=$HOME/.local/opt/nokori-meter-$version\n" % os.path.join(self.dir, "served"),
+        self.blocks = ["version=1.0.1\n: curl ; cp '%s'/* .\ndirectory=$HOME/.local/opt/nokori-meter-$version\n" % os.path.join(self.dir, "served"),
                        'mkdir -p "$HOME/.local/opt" && mkdir "$directory" && tar -xzf %s -C "$directory"\n' % self.name,
                        'mkdir -p "$HOME/.local/bin" && ln -s "$directory/bin/nokori" "$HOME/.local/bin/nokori"\n', '"$HOME/.local/bin/nokori" --version\n']
         self.install.documented = lambda _where: list(self.blocks)
 
     def release(self, directory, program, also=""):
-        """Five files that agree with each other; returns the checksum of SHA256SUMS."""
+        """The files of a release, which agree with each other; returns the checksum of SHA256SUMS."""
         base, tree = os.path.join(self.dir, directory), os.path.join(self.dir, "tree")
         shutil.rmtree(base, ignore_errors=True)
         shutil.rmtree(tree, ignore_errors=True)
@@ -67,7 +67,7 @@ class Case(unittest.TestCase):
         return [os.path.join(d, f) for d, _b, files in os.walk(self.install.scratch) for f in files if f == "ran"]
 
     def unpacked(self):
-        return [d for d, _b, _f in os.walk(self.install.scratch) if d.endswith(("/opt/nokori-meter-1.0.0", "/trusted"))]
+        return [d for d, _b, _f in os.walk(self.install.scratch) if d.endswith(("/opt/nokori-meter-1.0.1", "/trusted"))]
 
     def refused(self, says, action, unpacked=None):
         with self.assertRaises(Refused) as e:
@@ -101,7 +101,7 @@ class ByHand(Case):
         self.refused("the guide links", self.install.by_hand)
 
     def test_a_block_that_breaks_in_the_middle(self):
-        for number, block in ((0, "version=1.0.0\n: curl ; false && true\n"), (1, "false && tar x\n"), (2, "false | true; false\n")):
+        for number, block in ((0, "version=1.0.1\n: curl ; false && true\n"), (1, "false && tar x\n"), (2, "false | true; false\n")):
             with self.subTest(number):
                 self.setUp()
                 self.blocks[number] = block
@@ -130,7 +130,7 @@ class Mise(Case):
         super().setUp()
         self.install.trusted = published.contents(os.path.join(self.dir, "tree"))
         self.home = self.install.fresh("mise")
-        self.place = os.path.join(self.home, "installs/nokori/1.0.0")
+        self.place = os.path.join(self.home, "installs/nokori/1.0.1")
         shutil.copytree(os.path.join(self.dir, "tree"), self.place)
         write_text(os.path.join(self.place, ".mise.backend"), "its own note\n")
         self.says()
@@ -194,14 +194,14 @@ class Mise(Case):
         # It offers what is old enough, without a word about the newer one. An hour after the publication this is no refusal.
         self.says(version="0.9.0")
         for waive in (False, True):
-            self.refused("mise chose the release 0.9.0, not 1.0.0", lambda: self.unpinned((0, ""), waive=waive))
-        self.refused("mise chose the release 0.9.0, not 1.0.0", lambda: self.unpinned((1, HELD), (0, ""), waive=True))
-        self.refused("mise holds back 0.9.0", lambda: self.unpinned((1, HELD.replace("being 1.0.0", "being 0.9.0"))))
+            self.refused("mise chose the release 0.9.0, not 1.0.1", lambda: self.unpinned((0, ""), waive=waive))
+        self.refused("mise chose the release 0.9.0, not 1.0.1", lambda: self.unpinned((1, HELD), (0, ""), waive=True))
+        self.refused("mise holds back 0.9.0", lambda: self.unpinned((1, HELD.replace("being 1.0.1", "being 0.9.0"))))
 
     def test_a_newer_release_is_a_failure_for_a_correction_of_an_older_one(self):
         # What --not-latest publishes is never what the command without a version installs.
         self.says(version="2.0.0")
-        self.refused("mise chose the release 2.0.0, not 1.0.0", lambda: self.unpinned((0, "")))
+        self.refused("mise chose the release 2.0.0, not 1.0.1", lambda: self.unpinned((0, "")))
 
     def test_nothing_is_compared_with_nothing(self):
         self.install.trusted = None

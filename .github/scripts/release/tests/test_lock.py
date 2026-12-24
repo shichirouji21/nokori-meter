@@ -16,8 +16,8 @@ def unit(name, version, source, metadata, **more):
 PLAN = {"install-plan": [
     {"type": "pre-existing", "id": "base", "pkg-name": "base", "pkg-version": "4.20.2.0", "depends": []},
     unit("alpha", "1.0", A, B, depends=["base"]), unit("beta-two", "2.1.3", C, D, depends=["base"]),
-    {"type": "configured", "id": "lib", "pkg-name": "nokori-meter", "pkg-version": "1.0.0", "component-name": "lib", "depends": ["alpha-1.0"]},
-    {"type": "configured", "id": "exe", "pkg-name": "nokori-meter", "pkg-version": "1.0.0", "component-name": "exe:nokori", "depends": ["lib", "base"]}]}
+    {"type": "configured", "id": "lib", "pkg-name": "nokori-meter", "pkg-version": "1.0.1", "component-name": "lib", "depends": ["alpha-1.0"]},
+    {"type": "configured", "id": "exe", "pkg-name": "nokori-meter", "pkg-version": "1.0.1", "component-name": "exe:nokori", "depends": ["lib", "base"]}]}
 
 
 class Lock(unittest.TestCase):

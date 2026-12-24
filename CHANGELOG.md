@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 1.0.1
+
+The program itself did not change. This version corrects the licence notices
+in the release archives, and has no archive for Intel Macs any more.
+
+### Fixed
+
+- The archives of 1.0.0 had the licence of the compiler GHC in the place of
+  the licences of 24 libraries that come with GHC, among them `bytestring`,
+  `containers`, `filepath` and `transformers`. Each library now has its own
+  licence and copyright notices, read in GHC's source, and is listed with the
+  licence that it declares itself.
+- The archives of 1.0.0 did not say that the package `http-client` contains
+  Mozilla's Public Suffix List (Mozilla Public License 2.0) and the code of
+  `publicsuffixlist` (BSD) that reads it. Both are now listed with their
+  licences, and each archive brings the list itself, which is the source of
+  the table in the program.
+- A second search through the sources found more works of others whose texts
+  were missing, among them Decaf, Bjoern Hoehrmann's UTF-8 decoder and the
+  time zone database. `licenses/COMPONENTS.tsv` lists them all.
+
+### Changed
+
+- For maintainers: every build compares the notices of the finished archives
+  with the upstream sources, which it fetches and checks itself.
+- For maintainers: a published release can be verified later, wherever `main`
+  is by then and whichever release is the latest.
+
+### Removed
+
+- The release archive for Macs with an Intel processor. The one of 1.0.0
+  stays on the releases page and is not supported.
+
 ## 1.0.0
 
 Nokori Meter replaces ai-quota 0.1.0: the same three providers, rewritten

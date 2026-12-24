@@ -193,7 +193,7 @@ stripCodex b = if take 6 b == "codex-" then Just (drop 6 b) else Nothing
 -- hand, not taken from the code under test.
 expectedCodexLines :: [BS.ByteString]
 expectedCodexLines =
-  [ "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nokori-meter\",\"version\":\"1.0.0\"}}}"
+  [ "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nokori-meter\",\"version\":\"1.0.1\"}}}"
   , "{\"method\":\"initialized\"}"
   , "{\"id\":2,\"method\":\"account/rateLimits/read\"}"
   ]

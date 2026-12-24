@@ -1,12 +1,12 @@
-"""Turns the four checked archives of one run into the five files of a release.
+"""Turns the checked archives of one run, one for each target, into the files of a release.
 
   python3 collect.py --input DIR --bundle DIR --evidence DIR --source CHECKOUT --source-sha SHA --tooling-sha SHA
-                     --tag vX.Y.Z --state candidate|tagged --run RUN_JSON
+                     --tag vX.Y.Z --state candidate|tagged --run RUN_JSON --sources DIR
 
 --input has one directory for each target, with that target's archive and its receipt, as their jobs left them.
 They are taken only together: the same run and attempt, commits, tag and state, one for each target, and bytes
 that are still those of the receipt. A receipt has to name every check that belongs to its target, and the static
-checks are made again here on each archive. The bundle is the archives and SHA256SUMS; the receipts go to
+checks are made again here on each archive, against upstream sources that this step fetches to --sources itself. The bundle is the archives and SHA256SUMS; the receipts go to
 --evidence."""
 
 import argparse
@@ -21,12 +21,15 @@ import tempfile
 import archive
 import build
 import controls
+import notices
 import package
 import runtime
+import sources
 import verify
 from common import PRODUCT, TARGETS, Refused, read_text, require, sha256_bytes, sha256_file, write_json, write_text
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
+NOTICE_CHECKS = notices.CHECKS
 # Fewer tests than this were not the whole suite.
 SUITE = 600
 
@@ -37,7 +40,7 @@ def manifest(digests):
 
 
 def read_manifest(text, tag):
-    """The digests of a SHA256SUMS that names exactly the four archives, each once."""
+    """The digests of a SHA256SUMS that names exactly the archives of a release, each once."""
     digests = {}
     for line in text.splitlines():
         found = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)", line)
@@ -64,7 +67,8 @@ def check_checks(checks, target):
     """Refuses a list of checks that is not all of them, by their names."""
     lacks = lambda what: "the receipt for %s does not show all checks: %s" % (target, what)
     names = lambda v: isinstance(v, list) and all(isinstance(n, str) and n for n in v) and len(set(v)) == len(v)
-    require(isinstance(checks, dict) and set(checks) == {"controls", "notices", "suite", "relinked", "runtime"}, lacks("the parts"))
+    require(isinstance(checks, dict) and set(checks) == {"controls", "notices", "notice checks", "suite", "relinked", "runtime"}, lacks("the parts"))
+    require(checks["notice checks"] == list(NOTICE_CHECKS), lacks("the notices against their upstream sources"))
     require(checks["controls"] == controls.names(target), lacks("the planted faults"))
     require(isinstance(checks["notices"], str) and SHA256.fullmatch(checks["notices"]), lacks("the notices"))
     require(checks["relinked"] == list(runtime.RELINKED), lacks("the relinked program"))
@@ -79,9 +83,9 @@ def check_checks(checks, target):
         require(executable and not wrong and set(ran[place]) == set(wanted), lacks("%s: %s" % (place, ", ".join(wrong) or "other parts")))
 
 
-def digest_of(notices):
+def digest_of(digests):
     """One checksum for {path: checksum} of the notices of an archive."""
-    return sha256_bytes("".join("%s  %s\n" % (notices[p], p) for p in sorted(notices)).encode("utf-8"))
+    return sha256_bytes("".join("%s  %s\n" % (digests[p], p) for p in sorted(digests)).encode("utf-8"))
 
 
 def inner_programs(path):
@@ -94,14 +98,15 @@ def inner_programs(path):
             raise Refused("%s is not an archive of this product: %s" % (os.path.basename(path), e))
 
 
-def examine_with(checkout, expected):
+def examine_with(checkout, expected, fetched):
     """The static checks of verify.py on an archive, whatever system it is for."""
     def examine(path, target):
         with tempfile.TemporaryDirectory() as d:
             tree = os.path.join(d, "tree")
             archive.unpack(path, tree)
-            info, notices = verify.check_tree(tree, target, expected["tag"][1:], expected["state"], expected["source_sha"], expected["tooling_sha"], checkout)
-            return info["sha256"], info["tools"], digest_of(notices)
+            version = expected["tag"][1:]
+            info, digests = verify.check_tree(tree, target, version, expected["state"], expected["source_sha"], expected["tooling_sha"], checkout, verify.Notices(tree, target, version, checkout, fetched))
+            return info["sha256"], info["tools"], digest_of(digests)
     return examine
 
 
@@ -120,10 +125,10 @@ def collect(source, bundle, evidence, expected, examine):
         check_receipt(receipt, target, expected)
         digest = sha256_file(os.path.join(directory, name))
         require(digest == receipt["sha256"], "the archive for %s is not the one that was checked" % target)
-        programs, tools, notices = examine(os.path.join(directory, name), target)
+        programs, tools, digest_of_notices = examine(os.path.join(directory, name), target)
         require(programs == receipt["programs"], "the programs in the archive for %s are not those of its receipt" % target)
         require(tools == receipt["tools"], "the archive for %s was built with other tools than its receipt says" % target)
-        require(notices == receipt["checks"]["notices"], "the notices in the archive for %s are not those of its receipt" % target)
+        require(digest_of_notices == receipt["checks"]["notices"], "the notices in the archive for %s are not those of its receipt" % target)
         taken[name], receipts[target] = digest, receipt
     require(len(set(taken.values())) == len(TARGETS), "two targets have the same archive")
     suites = {t: receipts[t]["checks"]["suite"] for t in TARGETS}
@@ -143,7 +148,7 @@ def collect(source, bundle, evidence, expected, examine):
 
 
 def check_bundle(directory, tag):
-    """The digests of a bundle's archives; it must be exactly the five files, and each what SHA256SUMS says."""
+    """The digests of a bundle's archives; it must be exactly the archives and SHA256SUMS, and each what SHA256SUMS says."""
     names = sorted(os.listdir(directory))
     require(names == sorted([package.asset_name(tag, t) for t in TARGETS] + ["SHA256SUMS"]), "the bundle holds %s" % ", ".join(names))
     digests = read_manifest(read_text(os.path.join(directory, "SHA256SUMS")), tag)
@@ -154,14 +159,16 @@ def check_bundle(directory, tag):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("input", "bundle", "evidence", "source", "source-sha", "tooling-sha", "tag", "run"):
+    for name in ("input", "bundle", "evidence", "source", "source-sha", "tooling-sha", "tag", "run", "sources"):
         ap.add_argument("--" + name, required=True)
     ap.add_argument("--state", choices=("candidate", "tagged"), required=True)
     a = ap.parse_args()
     try:
         expected = {"tag": a.tag, "state": a.state, "source_sha": a.source_sha, "tooling_sha": a.tooling_sha, "run": json.loads(a.run)}
         package.check_source(a.source, a.source_sha)
-        summary = collect(a.input, a.bundle, a.evidence, expected, examine_with(os.path.abspath(a.source), expected))
+        fetched = os.path.abspath(a.sources)
+        sources.fetch_all(fetched)
+        summary = collect(a.input, a.bundle, a.evidence, expected, examine_with(os.path.abspath(a.source), expected, fetched))
         print(read_text(os.path.join(a.bundle, "SHA256SUMS")) + "SHA256SUMS itself: " + summary["manifest_sha256"])
     except Refused as e:
         sys.exit("collect: %s" % e)

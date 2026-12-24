@@ -29,7 +29,7 @@ def approve(collections):
     approved = dict(first, programs={t: {p: [] for p in PLACES} for t in TARGETS}, runs=[])
     for c in collections:
         require({k: c.get(k) for k in first} == first and all(first.values()), "the collections are not of one commit and version")
-        require(sorted(c.get("programs") or {}) == sorted(TARGETS), "a collection lacks a target")
+        require(sorted(c.get("programs") or {}) == sorted(TARGETS), "a collection is for %s; exactly %s is needed" % (", ".join(sorted(c.get("programs") or {})) or "nothing", ", ".join(TARGETS)))
         approved["runs"].append(c["run"])
         for target in TARGETS:
             for place in PLACES:

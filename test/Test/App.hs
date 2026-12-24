@@ -73,7 +73,7 @@ tests =
         assertBool "usage" ("Usage: nokori" `T.isPrefixOf` recOut r)
     , testCase "--version reads no configuration and contacts no provider" $ do
         (code, r) <- runWith (Just "not toml") allOk ["--version"]
-        (code, recConfigReads r, recFetches r, recOut r) @?= (0, [], [], "nokori 1.0.0\n")
+        (code, recConfigReads r, recFetches r, recOut r) @?= (0, [], [], "nokori 1.0.1\n")
     , testCase "an argument error reads no configuration and contacts no provider" $ do
         (code, r) <- runWith Nothing allOk ["--bogus"]
         (code, recConfigReads r, recFetches r, recOut r) @?= (2, [], [], "")

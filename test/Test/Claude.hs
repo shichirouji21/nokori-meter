@@ -394,7 +394,7 @@ jobTests =
             ]
       map requestPath reqs @?= ["/api/oauth/usage"]
       map (lookup "anthropic-beta" . requestHeaders) reqs @?= [Just "oauth-2025-04-20"]
-      map (lookup "user-agent" . requestHeaders) reqs @?= [Just "nokori-meter/1.0.0"]
+      map (lookup "user-agent" . requestHeaders) reqs @?= [Just "nokori-meter/1.0.1"]
       map (lookup "authorization" . requestHeaders) reqs @?= [Just "Bearer CANARY-TOKEN-sk-ant-oat01-abc"]
       assertBool "the admin key variable is removed from every child" (all (("MY_ADMIN_KEY" `elem`) . specRemoveEnv) calls)
   , testCase "a hit on macOS: exactly one metadata read; no -w, no auth status, no HTTP" $ do

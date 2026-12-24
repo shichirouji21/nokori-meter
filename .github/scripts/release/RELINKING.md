@@ -18,13 +18,7 @@ and check them against the checksums in `pins.py`. Everything else comes from th
 GHC's distribution for macOS brings its own copy of GMP. The scripts remove it from their private copy of GHC, so the
 program can only get the GMP that you give them.
 
-The build is for the CPU that it runs on, so use a computer of the kind that the archive is for. On an Apple silicon Mac
-you can relink the Intel program if you write `arch -x86_64 /usr/bin/python3` for each `python3` below. Rosetta then
-translates the compiler and GMP's tests. This takes longer, and does not show how the result runs on an Intel processor.
-
-For Intel Macs the scripts build GMP from C, with its option `--disable-assembly`, because a linker of Apple links two
-branches in GMP's assembly for that processor wrongly. A change that you make to its x86-64 assembly therefore has no
-effect in that program. The build also ends if any object that it links has a branch of this kind.
+The build is for the CPU that it runs on, so use a computer of the kind that the archive is for.
 
 ## macOS
 

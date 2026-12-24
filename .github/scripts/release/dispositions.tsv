@@ -1,0 +1,391 @@
+# What was read for works of other projects, and the answer to each lead that scan.py finds there (scan.py says how).
+#   input  INPUT  SHA-256                              an input that was read in exactly this form
+#   lead   INPUT  PATTERN  NUMBER  ANSWER  REASON      the answer to that many leads; another number is refused
+# ANSWER is one of:  work:NAME       a row of WORKS in mapping.py
+#                    component:NAME  copied from a component that is listed anyway, whose licence is shipped there
+#                    own             the input's own work, under its own licence
+#                    terms           another holder, whose terms or dedication stand in the file and in the extract
+#                    aside           not compiled into the program
+#                    absent:NAME     a row of ABSENT in mapping.py: every build and every check look whether it is there
+input	ghc	d266864b9e0b7b741abe8c9d6a790d7c01c21cf43a1419839119255878ebc59a
+input	gmp	a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+input	hackage/OneTuple-0.4.2.1	c504132551e9c8f5afe6c8c8d5bf1ed208f4da98b0cb4af59400bd9bd836e03e
+input	hackage/QuickCheck-2.15.0.1	a3b2216ddbaf481dbc82414b6120f8b726d969db3f0b51f20a7a45425ef36e7f
+input	hackage/StateVar-1.2.2	5e4b39da395656a59827b0280508aafdc70335798b50e5d6fd52596026251825
+input	hackage/aeson-2.2.4.1	4071f1aa7cf4fbe6c8887d24ed2fbd57b2744114994b035616ce620b7c02fa60
+input	hackage/alex-3.5.4.2	df481dc960e2c59a30395f7335031fd4ef8773b8a42894a4f2320e00ff474418
+input	hackage/appar-0.1.8	c4ceeddc26525b58d82c41b6d3e32141371a200a6794aae185b6266ccc81631f
+input	hackage/asn1-encoding-0.9.6	d9f8deabd3b908e5cf83c0d813c08dc0143b3ec1c0d97f660d2cfa02c1c8da0a
+input	hackage/asn1-parse-0.9.5	8f1fe1344d30b39dc594d74df2c55209577722af1497204b4c2b6d6e8747f39e
+input	hackage/asn1-types-0.3.4	78ee92a251379298ca820fa53edbf4b33c539b9fcd887c86f520c30e3b4e21a8
+input	hackage/assoc-1.1.1	231149b7fef09f5dd95af51228615e3b296dbd0faadeca053e0644a4b13b0ff6
+input	hackage/async-2.2.6	148571bc188003101241da6c49131d07324e63a88ed283a84def2e9694599619
+input	hackage/base-orphans-0.9.4	08cc283a31350f7bd28b2a5d31af693ee337f2593d3e7222999b72dd4954c72b
+input	hackage/base16-bytestring-1.0.2.0	1d5a91143ef0e22157536093ec8e59d226a68220ec89378d5dcaeea86472c784
+input	hackage/base64-bytestring-1.2.1.0	fbf8ed30edde271eb605352021431d8f1b055f95a56af31fe2eacf6bdfdc49c9
+input	hackage/basement-0.0.16	7fb77e249aef76ba5aed3059d556800ce02b614597c488ba01f0a16449146300
+input	hackage/bifunctors-5.6.3	ad7a357f022f4c780c505040d73f1c06a4fd697b4a0bab6123bbd73b55d8115c
+input	hackage/blaze-builder-0.4.4.1	971d360428ac97af9a4e55e4f2c23649f6cedc0ce5d6e94d520e663f33ea5113
+input	hackage/byteorder-1.0.4	bd20bbb586947f99c38a4c93d9d0266f49f6fc581767b51ba568f6d5d52d2919
+input	hackage/case-insensitive-1.2.1.0	296dc17e0c5f3dfb3d82ced83e4c9c44c338ecde749b278b6eae512f1d04e406
+input	hackage/cborg-0.2.10.0	17fe070c38fc498cab49bcb9d6215b7747d53bedf96502e9bcce9cad73b9c797
+input	hackage/cereal-0.5.8.3	99905220661b26e5bd91130bd9772554938608a5b1d717240a6eb331121e0f6a
+input	hackage/character-ps-0.1	22de71fde38b236d3e9168a832b5e1e75d1fb4f4028667bdf747b3b4c8c1529c
+input	hackage/comonad-5.0.10	e9739df2bf5944958062a4ea73bde3bf35c0879cee0944edf7f05bebf993f9c1
+input	hackage/contravariant-1.5.6	65f3260354ee5fd1f2c7ffc54cff99d22b794c254f053734979ad37820e6efe3
+input	hackage/cookie-0.5.1	1adde62726e3a3bbe147c02514fe0c4f5f2c5a2ff63842deac10c451a2a6f7a0
+input	hackage/crypton-1.0.6	9c6523e7f46df0bda731e5007a1f6b43b1ee1f0dcd159bed870abbff752b82e6
+input	hackage/crypton-connection-0.4.5	bcddb9f095eb7f13526bcbd4c20001b4bec737c1e6b2dcb6939f643fb83225de
+input	hackage/crypton-socks-0.6.2	a836087e5c277413c79e6d94a7bf346bfb61eaffb2f55555875c76dfeca69f3b
+input	hackage/crypton-x509-1.7.7	efece48c8c4adfee209979c2967037d90e6ba1b7b4e7bb1081d1d4cd93daf382
+input	hackage/crypton-x509-store-1.6.14	68deba7d647a376b1c68086b37edefe4df19b90ee3293542921ff975d48d8db4
+input	hackage/crypton-x509-system-1.6.8	e80b133d708ffee6db6fd21b13a430e6b27a8ae2c47a848d0cdd5bd006a01b8e
+input	hackage/crypton-x509-validation-1.6.14	ed0e394127db59d66a0a8e4bde28fa0b8cc67cc9a810793b54a58e96df4c601d
+input	hackage/data-default-0.8.0.2	fa7d5de70ccef7381a7f17cd64948de1c24b620de13e1cd55c36c26949870799
+input	hackage/data-default-class-0.2.0.0	0ae530c4fb0bd6c8a8ba399429ccd9c75f9c7696049117178f4ceeb2bd08d5b4
+input	hackage/data-fix-0.3.4	8df052d18c047ab9e9200536a8799b5af3997ebecbbb091a7384b6be8416ab37
+input	hackage/distributive-0.6.3	aeeb028a23db9f9b073e24a6bd766b79b9d58c2b407b06bf33296c27e9264baa
+input	hackage/dlist-1.0	173d637328bb173fcc365f30d29ff4a94292a1e0e5558aeb3dfc11de81510115
+input	hackage/half-0.3.3	f476049628d6ff79722fb073c01e85f2a11b2ef3835fdc3fc21a61f05d17ab02
+input	hackage/happy-2.2	2e9345c99a61bc29b5a1b9d5c1ea791cbea219499a4c01ed71f33c3af34a5eb0
+input	hackage/happy-lib-2.2	d2e0662b12b52008787c380b94acd4f6ed0a0af04bb0d433ed8c4ac00f1e3003
+input	hackage/hashable-1.5.1.0	ed0b7c10ce92c9ffe45420dadc38c6d39db486ff3633ff13567cc9f75f79b112
+input	hackage/hourglass-0.2.12	44335b5c402e80c60f1db6a74462be4ea29d1a9043aa994334ffee1164f1ca4a
+input	hackage/http-client-0.7.19	a02c1be082e8f48c959ac7150a48a405f8d4383e0942639481e84b220f29ad61
+input	hackage/http-client-tls-0.3.6.4	7756006fee8ab924c521372e0f9d6705579016b9fab0b0312d1b9a335cfc18a3
+input	hackage/http-types-0.12.4	4d4b1bb0cc817e5fef0c9c76c9647f69f4d300c45a105043493eff86381be549
+input	hackage/indexed-traversable-0.1.4	58be09afdf3ad5a25c2aa0d2a7df80d602df09f4e76d3abf2b7cdb0e75d03b22
+input	hackage/indexed-traversable-instances-0.1.2.1	e69d41f23a95463c2e03aee03374a4f489c72f7bf235be251499c4cca9411fec
+input	hackage/integer-conversion-0.1.1	c18164a048073310f6353ebc64c9037b52a4b8299963ce05e027bcf60e22155a
+input	hackage/integer-logarithms-1.0.5	66dff6f1f778fe1ec689139fe125cd4e6a95643734c651c891eafa2c50669459
+input	hackage/iproute-1.7.15	18a331a7e0e6f9dc89a2da95577b0d76bd2690b8f832b72b46d6cc9b667b4ba5
+input	hackage/memory-0.18.0	fd4eb6f638e24b81b4e6cdd68772a531726f2f67686c8969d3407d82f7862e3e
+input	hackage/mime-types-0.1.2.2	e56e474778d72c387039d3514b52a9af3485f4abe31e62096f381485af494940
+input	hackage/network-3.2.8.0	51788e5eeb7d77264f260acd48df8055a4dbc2477e8d634a8493677bb15c5fc8
+input	hackage/network-uri-2.6.4.2	9c188973126e893250b881f20e8811dca06c223c23402b06f7a1f2e995797228
+input	hackage/old-locale-1.0.0.7	dbaf8bf6b888fb98845705079296a23c3f40ee2f449df7312f7f7f1de18d7b50
+input	hackage/old-time-1.1.1.0	2c440d3bc2680defcb379a4b5e6469c5dff1d3400374aac60523cef78c3d96ab
+input	hackage/pem-0.2.4	770c4c1b9cd24b3db7f511f8a48404a0d098999e28573c3743a8a296bb96f8d4
+input	hackage/prettyprinter-1.7.1	5e6ea6903114fa118fcc359633dfb7ecddecb92c06c853d02a77b72b251f0b45
+input	hackage/primitive-0.9.1.0	44b4de41813c7bc5db8a57f87c3612a069b65086946268ba165097252ebd3d76
+input	hackage/random-1.2.1.3	e9c81926a7d1e40328f645f73592b31efc9c631589669a7f130687b9cc3051dc
+input	hackage/scientific-0.3.8.1	ad3781be149dfc7936e62eb9c3ad78ded0e9985b4dae16d2f62d9ba957ccdcfe
+input	hackage/semialign-1.3.1.1	8ce1f72e7f259422c3af72996e2656ca4a5d69828cad9005ba571b9447607a08
+input	hackage/semigroupoids-6.0.2	e48258e49542245ef6c58d7f419a83d1d1ab91b013d92c3b5c8c7c048daaa12e
+input	hackage/serialise-0.2.6.1	63949799ffd10675ef70ea701c1eb63e618629b3b2f7b25f07c5a966e24e77f4
+input	hackage/splitmix-0.1.3.2	a61d4e8b30f5a16526d7d31171b674ae7924d2207f378060d13363bd8794de8c
+input	hackage/streaming-commons-0.2.3.1	33d16c0c6080795800d9f0e490203ea3e50bd5034e5d077a0ddc04d33ea4dc6e
+input	hackage/strict-0.5.1	77719280c2a86312e748227bfa732eeaae0e7df48d57acc3c2e5b7b07afe2f8b
+input	hackage/tagged-0.8.9	6daad88ebb414ba6a556d2898d2cbe7650e4276010e3a6eed939daf54b956784
+input	hackage/text-iso8601-0.1.1.1	603b68d1135e9373edf2c20a993ea226b9f1fec11189c1b2b8a647262ceb8b3e
+input	hackage/text-short-0.1.6.1	83669f402354274fbcdc75126443af733267b955e451f72c0c6d86ae8da87416
+input	hackage/th-abstraction-0.7.2.0	946654bcd8ea2dff7d0058061861a8c898be9addf20c92d3cfa53b679e737622
+input	hackage/th-compat-0.1.7	9e26f12230d38ae56dcf94f8c139799dc3b7376f3434d35ce74847a0a24fd5ff
+input	hackage/these-1.2.1	17d6d933365edabf801a16842c1403bdd37cc5300faa2fcca980decdab22e4de
+input	hackage/time-compat-1.9.9	90fadded53cf9c15855eebf809e9536af8f85d00e32b82f7c8b506d2fadf7c25
+input	hackage/tls-2.1.8	5843f79b96c12d9e4ea57dc9902456d9fd6d52c509bee38a0a6a5323c8f04db3
+input	hackage/toml-parser-2.0.2.0	9e8b5ee5eea9bea2441732347839a8e32e98789055a621f55a72c2df7a8de1a8
+input	hackage/transformers-compat-0.7.2	b62c7304c9f3cbc9463d0739aa85cb9489f217ea092b9d625d417514fbcc9d6a
+input	hackage/tz-0.1.3.6	8d55e1950d6a32749d329831b1421765c7df94198c26b7821cd24453cc7416ef
+input	hackage/tzdata-0.2.20250115.0	a3289c96d557a119b1fc2b175399a69ddb5313d6be3249311573d76773b23ac1
+input	hackage/unicode-data-0.6.0	b28733168535a23c068c2554a118f0ba544561f93f37a1c4e8556e3e4d029947
+input	hackage/unicode-transforms-0.4.0.1	3278e1e1d648da4bcd7368658ae091a89080e88a2f44db9df5136711e99649fc
+input	hackage/unix-time-0.4.17	f63a05be5dcc5ac8f72c26c9fef8dcc993638ca9b545b9bd69b8a3924c201f8c
+input	hackage/unordered-containers-0.2.20.1	708a60513d6da61e09b60b9a486106af703a889b5b43472a27c3b60bf35246ab
+input	hackage/uuid-types-1.0.6.1	9f00f278b9711104b6acc1404d9f0d45c1183b4987cf9c07403bebc05c0c3024
+input	hackage/vector-0.13.2.0	28f203c786cbf8ac6dc3fea3378ec36f34173d505fb4a1dd60fc8418ad91c423
+input	hackage/vector-stream-0.1.0.1	d0f507334bdea5431a2f07f525a97f29e76522c32210f5de6d5a2b4f1d42bf7c
+input	hackage/witherable-0.5	48434cc1e465b13cbc0133a90c3ec0d827c93b77ce95807fe0a38b65f4918cd1
+input	hackage/zlib-0.7.1.1	bf95ab01ed924be800addea195fba5ca97ec69f378368f6ff466bdc29666c1c1
+input	hackage/zlib-clib-1.4	bf37dde94fa8ab87afdd322a005ada48e48e0763aed4d12d78ad0e224e53539b
+input	own/.github/scripts/release/launcher.c	ab6a9d0275e716a0591f156d9b47f12d7638225d982195abe73ee6f1f6f6a305
+input	own/app/Main.hs	20184bfc94aa1d8996accb173476c89f84f7964141f924e9442d610fa32d3be1
+input	own/cbits/nokori_child.c	1f5fdeace131ef89c88e8e0ac98f13c04fc097918b1d2bab93cf8f6494e15723
+input	own/src/Nokori/App.hs	f69881a8579c0f53cc3a610934a854be37d85c8672a8ec929f0c7993e02882da
+input	own/src/Nokori/Cache.hs	d98eb0dcaaa60c5c9afa9481215d98630e08be39f20da8d11f0671dfd697418e
+input	own/src/Nokori/Cli.hs	52ecf43de846a481b9fead0bd6e651a173aeffa303d2c92c980c7b48ed15099b
+input	own/src/Nokori/Config.hs	051152e9730db0e77c38ae660b7d7a1d0c0ed604021f80052f12b95569386a14
+input	own/src/Nokori/Coordinator.hs	d47db2b2fa877d98c0209c3ead8162bf8f89edabbb5c8d7cc40b22d77c2bf29e
+input	own/src/Nokori/Fingerprint.hs	21c9d0abd96f067e81f823ef1a9c0ce7d6c1c95e9fe97166033b154a3d27290e
+input	own/src/Nokori/Json.hs	ea3ea8ffd2b3be9ba678d1afb60be0ddda651e5fd3aff93a15900c2d7ae1f308
+input	own/src/Nokori/Model.hs	b486e76f2e116aaa798fc8d9ee8261b59c74a114039c3495a31acb9fe3c15c60
+input	own/src/Nokori/Money.hs	780513977216552e3bd0b443c0c6816e68e91eb178724a52f8280e8cf516a332
+input	own/src/Nokori/Provider/Claude.hs	af57b55449e7141b70ebbd9f59ffdeac828d33e1e7b2fa8dfacbe2f1b274911e
+input	own/src/Nokori/Provider/ClaudeAdmin.hs	d36f6ab7231458ecc5f7b4f834b0a075de9953d5bdc9489fa535bb6112083d17
+input	own/src/Nokori/Provider/Codex.hs	373de4a202d15a8fb541216ad1b610779181c56d1921555d54b64c8df5346abd
+input	own/src/Nokori/Provider/Copilot.hs	8e7498092fbcd0b3d84996ce74a47793350bddd1b8882cf0b3d55bf22f09c99f
+input	own/src/Nokori/Provider/Json.hs	760bce8a6148a067d9991c6169cc71744cc54a0b093d0944d68d475b0645a236
+input	own/src/Nokori/Render/Common.hs	784d43197f67890024f52069554f0b4288e56b110f5410158e2da1f92338261f
+input	own/src/Nokori/Render/Debug.hs	37b123ab2deb439c974e7696545e5df960e6fd449675577b9eadf9fe6a289ef3
+input	own/src/Nokori/Render/Human.hs	0cc667db320359cf523478af06b08c03df30eb539918c2f8cba922625a4391c5
+input	own/src/Nokori/Render/Json.hs	033a35bbd105bcbabbfe81e89ae8fe4207fdd3d41055bbae8683e9fbf615e8bf
+input	own/src/Nokori/Render/Statusline.hs	769b6acf4e1aa4aeac636c7c93d310efdf67b49c755ab004750162f0520f7705
+input	own/src/Nokori/Seam/Files.hs	ef9b4ccd8965f7939c77932b35bc00f32799cd14e7822e6ccd27ea826b74d5cf
+input	own/src/Nokori/Seam/Http.hs	992d0b3c10e7dac8fbcc3ee2ccddbbe04f0ae792316bde756575602cc57e58a2
+input	own/src/Nokori/Seam/Process.hs	814f4c47b32d04944f7d49f32421cbfdaec90318abea369b0f4dd7e2cfa4b78b
+input	own/src/Nokori/Select.hs	21bbe9b72ce4e9ec1e7e1fe0d455e969e0bd87e5fba67da6ddf6c52f3f34cea3
+input	own/src/Nokori/Sources.hs	c04b965a77cfde8417df84623e00c58abf2b1d57f2633471b957cca37aeb9c92
+input	own/src/Nokori/System.hs	6ff2265d1db7a03885a4a261e990200d444842bde4c3cbc39a225a4708ecf841
+input	own/src/Nokori/Time.hs	fecb60c8de4e8cf3b03efc5931b06182c446f61b6daa133942c837178ee00287
+input	own/src/Nokori/Token.hs	ff817b849be2a07a86ab19f4db1c88fa61ff53999b0f1370872a6a5ba67f22ae
+input	own/src/Nokori/Trust.hs	f34830a68b20c021900bb162d4c3a76c6c3ac4f446ed2480e52b8a3fbddf858d
+input	own/src/Nokori/Version.hs	94098eac86be0379e34ff530d93da3e6ee67004684b53d6eea5554c900f1e963
+input	own/src/Nokori/Wiring.hs	d100950a6e6c2da31b5d026f9303785e44ec89381edadff923f52d4c4dc3daa7
+lead	hackage/aeson-2.2.4.1	src/Data/Aeson/Internal/ByteString.hs	1	component:bytestring-0.12.2.0	mkBS, withBS and an instance, copied from bytestring
+lead	hackage/aeson-2.2.4.1	src/Data/Aeson/Internal/Unescape.hs	2	own	generated by a library of aeson's own maintainer
+lead	hackage/aeson-2.2.4.1	src/Data/Aeson/Types/FromJSON.hs	1	own	error messages
+lead	hackage/alex-3.5.4.2	data/*.hs	2	terms	alex's templates, which say that they are in the public domain; alex's licence is shipped with them
+lead	hackage/alex-3.5.4.2	src/	1	aside	a C file of the generator itself
+lead	hackage/alex-3.5.4.2	src/**.hs	8	aside	the generator itself, which stays outside; only data/ is copied into a parser
+lead	hackage/asn1-encoding-0.9.6	Data/ASN1/Get.hs	2	component:cereal-0.5.8.3	a reduced copy of cereal's Get, with cereal's holders named
+lead	hackage/base16-bytestring-1.0.2.0	Data/ByteString/Base16/Internal.hs	1	own	tables of hexadecimal digits
+lead	hackage/basement-0.0.16	Basement/String/CaseMapping.hs	2	work:unicode-character-database	case mappings of Unicode 10.0.0
+lead	hackage/basement-0.0.16	Basement/UTF8/Table.hs	1	own	the length of a UTF-8 sequence for each first byte
+lead	hackage/basement-0.0.16	cbits/	1	own	small functions on memory, without another holder
+lead	hackage/bifunctors-5.6.3	src/Data/Bifunctor/TH/Internal.hs	1	component:rts-1.0.2	three list functions of GHC, under the compiler's licence, which is shipped for the runtime system
+lead	hackage/blaze-builder-0.4.4.1	Blaze/ByteString/Builder.hs	1	component:bytestring-0.12.2.0	one function of Data.ByteString.Lazy; the rest is a history of the package
+lead	hackage/cborg-0.2.10.0	src/Codec/CBOR/Magic.hs	1	own	a case from another module of the same package
+lead	hackage/cborg-0.2.10.0	src/Codec/CBOR/Read.hs	1	own	one case for each first byte of CBOR
+lead	hackage/cereal-0.5.8.3	src/Data/Serialize/Put.hs	1	component:blaze-builder-0.4.4.1	packChunks
+lead	hackage/contravariant-1.5.6	**	2	own	old-src is the package's module for compilers before 8.6
+lead	hackage/crypton-1.0.6	Crypto/Cipher/Blowfish/*.hs	2	absent:blowfish	Blowfish and its boxes
+lead	hackage/crypton-1.0.6	Crypto/Cipher/CAST5/Primitive.hs	1	own	the boxes of the cipher, which its standard gives
+lead	hackage/crypton-1.0.6	Crypto/Cipher/Camellia/Primitive.hs	1	own	the boxes of the cipher, which its standard gives
+lead	hackage/crypton-1.0.6	Crypto/Cipher/DES/Primitive.hs	2	absent:des	a copy of the module in the package Crypto
+lead	hackage/crypton-1.0.6	Crypto/Cipher/Twofish/Primitive.hs	2	absent:twofish	after Go's twofish.go
+lead	hackage/crypton-1.0.6	Crypto/Internal/Compat.hs	1	own	a remark on unsafePerformIO
+lead	hackage/crypton-1.0.6	Crypto/KDF/BCryptPBKDF.hs	1	own	written in Haskell after OpenBSD's description of the function
+lead	hackage/crypton-1.0.6	Crypto/MAC/KMAC.hs	1	own	an algorithm after its standard
+lead	hackage/crypton-1.0.6	Crypto/Number/F2m.hs	1	own	a remark on a polynomial
+lead	hackage/crypton-1.0.6	Crypto/Number/Prime.hs	1	own	a list of the first primes
+lead	hackage/crypton-1.0.6	Crypto/PubKey/ECC/Prim.hs	1	own	an algorithm after its standard
+lead	hackage/crypton-1.0.6	Crypto/PubKey/RSA/PSS.hs	1	own	a remark on a parameter
+lead	hackage/crypton-1.0.6	Crypto/PubKey/Rabin/RW.hs	1	own	written after a book, with a C file as inspiration
+lead	hackage/crypton-1.0.6	Crypto/Random/HmacDRG.hs	1	own	an algorithm after its standard
+lead	hackage/crypton-1.0.6	cbits/	1	own	Vincent Hanquez's C and that of later authors of the package; files after others have answers of their own
+lead	hackage/crypton-1.0.6	cbits/aes/**	3	own	Vincent Hanquez's AES; its tables are the cipher's, and one function follows a figure in a paper of Intel
+lead	hackage/crypton-1.0.6	cbits/argon2/**	26	work:cc0	Argon2 by its authors, under CC0 or the Apache licence as one likes; CC0 is taken
+lead	hackage/crypton-1.0.6	cbits/blake2/**	22	work:cc0	BLAKE2 by Samuel Neves, under CC0, OpenSSL's or the Apache licence as one likes; CC0 is taken
+lead	hackage/crypton-1.0.6	cbits/crypton_pbkdf2.c	1	work:cc0	fast-pbkdf2 by Joseph Birr-Pixton, dedicated to the public domain by CC0
+lead	hackage/crypton-1.0.6	cbits/crypton_poly1305.c	2	terms	Vincent Hanquez's file, with parts of poly1305-donna, which is in the public domain or under MIT as one likes
+lead	hackage/crypton-1.0.6	cbits/crypton_tiger.c	1	own	Vincent Hanquez's Tiger; the tables are the algorithm's
+lead	hackage/crypton-1.0.6	cbits/crypton_whirlpool.c	1	own	Vincent Hanquez's Whirlpool; the tables are the algorithm's
+lead	hackage/crypton-1.0.6	cbits/curve25519/**	7	terms	Google's curve25519-donna: one file with its BSD terms, the other released into the public domain
+lead	hackage/crypton-1.0.6	cbits/decaf/**	37	work:decaf	Decaf by Mike Hamburg for Cryptography Research
+lead	hackage/crypton-1.0.6	cbits/ed25519/**	20	terms	ed25519-donna by Andrew M., with parts by Adam Langley and Olivier Cheron, each file in the public domain
+lead	hackage/crypton-1.0.6	cbits/include32/p256/p256_gf.h	1	terms	Google's P-256, with its BSD terms in the file
+lead	hackage/crypton-1.0.6	cbits/include64/p256/p256_gf.h	1	terms	Google's P-256, with its BSD terms in the file
+lead	hackage/crypton-1.0.6	cbits/p256/**	3	terms	Google's P-256, with its BSD terms in the files; one function follows Decaf, which has a row
+lead	hackage/distributive-0.6.3	src/Data/Distributive/Generic.hs	1	own	a remark on generic instances
+lead	hackage/dlist-1.0	Data/DList/Internal.hs	1	component:containers-0.7	two instances after Data.Sequence
+lead	hackage/half-0.3.3	cbits/	1	own	conversions of numbers, without another holder
+lead	hackage/half-0.3.3	src/Numeric/Half/Internal.hs	1	component:rts-1.0.2	one function after GHC's StgPrimFloat.c, under the compiler's licence
+lead	hackage/happy-lib-2.2	**/	5	own	the parts of happy, each in a directory of its own
+lead	hackage/happy-lib-2.2	backend-lalr/src/Happy/Backend/LALR/ProduceCode.lhs	1	own	the text that happy writes into a parser
+lead	hackage/happy-lib-2.2	data/GLR_Lib.hs	1	aside	the template of another kind of parser than toml-parser has
+lead	hackage/happy-lib-2.2	frontend/src/Happy/Frontend/**.hs	2	aside	parsers inside the generator, made by happy itself
+lead	hackage/hashable-1.5.1.0	cbits-*/**	3	own	a few lines that ask the system for a random number
+lead	hackage/hashable-1.5.1.0	src/Data/**.hs	6	own	the package's own licence under its other name, and a remark on SipHash
+lead	hackage/hashable-1.5.1.0	xxHash-0.8.3/xxhash.h	3	work:xxHash	the same file as in GHC's runtime system; its part after Google's highwayhash is for POWER processors only
+lead	hackage/hourglass-0.2.12	cbits/**	2	own	calls of the system's clock; an answer on a web page is named for a missing one
+lead	hackage/http-client-0.7.19	./	1	own	the package's own directory beside publicsuffixlist/
+lead	hackage/http-client-0.7.19	Data/KeyedPool.hs	1	own	a remark on a pool of connections
+lead	hackage/http-client-0.7.19	Network/HTTP/Client/Types.hs	2	own	remarks on fields and exceptions
+lead	hackage/http-client-0.7.19	Network/HTTP/Proxy.hs	2	terms	code of the package HTTP and others, with all holders and the BSD terms in the file
+lead	hackage/http-client-0.7.19	publicsuffixlist/	1	work:publicsuffixlist	four modules of the package publicsuffixlist
+lead	hackage/http-client-0.7.19	publicsuffixlist/Network/PublicSuffixList/DataStructure.hs	2	work:public-suffix-list	the list as a table, made by that package's generator
+lead	hackage/http-client-tls-0.3.6.4	Network/HTTP/Client/TLS.hs	1	own	a remark on an exception
+lead	hackage/http-types-0.12.4	Network/HTTP/Types/URI.hs	1	work:web-routes	encodePathSegments, first written by Jeremy Shaw in web-routes
+lead	hackage/integer-conversion-0.1.1	src-other/Alternative.hs	1	aside	compared in a benchmark only
+lead	hackage/memory-0.18.0	Data/ByteArray/Pack.hs	1	work:bspack	after bspack, with its holder named
+lead	hackage/memory-0.18.0	Data/Memory/Encoding/*.hs	3	own	tables of digits
+lead	hackage/memory-0.18.0	Data/Memory/Internal/Compat.hs	1	own	a remark on unsafePerformIO
+lead	hackage/mime-types-0.1.2.2	Network/Mime.hs	3	absent:mime-table	the table of types
+lead	hackage/network-3.2.8.0	Network/Socket/Info.hsc	1	component:iproute-1.7.15	two functions that show an address, after Data.IP.Addr
+lead	hackage/network-3.2.8.0	Network/Socket/Name.hs	1	own	a remark on the port of a socket
+lead	hackage/network-3.2.8.0	Network/Socket/SockAddr.hs	1	own	an idea from an answer on a web page: try to connect, then remove the socket
+lead	hackage/network-3.2.8.0	cbits/	1	own	calls of the system; the file by sof is for Windows
+lead	hackage/network-uri-2.6.4.2	Network/URI.hs	2	work:utf8-string	two functions of utf8-string; the module's own author states its BSD terms at its end
+lead	hackage/old-time-1.1.1.0	System/Time.hsc	1	own	a remark on time zones
+lead	hackage/old-time-1.1.1.0	cbits/	1	own	of the University of Glasgow, like the package
+lead	hackage/prettyprinter-1.7.1	src*/	2	own	src-text is for builds without the package text
+lead	hackage/prettyprinter-1.7.1	src/Prettyprinter/Render/Util/StackMachine.hs	1	own	a remark on a stack
+lead	hackage/primitive-0.9.1.0	Data/Primitive/PrimVar.hs	1	absent:prim-ref	the module that names Edward Kmett's prim-ref
+lead	hackage/primitive-0.9.1.0	cbits/	1	own	loops over memory
+lead	hackage/semigroupoids-6.0.2	src/Data/Semigroup/Foldable.hs	1	own	a remark on a function
+lead	hackage/semigroupoids-6.0.2	src/Data/Semigroupoid/Categorical.hs	1	own	written for the package by Koz Ross, under its licence
+lead	hackage/splitmix-0.1.3.2	cbits-*/	3	own	a few lines that ask the system for a random number
+lead	hackage/streaming-commons-0.2.3.1	Data/Streaming/ByteString/Builder.hs	1	work:blaze-builder-enumerator	adapted from that package
+lead	hackage/streaming-commons-0.2.3.1	Data/Streaming/Text.hs	2	component:text-2.1.3	a module of text by Bryan O'Sullivan
+lead	hackage/streaming-commons-0.2.3.1	cbits/	1	component:text-2.1.3	C of text by Bryan O'Sullivan, and calls of zlib
+lead	hackage/streaming-commons-0.2.3.1	cbits/text-helper.c	1	work:hoehrmann-utf8	the tables of the decoder
+lead	hackage/streaming-commons-0.2.3.1	include/text_cbits.h	1	component:text-2.1.3	a header of text by Bryan O'Sullivan
+lead	hackage/text-short-0.1.6.1	**	3	own	src-ghc804 is the package's module for newer compilers; the C is by its author
+lead	hackage/th-abstraction-0.7.2.0	src/Language/Haskell/TH/Datatype.hs	2	work:th-desugar	ForallTelescope to unravelType
+lead	hackage/th-compat-0.1.7	src/Language/Haskell/TH/Syntax/Compat.hs	1	work:file-embed	getPackageRootPredicate
+lead	hackage/tls-2.1.8	Network/TLS/**.hs	3	own	remarks on the protocol
+lead	hackage/toml-parser-2.0.2.0	src/Toml/Schema/Generic.hs	1	own	a remark on an instance
+lead	hackage/transformers-compat-0.7.2	**	12	component:transformers-0.6.1.1	modules of newer versions of transformers, for older ones
+lead	hackage/tzdata-0.2.20250115.0	Data/Time/Zones/DB.hs	1	work:time-zone-database	the compiled zones as strings
+lead	hackage/unicode-data-0.6.0	lib/Unicode/Internal/Char/**.hs	39	work:unicode-character-database	tables of Unicode 15.1.0
+lead	hackage/unicode-transforms-0.4.0.1	Data/Unicode/Types.hs	1	own	documentation after that of text-icu
+lead	hackage/unix-time-0.4.17	cbits/**	4	terms	strftime and strptime of FreeBSD and illumos and a function of KTH, each with its terms in the file
+lead	hackage/uuid-types-1.0.6.1	src/Data/UUID/Types/Internal/Builder.hs	1	own	by one of the package's authors, under its licence
+lead	hackage/vector-0.13.2.0	**/	2	own	benchlib is a library for benchmarks
+lead	hackage/zlib-0.7.1.1	Codec/Compression/Zlib/ByteStringCompat.hs	1	component:text-2.1.3	a module of text, lightly edited
+lead	hackage/zlib-0.7.1.1	cbits-extra/	1	own	wrappers around macros of zlib
+lead	hackage/zlib-clib-1.4	cbits/**	10	own	zlib itself, which this package is
+lead	ghc/array-0.5.8.0	Data/Array/Base.hs	1	own	remarks on functions
+lead	ghc/base-4.20.2.0	src/Control/Concurrent/MVar.hs	1	own	an example in the documentation
+lead	ghc/base-4.20.2.0	src/Control/Monad/IO/Class.hs	1	own	by Andy Gill, under the library's licence
+lead	ghc/base-4.20.2.0	src/Data/Array/Byte.hs	1	component:primitive-0.9.1.0	ByteArray, with primitive's holder named
+lead	ghc/base-4.20.2.0	src/Data/Foldable.hs	1	own	a remark on a law
+lead	ghc/base-4.20.2.0	src/Data/Functor/Identity.hs	1	own	by Andy Gill, under the library's licence
+lead	ghc/base-4.20.2.0	src/Data/List/NonEmpty.hs	2	component:semigroupoids-6.0.2	a module that came from Edward Kmett's packages, with its holders named and under the library's licence
+lead	ghc/base-4.20.2.0	src/GHC/IO/Windows/Encoding.hs	1	aside	for Windows
+lead	ghc/base-4.20.2.0	src/System/Console/GetOpt.hs	1	own	written anew in Haskell by Sven Panne, who is named as its holder; only the behaviour is GNU's
+lead	ghc/base-4.20.2.0	src/System/Posix/Internals.hs	1	own	a remark on platforms
+lead	ghc/base-4.20.2.0	src/Text/**.hs	2	own	ReadP was written by Koen Claessen for the library; remarks on Printf
+lead	ghc/binary-0.8.9.3	src/Data/Binary/Generic.hs	1	component:cereal-0.5.8.3	the generic instances
+lead	ghc/bytestring-0.12.2.0	Data/ByteString.hs	1	own	a table of the white space among the bytes
+lead	ghc/bytestring-0.12.2.0	Data/ByteString/Builder/ASCII.hs	1	work:blaze-textual	the encoding of large numbers
+lead	ghc/bytestring-0.12.2.0	Data/ByteString/Builder/Prim/Internal/Base16.hs	1	component:base64-bytestring-1.2.1.0	a table after that package's
+lead	ghc/bytestring-0.12.2.0	Data/ByteString/Builder/RealFloat/*.hs	2	own	Lawrence Wu's version of the algorithm Ryu, written for the library after its paper
+lead	ghc/bytestring-0.12.2.0	cbits/	1	own	C of the library's authors, without another holder
+lead	ghc/bytestring-0.12.2.0	cbits/aarch64/	1	terms	Koz Ross's UTF-8 check, with its BSD terms in the file
+lead	ghc/bytestring-0.12.2.0	cbits/aligned-static-hs-data.c	1	own	tables of digits and of powers of five
+lead	ghc/bytestring-0.12.2.0	cbits/is-valid-utf8.c	2	terms	Koz Ross's UTF-8 check, with its BSD terms in the file
+lead	ghc/containers-0.7	src/Data/Containers/ListUtils.hs	1	own	a remark on fusion
+lead	ghc/containers-0.7	src/Data/IntMap/Internal.hs	1	work:lens	alterF
+lead	ghc/containers-0.7	src/Data/IntSet/Internal.hs	1	own	a table for the number of a bit
+lead	ghc/containers-0.7	src/Data/Sequence*	1	own	by Ross Paterson and others, who are named, under the library's licence
+lead	ghc/containers-0.7	src/Data/Sequence/Internal.hs	4	own	the same module's inside; its cases were first written by a script of its authors
+lead	ghc/containers-0.7	src/Data/Tree.hs	1	own	an algorithm after a paper
+lead	ghc/containers-0.7	src/Utils/Containers/Internal/BitUtil.hs	2	own	two formulas from a page of formulas in the public domain
+lead	ghc/ghc-bignum-1.3	cbits/**	2	own	by Herbert Valerio Riedel, under the library's licence
+lead	ghc/ghc-bignum-1.3	src/GHC/Num/**.hs	3	component:integer-gmp-1.1	the calls of GMP, after integer-gmp; and remarks
+lead	ghc/ghc-internal-9.1003.0	cbits/	1	own	C of the GHC team; md5.c has an answer of its own
+lead	ghc/ghc-internal-9.1003.0	cbits/md5.c	2	work:md5-plumb	MD5 by Colin Plumb
+lead	ghc/ghc-internal-9.1003.0	include/*.h	2	own	by the authors of the foreign function interface; and a remark
+lead	ghc/ghc-internal-9.1003.0	jsbits/	1	aside	for the JavaScript backend
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Control/Concurrent/MVar.hs	1	own	an example in the documentation
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Data/Functor/Identity.hs	1	own	by Andy Gill, under the library's licence
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Data/Functor/Utils.hs	1	component:transformers-0.6.1.1	the state monad behind mapAccumL
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Data/OldList.hs	1	own	nubBy in eight lines after the compiler HBC, whose author is a holder in GHC; the rest after containers
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Float/ConversionUtils.hs	1	own	a table for the number of a bit
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Generics.hs	1	work:singletons	Sing, SingI and SingKind
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/Encoding/CodePage/Table.hs	2	aside	code pages, for Windows
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/Encoding/UTF8.hs	1	component:text-2.1.3	the tests of a UTF-8 sequence
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/Encoding.hs	1	own	a notation that GNU's iconv has as well
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/Encoding/Failure.hs	1	own	an idea of a Python proposal
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/FD.hs	1	own	a remark on a constant
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/Handle**.hs	2	own	remarks on handles
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/IO/Windows/Encoding.hs	1	aside	for Windows
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/JS/Prim/Internal/Build.hs	1	aside	for the JavaScript backend
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/ResponseFile.hs	1	own	written in Haskell; only the order of its cases follows GCC's behaviour
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Stack/CloneStack.hs	1	own	a remark on the runtime system
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/System/Environment/ExecutablePath.hsc	1	aside	the part after Microsoft's example is for Windows
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/System/IO.hs	1	component:filepath-1.5.4.0	a few lines of System.FilePath; the rest from another module of GHC
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/System/Posix/Internals.hs	1	own	declarations of foreign functions
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Text/ParserCombinators/ReadP.hs	1	own	written by Koen Claessen for the library
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Unicode/**.hs	11	work:unicode-character-database	tables of Unicode 15.1.0
+lead	ghc/ghc-internal-9.1003.0	tools/ucd2haskell/**	2	work:unicode-data-ghc	the generator of those tables, from unicode-data
+lead	ghc/ghc-prim-0.12.0	GHC/Classes.hs	1	own	a remark on a division
+lead	ghc/ghc-prim-0.12.0	cbits/	1	own	C of the GHC team
+lead	ghc/mtl-2.3.1	Control/Monad/**.hs	5	own	by Michael Weber and others, who are named, under the library's licence; and examples from a paper
+lead	ghc/os-string-2.0.7	System/OsString/Encoding/Internal.hs	1	component:base-4.20.2.0	the encoding of Windows, from base
+lead	ghc/parsec-3.1.18.0	src/Text/Parsec/Error.hs	1	own	a remark on a message
+lead	ghc/process-1.6.26.1	cbits/posix/**	2	own	by the University of Glasgow and Ben Gamari, under the library's licence
+lead	ghc/process-1.6.26.1	cbits/win32/**	2	aside	for Windows
+lead	ghc/process-1.6.26.1	include/runProcess.h	1	aside	a macro of Windows with the name UNICODE
+lead	ghc/process-1.6.26.1	jsbits/	1	aside	for the JavaScript backend
+lead	ghc/rts-1.0.2	./	1	own	C and Cmm of the GHC team; files after others have answers of their own
+lead	ghc/rts-1.0.2	CloneStack.c	1	own	an idea from another file of the runtime system
+lead	ghc/rts-1.0.2	Hpc.c	2	own	by Galois Connections, who are named; one call of mkdir after a program of the X Window System
+lead	ghc/rts-1.0.2	Interpreter.c	2	own	from another file of the runtime system
+lead	ghc/rts-1.0.2	LinkerInternals.h	1	own	a remark on symbols
+lead	ghc/rts-1.0.2	PathUtils.c	1	own	a remark on a cast
+lead	ghc/rts-1.0.2	RtsFlags.c	1	own	the help of the runtime options
+lead	ghc/rts-1.0.2	RtsUtils.c	1	work:musl-strndup	stgStrndup
+lead	ghc/rts-1.0.2	Stats.c	2	own	the text of the statistics
+lead	ghc/rts-1.0.2	StgCRun*	2	own	entry code for each processor
+lead	ghc/rts-1.0.2	StgMiscClosures.cmm	1	own	a table of small numbers and characters
+lead	ghc/rts-1.0.2	StgPrimFloat.c	1	own	after code of the compiler HBC, whose author Lennart Augustsson is named as a holder of this file
+lead	ghc/rts-1.0.2	ThreadPaused.c	1	own	from an older runtime system of GHC
+lead	ghc/rts-1.0.2	Updates.h	1	own	a remark on a thunk
+lead	ghc/rts-1.0.2	adjustor/**	2	own	calls between C and Haskell, by the GHC team
+lead	ghc/rts-1.0.2	eventlog/	1	own	C of the GHC team
+lead	ghc/rts-1.0.2	gen_event_types.py	1	own	a generator of GHC and its mark
+lead	ghc/rts-1.0.2	hooks/	1	own	C of the GHC team
+lead	ghc/rts-1.0.2	include/**.h	4	own	remarks on generated headers and fields
+lead	ghc/rts-1.0.2	js/**	8	aside	for the JavaScript backend
+lead	ghc/rts-1.0.2	linker/	1	own	the linker inside the runtime system, by the GHC team
+lead	ghc/rts-1.0.2	linker/ELFRelocs/LICENSE-LLVM.TXT	1	work:llvm-elf-relocations	LLVM's licence for the numbers beside it
+lead	ghc/rts-1.0.2	linker/Elf.c	2	own	written after the description of the format
+lead	ghc/rts-1.0.2	linker/MachO.c	1	own	messages of the linker
+lead	ghc/rts-1.0.2	linker/PEi386.*	3	aside	for Windows
+lead	ghc/rts-1.0.2	linker/elf_compat.h	1	work:llvm-elf-relocations	reads the numbers from LLVM
+lead	ghc/rts-1.0.2	linker/macho/	1	own	the linker's part for macOS
+lead	ghc/rts-1.0.2	posix/**	3	own	C of the GHC team; and a remark
+lead	ghc/rts-1.0.2	sm/**	2	own	the garbage collector, by the GHC team; and a remark
+lead	ghc/rts-1.0.2	wasm/**	2	aside	for WebAssembly
+lead	ghc/rts-1.0.2	win32/**	2	aside	for Windows
+lead	ghc/rts-1.0.2	xxhash.h	2	work:xxHash	xxHash; its part after Google's highwayhash is for POWER processors only
+lead	ghc/template-haskell-2.22.0.0	./	1	own	the library's own directory beside vendored-filepath/
+lead	ghc/template-haskell-2.22.0.0	Language/Haskell/TH/Lib/Map.hs	2	component:containers-0.7	insert and lookup of an older Data.Map, whose holders are named
+lead	ghc/template-haskell-2.22.0.0	vendored-filepath/**	4	work:filepath-1.4.2.2	three modules of filepath
+lead	ghc/text-2.1.3	cbits/	1	own	C of Andrew Lelechenko; the C++ file only calls simdutf and is left out with it
+lead	ghc/text-2.1.3	cbits/aarch64/	1	own	C of Andrew Lelechenko
+lead	ghc/text-2.1.3	cbits/measure_off.c	1	own	the number of bits in 16, by a common formula in three lines
+lead	ghc/text-2.1.3	simdutf/**	9	absent:simdutf	simdutf in one file, with its licences
+lead	ghc/text-2.1.3	src/Data/Text.hs	1	component:bytestring-0.12.2.0	the test for white space
+lead	ghc/text-2.1.3	src/Data/Text/Internal/Encoding/Utf8.hs	1	work:hoehrmann-utf8	the tables of the decoder
+lead	ghc/text-2.1.3	src/Data/Text/Internal/Fusion/CaseMapping.hs	2	work:unicode-character-database	case mappings of Unicode 16.0.0
+lead	ghc/text-2.1.3	src/Data/Text/Internal/IO.hs	1	component:base-4.20.2.0	functions of GHC.IO.Handle.Text
+lead	ghc/text-2.1.3	src/Data/Text/Internal/**Search.hs	2	own	an algorithm after papers
+lead	ghc/time-1.12.2	lib/Data/Time/Format/Parse/Class.hs	1	own	a remark on missing parts of a time
+lead	ghc/time-1.12.2	lib/cbits/	1	own	a call of the system's clock
+lead	ghc/transformers-0.6.1.1	**/	3	own	the legacy directories are the library's modules for older compilers
+lead	ghc/transformers-0.6.1.1	Control/Monad/Trans/**.hs	3	own	operators after a tutorial and examples from a paper
+lead	ghc/unix-2.8.7.0	./	1	aside	a project file that ends in .js
+lead	ghc/unix-2.8.7.0	System/Posix/Directory**.hsc	3	own	a constant from another module of the library
+lead	ghc/unix-2.8.7.0	System/Posix/DynamicLinker/**.hsc	3	absent:c2hs-loader	the old interface to dlopen
+lead	ghc/unix-2.8.7.0	System/Posix/Signals.hsc	1	own	a remark on a C structure
+lead	ghc/unix-2.8.7.0	cbits/	1	own	C of the University of Glasgow; execvpe.c has an answer of its own
+lead	ghc/unix-2.8.7.0	cbits/execvpe.c	2	work:bsd-execvp	after BSD's execvp
+lead	ghc/unix-2.8.7.0	jsbits/	1	aside	for the JavaScript backend
+lead	ghc/utils-fs	fs.*	4	own	by Tamar Christina, who is named; outside Windows it only calls fopen
+lead	ghc/libffi	aclocal.m4	1	aside	builds libffi
+lead	ghc/libffi	ltmain.sh	2	aside	builds libffi
+lead	ghc/libffi	m4/*.m4	20	aside	builds libffi; none of it enters the library
+lead	ghc/libffi	msvcc.sh	3	aside	builds libffi with Microsoft's compiler
+lead	ghc/libffi	src/arm/**	1	aside	for another processor
+lead	ghc/libffi	src/bfin/**	2	aside	for another processor
+lead	ghc/libffi	src/dlmalloc.c	2	work:dlmalloc	Doug Lea's allocator
+lead	ghc/libffi	src/ia64/**	2	aside	for another processor
+lead	ghc/libffi	src/java_raw_api.c	1	own	of libffi's authors, under libffi's terms
+lead	ghc/libffi	src/loongarch64/**	1	aside	for another processor
+lead	ghc/libffi	src/m68k/**	1	aside	for another processor
+lead	ghc/libffi	src/mips/**	1	aside	for another processor
+lead	ghc/libffi	src/riscv/**	2	aside	for another processor
+lead	ghc/libffi	src/sparc/**	1	aside	for another processor
+lead	ghc/libffi	src/x86/unix64.S	1	terms	holders beside libffi's, with libffi's terms in the file
+lead	gmp	*.m4	2	own	builds GMP
+lead	gmp	gmp-impl.h	1	own	a test for alloca after Autoconf's; and an algorithm of GMP's authors
+lead	gmp	mpn/**	16	own	written for GMP by its contributors, who gave it to the Free Software Foundation; remarks and algorithms after papers
+lead	gmp	mpz/*.c	2	own	remarks on functions
+lead	own/src/Nokori/Model.hs	src/Nokori/Model.hs	1	own	the words that nokori prints
+lead	own/src/Nokori/Token.hs	src/Nokori/Token.hs	1	own	a remark on names
+lead	ghc/base-4.20.2.0	src/GHC/Generics.hs	1	own	documentation of the module
+lead	ghc/binary-0.8.9.3	src/Data/Binary/FloatCast.hs	1	own	a cast through an array of one element, as an answer on a web page describes it
+lead	ghc/ghc-internal-9.1003.0	cbits/inputReady.c	1	own	a remark on a type of Windows
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Data/Type/*.hs	2	own	credit for ideas and names, in a module written for the library
+lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Event/Windows/FFI.hsc	1	aside	for Windows
+lead	ghc/ghc-prim-0.12.0	cbits/bitrev.c	1	own	formulas from a page of formulas in the public domain
+lead	ghc/libffi	src/wasm32/**	1	aside	for another processor
+lead	ghc/os-string-2.0.7	System/OsString/Data/ByteString/Short/Internal.hs	1	component:bytestring-0.12.2.0	functions of Data.ByteString.Short
+lead	hackage/cereal-0.5.8.3	src/Data/Serialize/IEEE754.hs	1	own	a cast through an array of one element, as an answer on a web page describes it
+lead	hackage/crypton-1.0.6	Crypto/Cipher/ChaChaPoly1305.hs	1	own	an algorithm after its standard
+lead	hackage/crypton-1.0.6	Crypto/Tutorial.hs	1	own	documentation
+lead	hackage/random-1.2.1.3	src/System/Random/Internal.hs	1	work:bounded-rands	unbiasedWordMult32Exclusive
+lead	hackage/random-1.2.1.3	src/System/Random/Stateful.hs	1	own	a remark on how other languages make a number

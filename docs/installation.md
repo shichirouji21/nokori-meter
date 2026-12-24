@@ -6,7 +6,9 @@ However you install it, `nokori` asks the vendors through your own signed-in `co
 
 ## Install
 
-The archives are on the [releases page](https://github.com/shichirouji21/nokori-meter/releases), from v1.0.0 on. The commands for mise and for installing by hand work once the version is listed there. Nix does not need a release.
+The archives are on the [releases page](https://github.com/shichirouji21/nokori-meter/releases). The commands for mise and for installing by hand work once the version is listed there. Nix does not need a release.
+
+There are archives for Macs with Apple silicon and for Linux on ARM64 and x86-64. Macs with an Intel processor are no longer supported. v1.0.0 was the last release with an archive for them; it stays on the releases page as it is and gets no corrections.
 
 ### mise
 
@@ -21,7 +23,7 @@ By default mise offers a release to a command without a version only 24 hours af
 ### mise, a fixed version
 
 ```bash
-mise use -g github:shichirouji21/nokori-meter@1.0.0
+mise use -g github:shichirouji21/nokori-meter@1.0.1
 ```
 
 ### Release archive (by hand)
@@ -29,7 +31,7 @@ mise use -g github:shichirouji21/nokori-meter@1.0.0
 Download the archive for your machine and the checksums of the release, and compare them:
 
 ```bash
-version=1.0.0
+version=1.0.1
 os=$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/')
 arch=$(uname -m | sed 's/aarch64/arm64/;s/x86_64/x64/')
 archive=nokori-meter-v$version-$os-$arch.tar.gz
@@ -40,7 +42,9 @@ curl -fLO "$release/$archive" && curl -fLO "$release/SHA256SUMS" &&
   grep " $archive\$" SHA256SUMS | sha256 -c -
 ```
 
-Go on only when the last line is the name of the archive and `OK`. Then unpack it into a new directory. The command stops if the directory exists already:
+Go on only when the last line is the name of the archive and `OK`. On a Mac with an Intel processor these commands ask for an archive that the release does not have, so `curl` ends with the error 404 and nothing is installed.
+
+Then unpack it into a new directory. The command stops if the directory exists already:
 
 ```bash
 mkdir -p "$HOME/.local/opt" && mkdir "$directory" && tar -xzf "$archive" -C "$directory"
@@ -89,7 +93,7 @@ environment.systemPackages = [
 
 Home Manager uses `home.packages` with the same package.
 
-The flake exports `packages.default`, `apps.default`, `devShells.default` and `checks.default` for `aarch64-darwin`, `x86_64-linux` and `aarch64-linux`. It does not export `x86_64-darwin`, which its pinned nixpkgs no longer supports; on an Intel Mac use mise or a release archive.
+The flake exports `packages.default`, `apps.default`, `devShells.default` and `checks.default` for `aarch64-darwin`, `x86_64-linux` and `aarch64-linux`. It does not export `x86_64-darwin`, which its pinned nixpkgs no longer supports.
 
 ### From source
 
@@ -122,10 +126,8 @@ Besides the vendors' clients, nothing else has to be installed. The program uses
 
 | Platform | Each release is tested on | Declared, not tested |
 | --- | --- | --- |
-| macOS, Apple Silicon and Intel | macOS 15 | macOS 12 to 14, and later ones: the executables are built for 12 or later |
+| macOS, Apple silicon | macOS 15 | macOS 12 to 14, and later ones: the executables are built for 12 or later |
 | Linux, ARM64 and x86-64 | Alpine 3.23, Debian 10 and Ubuntu 16.04, in containers on Ubuntu 24.04 | other distributions |
-
-Install the archive for the CPU of your Mac. The Intel archive is not tested on Apple silicon, where Rosetta would have to translate it.
 
 These tests use stand-ins for the vendors' clients and no real account. [Limits](limits.md) says what was seen with real ones.
 

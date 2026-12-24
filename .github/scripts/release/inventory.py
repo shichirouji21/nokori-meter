@@ -4,49 +4,28 @@ Three questions, each answered from a different observation:
   what was linked      the linker's map: every object has a known owner, or the build ends
   what it came from    cabal's plan: every package the program depends on, since GHC copies code of one package
                        into another without a trace in the map
-  what was read        WORKS below: code of other projects inside those packages, found by reading the sources
-                       that packages.lock.tsv and pins.py name. REVIEWED says which ones were read.
+  what was read        mapping.py: code of other projects inside those packages, found by reading the sources that
+                       scan.py goes through
+
+`licence_files` writes the notices from the pinned upstream sources. notices.py decides whether they are right: it reads
+the same sources with code of its own, and nothing here is used for that.
 
 README.md, "Whose code is inside", says what this shows and where it ends."""
 
 import collections
+import gzip
 import io
+import lzma
 import os
 import re
 import tarfile
 
 import lock
+import mapping
 import pins
-from common import PRODUCT, require, sha256_bytes, sha256_file
+from common import PRODUCT, require
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-TEXTS = os.path.join(HERE, "licences")
-
-Component = collections.namedtuple("Component", "name version licence origin place")
-
-# The lock whose packages were read for the works of others. Another lock has to be read again.
-REVIEWED = "4d01073163e56211bb61222a7a9533069f279494a0bd1fa51cce452dafd73091"
-
-# Code of other projects inside what is linked: name, version, licence, where it is, its text in licences/, targets.
-WORKS = (
-    ("xxHash", "0.8.3", "BSD-2-Clause", "the hash function of GHC's runtime system (rts/xxhash.h) and of the package hashable", "xxhash-0.8.3.txt", "all"),
-    ("unicode-character-database", "15.1.0 and 15.0.0", "Unicode-3.0", "tables in GHC's library ghc-internal and in the package unicode-data", "unicode-3.0.txt", "all"),
-    ("unicode-data-ghc", "ghc-9.10.3", "BSD-3-Clause", "the modules around those tables in ghc-internal", "unicode-data-ghc.txt", "all"),
-    ("md5-plumb", "1993", "public domain", "the MD5 code in ghc-internal (cbits/md5.c), by Colin Plumb", "md5.txt", "all"),
-    ("singletons", "in ghc-9.10.3", "BSD-3-Clause", "class declarations in ghc-internal, copied from the package singletons", "singletons.txt", "all"),
-    ("lens", "in containers-0.7", "BSD-2-Clause", "alterF of Data.IntMap in GHC's library containers, from the package lens", "lens.txt", "all"),
-    ("llvm-elf-relocations", "in ghc-9.10.3", "NCSA", "the numbers of ELF relocations in GHC's runtime system", "llvm-elf-relocations.txt", "linux"),
-    ("bsd-execvp", "in ghc-9.10.3", "BSD-4-Clause-UC", "a derivative of BSD's execvp in GHC's library unix (cbits/execvpe.c); the University of California withdrew the advertising clause in 1999", "bsd-execvp.txt", "all"),
-    ("cc0", "1.0", "CC0-1.0", "the text that Argon2, BLAKE2 and PBKDF2 in the package crypton refer to", "cc0-1.0.txt", "all"),
-    ("libffi", "3.4.6", "MIT", "the foreign function library that GHC's Linux distributions link into the runtime system", "libffi-3.4.6.txt", "linux"),
-    ("dlmalloc", "in libffi-3.4.6", "public domain", "the memory allocator in libffi, by Doug Lea", "dlmalloc.txt", "linux"),
-    ("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "the C library, as Alpine builds it", "musl-1.2.5.txt", "linux"),
-)
-
-COPYLEFT = "LGPL-3.0-or-later or GPL-2.0-or-later"
-
-# Templates that the generators happy and alex copy into the parser of the package toml-parser.
-GENERATORS = ("happy", "happy-lib", "alex")
+Component = collections.namedtuple("Component", "name version licence origin place remark")
 
 # What the macOS linker may take from the system: these stubs of the SDK, and nothing else.
 MACOS_STUBS = re.compile(r"/SDKs/MacOSX[0-9.]*\.sdk/(usr/lib/(lib(m|dl|c|z|iconv|ffi|pthread|charset|charset\.1|System|System\.B)|system/lib[A-Za-z0-9_]+)"
@@ -123,115 +102,155 @@ def check_observed(observed, target, hackage, ghc):
     require(needed <= kinds, "the map shows nothing of: %s" % ", ".join(sorted(needed - kinds)))
 
 
-# ------------------------------------------------------------------ what has to be there
-
-def components(target, hackage, ghc):
-    """Every component whose notice the archive of this target must have. Packages are name-version."""
-    found = [Component(PRODUCT, None, "MIT", "this program", PRODUCT)]
-    found.append(Component("gmp", pins.GMP_VERSION, COPYLEFT, "arithmetic on large numbers, linked statically; see RELINKING.md", "gmp"))
-    found.append(Component("mozilla-ca-certificates", pins.CA_DATE, "MPL-2.0", "share/nokori-meter/ca-bundle.crt, unchanged from %s" % pins.CA_URLS[0], "mozilla-ca-certificates"))
-    split = lambda p: p.rsplit("-", 1)
-    found += [Component(*split(p), None, "a Haskell package from Hackage", "haskell/" + p) for p in hackage]
-    found += [Component(*split(p), None, "a library that comes with GHC " + pins.GHC_VERSION, "ghc/" + p) for p in ghc]
-    system = target.split("-")[0]
-    found += [Component(n, v, licence, where, "works/" + n) for n, v, licence, where, _text, on in WORKS if on in ("all", system)]
-    if system == "linux":
-        found.append(Component("gcc-runtime", pins.ALPINE_REVIEWED["gcc"], "GPL-3.0-or-later WITH GCC-exception-3.1", "the C compiler's runtime library", "works/gcc-runtime"))
-    return found
+def absent_objects(map_text, macos):
+    """The works of mapping.ABSENT that the linker did take: {name}."""
+    if macos:
+        members = re.findall(r"^\[ *\d+\] (\S.*?\.a)(?:\[\d+\])?(\([^()]*\))$", map_text, re.M)
+    else:
+        # The section before the memory map says which members were taken, and for whom.
+        members = re.findall(r"^(/\S+\.a)(\(\S+\))", map_text, re.M)
+    require(members, "the map names no member of an archive")
+    taken = {os.path.basename(archive) + member for archive, member in members}
+    return {name for name, absent in mapping.ABSENT.items() if any(re.fullmatch(absent.objects, m) for m in taken)}
 
 
-# ------------------------------------------------------------------ texts and sources
+def check_absent(map_text, macos):
+    found = sorted(absent_objects(map_text, macos))
+    require(not found, "linked, and its terms are in no archive: %s" % "; ".join("%s, %s" % (n, mapping.ABSENT[n].what) for n in found))
 
-def licence_of(archive):
-    """The licence that a Haskell source archive declares, and its licence files: (identifier, {name: bytes})."""
-    texts, declared = {}, None
-    with tarfile.open(archive) as t:
-        for m in t:
-            parts = m.name.split("/")
-            if len(parts) == 2 and m.isfile():
-                data = t.extractfile(m).read()
-                if parts[1].endswith(".cabal"):
-                    named = re.search(r"^license:\s*(\S.*)$", data.decode("utf-8", "replace"), re.M | re.I)
-                    declared = named and named.group(1).strip()
-                if re.match(r"(licen[cs]e|copying|notice)", parts[1], re.I):
-                    texts[parts[1]] = data
+
+# ------------------------------------------------------------------ reading the sources
+
+# Where GHC's source has its libraries, when not in libraries/NAME.
+PLACES = {"rts": "rts", "containers": "libraries/containers/containers"}
+COMMENT = re.compile(r"/\*.*?\*/|\{-.*?-\}|(?:^[ \t]*(?://|--|#|;|%)[^\n]*\n)+", re.S | re.M)
+HOLDER = re.compile(r"copyright|\(c\)[ \t]*(\d{4}|[A-Z])|\u00a9|public[ \t\r\n*#/;-]+domain|creative[ \t]?commons|\bCC0\b", re.I)
+FIELD = re.compile(r"^copyright[ \t]*:.*(?:\n[ \t]+\S.*)*", re.I | re.M)
+MARK = "@@ "
+
+
+class Upstream:
+    """The files of the pinned sources, for writing. They were compared with their pins when they were fetched."""
+
+    def __init__(self, fetched, packages, gmp):
+        self.fetched, self.packages, self.gmp, self.held = fetched, packages, gmp, {}
+
+    def archive(self, key):
+        if key not in self.held:
+            if key == "libffi":
+                data = self.archive("ghc")["libffi-tarballs/libffi-3.4.6.tar.gz"]
+            else:
+                path = os.path.join(self.packages, key[len("hackage/"):] + ".tar.gz") if key.startswith("hackage/") else self.gmp if key == "gmp" else os.path.join(self.fetched, pins.NOTICE_SOURCES[key].file)
+                with open(path, "rb") as f:
+                    data = f.read()
+            opened = lzma.decompress(data) if data[:6] == b"\xfd7zXZ\0" else gzip.decompress(data)
+            with tarfile.open(fileobj=io.BytesIO(opened)) as t:
+                # GHC's archive has most modules of containers as hard links, which are files as well.
+                self.held[key] = {m.name.split("/", 1)[1]: t.extractfile(m).read() for m in t if m.isreg() or m.islnk()}
+        return self.held[key]
+
+    def text(self, address):
+        key, path, lines = (address.split(":") + ["", ""])[:3]
+        if path:
+            data = self.archive(key)[path]
+        else:
+            with open(os.path.join(self.fetched, pins.NOTICE_SOURCES[key].file), "rb") as f:
+                data = f.read()
+        if lines:
+            first, last = map(int, lines.split("-"))
+            data = b"".join(data.splitlines(True)[first - 1:last])
+        return data
+
+    def component(self, name, version, ghc):
+        """The files of a package or of one of GHC's libraries."""
+        if not ghc:
+            return self.archive("hackage/%s-%s" % (name, version))
+        place = PLACES.get(name, "libraries/" + name) + "/"
+        return {f[len(place):]: data for f, data in self.archive("ghc").items() if f.startswith(place)}
+
+
+def licence_of(name, files, upstream):
+    """The licence that a source declares, and its licence files: (identifier, {name: bytes})."""
+    cabal = next(data for f, data in files.items() if re.fullmatch(r"[^/]+\.cabal(\.in)?", f)).decode("utf-8", "replace")
+    declared = re.search(r"^license:\s*(\S.*?)\s*$", cabal, re.M | re.I).group(1)
+    texts = {f: data for f, data in files.items() if "/" not in f and re.match(r"(licen[cs]e|copying|notice)", f, re.I)}
+    if not texts:
+        require(name in mapping.WITHOUT_TEXT, "%s has no licence text" % name)
+        texts = {"LICENSE": upstream.text(mapping.WITHOUT_TEXT[name][0])}
     return declared, texts
 
 
-COMMENT = re.compile(r"/\*.*?\*/|\{-.*?-\}|(?:^[ \t]*(?://|--|#)[^\n]*\n)+", re.S | re.M)
-HOLDER = re.compile(r"copyright|\(c\) *\d{4}|public domain|creative ?commons|\bCC0\b", re.I)
+def extracted(origin, name, path):
+    """Every file is searched, whatever its type, but for the rules of mapping.py."""
+    return not any(e.on in ("all", origin, name) and re.fullmatch(e.path, path) for e in mapping.EXCLUDED)
 
 
-def notices_in_source(archive):
-    """The comments of a source archive that name a holder or a dedication, each once, with the files they are in."""
+def notices_in_source(origin, name, files):
+    """The comments of a source that name a holder or a dedication, each once, with the files they are in."""
     found = collections.OrderedDict()
-    with tarfile.open(archive) as t:
-        for m in sorted(t.getmembers(), key=lambda m: m.name):
-            if not m.isfile() or not re.search(r"\.(hs|hsc|lhs|x|y|c|h|S|inc|table)$", m.name):
-                continue
-            text = t.extractfile(m).read().decode("utf-8", "replace")
-            for c in COMMENT.finditer(text):
-                if HOLDER.search(c.group(0)):
-                    found.setdefault(c.group(0).strip("\n"), []).append(m.name.split("/", 1)[1])
-    out = io.StringIO()
-    for comment, files in found.items():
-        out.write("%s\n%s\n\n" % ("\n".join("== " + f for f in files), comment))
-    return out.getvalue()
+    for path in sorted(files):
+        if not extracted(origin, name, path):
+            continue
+        text = files[path].decode("utf-8", "replace").replace("\r\n", "\n")
+        said = [c.group(0) for c in (FIELD if ".cabal" in path else COMMENT).finditer(text) if HOLDER.search(c.group(0))]
+        if not said:
+            # A statement outside of a comment: the lines themselves.
+            said = [line for line in text.split("\n") if HOLDER.search(line)]
+        for comment in said:
+            comment = comment.strip("\n")
+            require(not re.search("(?m)^" + MARK, comment), "a comment in %s of %s has a line that begins like the name of a file" % (path, name))
+            if comment.strip():
+                paths = found.setdefault(comment, [])
+                if path not in paths:
+                    paths.append(path)
+    return "".join("%s\n%s\n\n" % ("\n".join(MARK + f for f in paths), comment) for comment, paths in found.items())
 
 
-def licence_files(target, version, sources, ghc_text, own_licence, notice, relinking):
-    """Everything in licenses/ but the sources and BUILD-INFO.json, as {path: bytes}. It follows from verified inputs
-    alone: package.py writes these files, and verify.py makes them again and compares.
+# ------------------------------------------------------------------ what has to be there
 
-    `sources` has GMP's archive and packages/; `ghc_text` gives the licence text of one of GHC's libraries."""
+def components(target, packages, libraries):
+    """Every component whose notice the archive of this target must have; without a licence where the source declares it."""
+    found = [Component(PRODUCT, None, "MIT", "this program", PRODUCT, "")]
+    found.append(Component("gmp", pins.GMP_VERSION, mapping.GMP_LICENCE, "arithmetic on large numbers, linked statically; see RELINKING.md", "gmp", ""))
+    found.append(Component("mozilla-ca-certificates", pins.CA_DATE, "MPL-2.0", "share/nokori-meter/ca-bundle.crt, unchanged from %s" % pins.CA_URLS[0], "mozilla-ca-certificates", ""))
+    remark = lambda name: mapping.READS.get(name, "")
+    found += [Component(p.name, p.version, None, "a Haskell package from Hackage", "haskell/%s-%s" % (p.name, p.version), remark(p.name)) for p in packages if p.use == "program"]
+    found += [Component(p.name, p.version, None, "a generator whose templates are in the parser of toml-parser", "haskell/%s-%s" % (p.name, p.version), remark(p.name)) for p in packages if p.name in mapping.GENERATORS]
+    found += [Component(*l.rsplit("-", 1), None, "a library that comes with GHC " + pins.GHC_VERSION, "ghc/" + l, remark(l.rsplit("-", 1)[0])) for l in libraries]
+    return found + [Component(w.name, w.version, w.licence, w.what, "works/" + w.name, w.remark) for w in mapping.WORKS if w.on in ("all", target.split("-")[0])]
+
+
+def licence_files(target, version, upstream, own_licence, notice, relinking):
+    """Everything in licenses/ but BUILD-INFO.json and the source archives, as {path: bytes}. It follows from the pinned
+    sources alone: package.py writes these files, and verify.py has them made again and compares."""
     files, listed = {}, []
-    tracked = lambda name: open(os.path.join(TEXTS, name), "rb").read()
-    works = {n: text for n, _v, _l, _w, text, _on in WORKS}
-    hackage = ["%s-%s" % (p.name, p.version) for p in lock.read_lock() if p.use == "program"]
-    with tarfile.open(os.path.join(sources, pins.GMP_SOURCE)) as t:
-        for name in ("COPYING", "COPYING.LESSERv3", "COPYINGv2", "COPYINGv3", "README", "AUTHORS"):
-            files["gmp/" + name] = t.extractfile("gmp-%s/%s" % (pins.GMP_VERSION, name)).read()
-    for c in components(target, hackage, pins.GHC_LIBRARIES):
+    works = {w.name: w for w in mapping.WORKS}
+    for c in components(target, lock.read_lock(), pins.GHC_LIBRARIES):
         licence = c.licence
         if c.name == PRODUCT:
             files[c.place + "/LICENSE"] = own_licence
+        elif c.place == "gmp":
+            files.update(("gmp/" + f, upstream.archive("gmp")[f]) for f in mapping.GMP_TEXTS)
         elif c.place == "mozilla-ca-certificates":
-            files[c.place + "/LICENSE"] = tracked("mpl-2.0.txt")
-        elif c.place.startswith("haskell/"):
-            archive = os.path.join(sources, "packages", "%s-%s.tar.gz" % (c.name, c.version))
-            licence, texts = licence_of(archive)
-            require(licence and texts, "%s-%s has no licence text" % (c.name, c.version))
-            files.update(("%s/%s" % (c.place, name), data) for name, data in texts.items())
-            found = notices_in_source(archive)
-            if found:
-                files[c.place + "/NOTICES-IN-SOURCE.txt"] = found.encode("utf-8")
-        elif c.place.startswith("ghc/"):
-            library = "%s-%s" % (c.name, c.version)
-            data = ghc_text(library)
-            require(sha256_bytes(data) == pins.GHC_LIBRARIES[library], "the licence text of GHC's library %s is another one" % library)
-            files[c.place + "/LICENSE"], licence = data, "BSD-3-Clause"
-        elif c.name == "gcc-runtime":
-            files[c.place + "/COPYING.RUNTIME"], files[c.place + "/COPYING3"] = tracked("gcc-runtime-exception-3.1.txt"), files["gmp/COPYINGv3"]
-        elif c.place != "gmp":
-            files[c.place + "/LICENSE"] = tracked(works[c.name])
+            files[c.place + "/LICENSE"] = upstream.text(mapping.CERTIFICATES_TEXT)
+        elif c.place.startswith("works/"):
+            files.update(("%s/%s" % (c.place, f), upstream.text(address)) for f, address in works[c.name].texts.items())
+        else:
+            ghc = c.place.startswith("ghc/")
+            held = upstream.component(c.name, c.version, ghc)
+            licence, texts = licence_of(c.name, held, upstream)
+            files.update(("%s/%s" % (c.place, f), data) for f, data in texts.items())
+            extract = notices_in_source("ghc" if ghc else "hackage", c.name, held)
+            if extract:
+                files[c.place + "/NOTICES-IN-SOURCE.txt"] = extract.encode("utf-8")
         listed.append(c._replace(licence=licence))
-    # The generators' templates are in the parser of toml-parser. happy-lib is happy's own library, without a licence file.
-    for p in lock.read_lock():
-        if p.name in GENERATORS:
-            _licence, texts = licence_of(os.path.join(sources, "packages", "%s-%s.tar.gz" % (p.name, p.version)))
-            require(texts or p.name == "happy-lib", "%s has no licence text" % p.name)
-            files.update(("haskell/toml-parser-templates/%s-%s" % (name, p.name), data) for name, data in texts.items())
-    listed.append(Component("happy-and-alex-templates", "as in the lock", "BSD-2-Clause and BSD-3-Clause", "parser code that happy and alex generate into the package toml-parser", "haskell/toml-parser-templates"))
-    rows = ["component\tversion\tlicence\twhat it is\ttext"] + ["\t".join((c.name, c.version or version, c.licence, c.origin, "licenses/" + c.place)) for c in listed]
+    files["sources/" + mapping.SUFFIX_LIST[0]] = upstream.text(mapping.SUFFIX_LIST[1])
+    rows = ["component\tversion\tlicence\twhat it is\ttext\tremark"] + ["\t".join((c.name, c.version or version, c.licence, c.origin, "licenses/" + c.place, c.remark)) for c in listed]
     files["COMPONENTS.tsv"] = ("\n".join(rows) + "\n").encode("utf-8")
     files["NOTICE.md"], files["RELINKING.md"] = notice.encode("utf-8"), relinking.encode("utf-8")
-    empty = sorted(f for f, data in files.items() if len(data) < 60)
+    empty = sorted(f for f, data in files.items() if len(data) < 60 and not f.endswith("/NOTICES-IN-SOURCE.txt"))
     require(not empty, "no text in %s" % ", ".join(empty))
     return files
-
-
-def reviewed(lock_path):
-    require(sha256_file(lock_path) == REVIEWED, "packages.lock.tsv is not the one whose packages were read for the works of others (REVIEWED in inventory.py)")
 
 
 def observed_table(observed):

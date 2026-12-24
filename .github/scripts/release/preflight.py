@@ -15,9 +15,9 @@ import sys
 
 import documented
 import github
-import inventory
 import lock
 import package
+import scan
 from common import PRODUCT, Refused, read_text, require
 
 MODES = ("build", "build-and-attach", "verify-published")
@@ -148,8 +148,8 @@ def check_source(checkout, tag):
     require(not tag or tag == "v" + version, "the source declares %s, the tag is %s" % (version, tag))
     require(package.asset_name("v" + version, "linux-x64") == "%s-v%s-linux-x64.tar.gz" % (PRODUCT, version), "the archives have other names")
     check_versions(checkout, version)
-    inventory.reviewed(lock.LOCK)
     lock.read_lock()
+    scan.check_recorded(checkout)
     package.relinking()
     return "v" + version
 

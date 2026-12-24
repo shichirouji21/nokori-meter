@@ -2,7 +2,7 @@
 
 # Nokori Meter
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **See how much of your AI allowance is left.**
@@ -36,10 +36,10 @@ Everything else that the program needs, including its list of trusted certificat
 
 ## 🖥️ Supported Platforms
 
-- **macOS** — Apple Silicon (ARM64) and Intel (x86-64). Built for macOS 12 or later, tested on macOS 15.
+- **macOS** — Apple Silicon (ARM64). Built for macOS 12 or later, tested on macOS 15.
 - **Linux** — ARM64 and x86-64.
 
-mise installs the release archives, which cover all four from v1.0.0 on, once that version is on the [releases page](https://github.com/shichirouji21/nokori-meter/releases). The Nix flake covers all but Intel Macs and needs no release.
+mise installs the release archives from the [releases page](https://github.com/shichirouji21/nokori-meter/releases). The Nix flake covers the same platforms and needs no release. Macs with an Intel processor are no longer supported: v1.0.0 was the last release with an archive for them, and it stays on the releases page.
 
 ## 📦 Install
 

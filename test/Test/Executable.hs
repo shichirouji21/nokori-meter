@@ -35,7 +35,7 @@ tests :: TestTree
 tests =
   testGroup
     "executable"
-    $ endToEndTests <> [ testCase "--version" $ expect Nothing ["--version"] (ExitSuccess, "nokori 1.0.0\n", "")
+    $ endToEndTests <> [ testCase "--version" $ expect Nothing ["--version"] (ExitSuccess, "nokori 1.0.1\n", "")
     , testCase "no environment of these tests selects a Keychain item, as the started program sees it" $
         withSystemTempDirectory "nokori-stand-in" $ \dir -> do
           installStubs dir
@@ -57,7 +57,7 @@ tests =
         (code, out, err) <- runNokori (Just invalidConfig) ["--help"]
         (code, T.take 20 out, err) @?= (ExitSuccess, "Usage: nokori [OPTIO", "")
     , testCase "--version does not read an invalid configuration" $
-        expect (Just invalidConfig) ["--version"] (ExitSuccess, "nokori 1.0.0\n", "")
+        expect (Just invalidConfig) ["--version"] (ExitSuccess, "nokori 1.0.1\n", "")
     , testCase "an invalid option exits 2 with nothing on stdout" $
         expect Nothing ["--bogus"] (ExitFailure 2, "", "nokori: unknown option --bogus\nTry 'nokori --help'.\n")
     , testCase "+RTS is an argument, not a runtime option" $

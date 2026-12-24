@@ -9,10 +9,10 @@ import published
 from common import TARGETS, Refused, sha256_bytes
 from fake_github import FakeGitHub
 
-COMMIT, TAG, REPO = "a" * 40, "v1.0.0", "o/r"
+COMMIT, TAG, REPO = "a" * 40, "v1.0.1", "o/r"
 PUBLISHED = "2026-12-23T10:00:00Z"
 HELD = ("mise by @jdx \u2013 installing 1 tool\nmise ERROR Failed to install github:o/r@latest: no versions found for github:o/r matching minimum_release_age (24h): it hid 1 release, "
-        "the newest being 1.0.0 (released 2026-12-23, eligible 2026-12-24 10:00 UTC). Install that one now with `github:o/r@1.0.0`, or lower ...")
+        "the newest being 1.0.1 (released 2026-12-23, eligible 2026-12-24 10:00 UTC). Install that one now with `github:o/r@1.0.1`, or lower ...")
 
 
 def at(text):
@@ -20,7 +20,7 @@ def at(text):
 
 
 class Age(unittest.TestCase):
-    def ask(self, status=1, output=HELD, published_at=PUBLISHED, now="2026-12-23 12:00", version="1.0.0"):
+    def ask(self, status=1, output=HELD, published_at=PUBLISHED, now="2026-12-23 12:00", version="1.0.1"):
         return published.too_young(status, output, REPO, version, published_at, at(now))
 
     def test_held_back_until_the_limit_ends(self):
@@ -40,8 +40,8 @@ class Age(unittest.TestCase):
                 self.ask(now=now)
 
     def test_no_other_failure_becomes_pending(self):
-        for output in ("", "mise ERROR HTTP status client error (403 rate limit exceeded)", "mise ERROR cannot verify nokori-meter-v1.0.0-macos-arm64.tar.gz", "no versions found for github:o/r",
-                       HELD.replace("github:o/r matching", "github:o/other matching"), HELD.replace("being 1.0.0", "being 0.9.0"), HELD.replace("being 1.0.0", "being 1.0.0-rc1")):
+        for output in ("", "mise ERROR HTTP status client error (403 rate limit exceeded)", "mise ERROR cannot verify nokori-meter-v1.0.1-macos-arm64.tar.gz", "no versions found for github:o/r",
+                       HELD.replace("github:o/r matching", "github:o/other matching"), HELD.replace("being 1.0.1", "being 0.9.0"), HELD.replace("being 1.0.1", "being 1.0.1-rc1")):
             with self.subTest(output), self.assertRaises(Refused):
                 self.ask(output=output)
 

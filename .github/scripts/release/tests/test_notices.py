@@ -1,0 +1,216 @@
+"""The check of the notices, on small stand-ins for the upstream sources. The same faults are planted in the real archive on
+every platform (controls.py)."""
+
+import ast
+import os
+import re
+import tempfile
+import unittest
+from unittest import mock
+
+import controls
+import inventory
+import mapping
+import notices
+import package
+import sources
+import upstream
+import verify
+from common import Refused, read_text, write_text
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def imported(name):
+    """The modules of this directory that a module imports, also inside of functions, by any form of import."""
+    found = set()
+    for node in ast.walk(ast.parse(read_text(os.path.join(HERE, name + ".py")))):
+        if isinstance(node, ast.Import):
+            found |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            found.add((node.module or "").split(".")[0])
+    return {m for m in found if os.path.exists(os.path.join(HERE, m + ".py"))}
+
+
+class Independence(unittest.TestCase):
+    def test_the_check_reaches_no_code_that_writes_notices(self):
+        seen, waiting = set(), ["notices"]
+        while waiting:
+            name = waiting.pop()
+            if name not in seen:
+                seen.add(name)
+                waiting += imported(name)
+        self.assertEqual(seen, {"notices", "scan", "sources", "lock", "mapping", "pins", "common"})
+        for name in seen:
+            self.assertNotRegex(read_text(os.path.join(HERE, name + ".py")), r"importlib|__import__|exec\(|eval\(|run_path|run_module", name)
+
+    def test_this_test_would_see_an_import_inside_a_function(self):
+        self.assertIn("sources", imported("scan"))  # in main() only
+        self.assertIn("inventory", imported("verify"))
+
+
+class World(unittest.TestCase):
+    def setUp(self):
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        self.dir = held.name
+
+    def enter(self, **how):
+        w = upstream.world(os.path.join(self.dir, "world"), **how)
+        self.fetched, self.tree, self.checkout = w.__enter__()
+        self.addCleanup(w.__exit__, None, None, None)
+        self.good = lambda: verify.Notices(self.tree, "linux-x64", "1.0.1", self.checkout, self.fetched)
+
+    def refused(self, words, call, *args):
+        with self.assertRaises(Refused) as e:
+            call(*args)
+        self.assertIn(words, str(e.exception))
+        return str(e.exception)
+
+
+class Faults(World):
+    def test_the_good_archive_passes_and_every_planted_fault_is_refused_for_its_reason(self):
+        self.enter()
+        scratch = os.path.join(self.dir, "scratch")
+        os.mkdir(scratch)
+        controls.run_notice_faults(self.tree, scratch, self.good())
+
+    def test_a_check_that_lets_a_fault_pass_is_seen(self):
+        self.enter()
+        good = self.good()
+        for part, control in (("extract_differences", "one part less of the runtime system's extract"), ("program_differences", "no row of publicsuffixlist in the archive")):
+            faults = [f for f in controls.notice_faults() if f[0] == control]
+            scratch = os.path.join(self.dir, part)
+            os.mkdir(scratch)
+            with self.subTest(part), mock.patch.object(controls, "notice_faults", lambda: faults), mock.patch.object(notices, part, lambda *_a: []):
+                # Another part may refuse as well, but then for another reason.
+                self.assertRegex(self.refused("control %r was " % control, controls.run_notice_faults, self.tree, scratch, good), "was accepted|was refused for another reason")
+
+    def test_every_difference_is_reported_and_not_only_the_first(self):
+        self.enter()
+        good = self.good()
+        base = os.path.join(self.tree, "licenses")
+        os.remove(os.path.join(base, "ghc/bytestring-0.12.2.0/LICENSE"))
+        write_text(os.path.join(base, "works/decaf/LICENSE.txt"), "x")
+        write_text(os.path.join(base, "works/more/LICENSE"), "x")
+        said = self.refused("3 differences", notices.check, good.expected, self.tree)
+        for words in ("ghc/bytestring-0.12.2.0/LICENSE is not there", "works/decaf/LICENSE.txt is not the text of its source", "works/more/LICENSE is there, and no component has it"):
+            self.assertIn(words, said)
+
+    def test_a_work_without_terms_that_turns_up_in_the_program_is_refused(self):
+        self.enter()
+        good = self.good()
+        with open(os.path.join(self.tree, verify.PROGRAM), "ab") as f:
+            f.write(b"\0Network.Mime\0")
+        self.refused("the program has mime-table inside", good.check, self.tree)
+
+    def test_the_runtime_system_and_another_library_may_have_the_compilers_text_only_by_their_own_source(self):
+        self.enter()
+        texts = self.good().expected.texts
+        self.assertEqual(texts["ghc/rts-1.0.2/LICENSE"], upstream.COMPILER)
+        self.assertNotEqual(texts["ghc/ghc-bignum-1.3/LICENSE"], upstream.COMPILER)
+        with mock.patch.object(mapping, "WITHOUT_TEXT", {}):
+            self.refused("ghc/rts-1.0.2 has no licence file of its own", self.good)
+
+
+class Expectations(World):
+    """What the check reads from a source, and what it refuses to guess."""
+
+    def expect(self, words, **files):
+        with tempfile.TemporaryDirectory() as d, upstream.world(d, **files) as (fetched, tree, _checkout):
+            held = package.upstream(sources.Sources, fetched, os.path.join(tree, "licenses/sources"))
+            self.refused(words, notices.expect, held, "linux-x64", "1.0.1", b"own")
+
+    def client(self, **change):
+        files = dict(upstream.CLIENT)
+        files.update({k.replace("_", "."): v for k, v in change.items()})
+        return {k: v for k, v in files.items() if v is not None}
+
+    def test_a_licence_that_nobody_read_is_refused(self):
+        self.expect("declares the licence AGPL-3, and nobody has read what it asks", client=dict(upstream.CLIENT, **{"http-client.cabal": upstream.cabal("http-client", "0.7.19", "AGPL-3")}))
+
+    def test_a_named_file_that_is_missing_is_refused(self):
+        self.expect("has no file TERMS", client=dict(upstream.CLIENT, **{"http-client.cabal": upstream.cabal("http-client", "0.7.19", "MIT", "license-files: LICENSE, TERMS\n")}))
+
+    def test_a_licence_file_that_nothing_names_is_refused(self):
+        self.expect("has the file NOTICE, which neither its Cabal file nor mapping.py names", client=dict(upstream.CLIENT, NOTICE=upstream.licence("Somebody")))
+
+    def test_the_source_of_another_version_is_refused(self):
+        self.expect("is the source of http-client 0.7.18", client=dict(upstream.CLIENT, **{"http-client.cabal": upstream.cabal("http-client", "0.7.18", "MIT")}))
+        self.expect("is the source of bytestring 0.12.1.0", ghc={"libraries/bytestring/bytestring.cabal": upstream.cabal("bytestring", "0.12.1.0")})
+
+    def test_ghc_writes_some_versions_into_its_own_files_when_it_is_built(self):
+        for template, version in (("@ProjectVersionMunged@", "9.10.3"), ("@ProjectVersionForLib@.0", "9.1003.0")):
+            files = {"x.cabal.in": upstream.cabal("x", template).encode()}
+            self.assertEqual(notices.described(files, "x", version, "x"), ("BSD3", ["LICENSE"]))
+            self.refused("is the source of x " + version, notices.described, files, "x", "9.10.2", "x")
+
+
+class Works(World):
+    def test_the_licence_of_a_work_is_the_one_that_its_own_cabal_file_declares(self):
+        self.enter()
+        for licence, words in (("MIT", "publicsuffixlist declares the licence BSD3, and mapping.py says MIT"), ("Beerware", "nobody has read what the licence Beerware of publicsuffixlist asks")):
+            with self.subTest(licence), mock.patch.object(mapping, "WORKS", tuple(w._replace(licence=licence) if w.cabal else w for w in mapping.WORKS)):
+                self.refused(words, self.good)
+
+
+class Extracts(World):
+    def test_which_files_name_a_holder(self):
+        for text in ("/* (c) The GHC Team, 1998-2008 */", "(c) Lennart Augustsson\n", "-- Copyright   : (c) 2009, 2010 Bryan", "Copyright 2012 Ed", "copyright: 2003", "\u00a9 1991-2023 Unicode", "released into the\n * public domain",
+                     "Public domain by Andrew M.", "no copyright is claimed", "Creative Commons", "CC0 1.0", "(C) Ross Paterson 2010", "Copyright (c) Koz Ross 2021"):
+            with self.subTest(text):
+                self.assertTrue(notices.STATEMENT.search(text.encode("utf-8")))
+                self.assertTrue(inventory.HOLDER.search(text), "the code that writes does not see it")
+        for text in ("the above copyright notice, this list", "copyright holders and contributors", "f(c) + 1", "memcpy(c)", "case (c) of", "COPYRIGHT OWNER OR"):
+            with self.subTest(text):
+                self.assertFalse(notices.STATEMENT.search(text.encode("utf-8")))
+
+    def test_an_extract_is_read_back_as_it_was_written(self):
+        files = {"a.c": b"/* Copyright 2001 A */\nint a;\n", "b/c.hs": b"-- Copyright 2001 B\n-- == Heading\n\nx = 1\n", "d.c": b"/* Copyright 2001 A */\n", "e.sh": b"echo Copyright 2001 E\n", "f.c": b"int f;\n"}
+        text = inventory.notices_in_source("hackage", "x", files)
+        self.assertEqual(notices.parse_extract(text), [(["a.c", "d.c"], "/* Copyright 2001 A */"), (["b/c.hs"], "-- Copyright 2001 B\n-- == Heading"), (["e.sh"], "echo Copyright 2001 E")])
+        self.assertEqual(notices.extract_differences("p", files, {"a.c", "b/c.hs", "d.c", "e.sh"}, text), [])
+        self.refused("begins like the name of a file", inventory.notices_in_source, "hackage", "x", {"a.c": b"/* Copyright 2001 A\n@@ x */"})
+
+    def test_what_is_wrong_with_an_extract(self):
+        files = {"a.c": ("/* Copyright 2001 A\n * %s */" % upstream.TERMS).encode(), "b.c": b"/* Copyright 2002 B */"}
+        for text, words in (("@@ a.c\n/* Copyright 2001 A\n", "lacks the terms that stand in a.c"), ("@@ a.c\n/* Copyright 2001 X\n", "do not stand in a.c"), ("@@ c.c\nx\n", "do not stand in c.c"), ("@@ a.c\n", "without words"),
+                            ("words\n", "without a file"), ("", "does not name 2 files of its source that name a holder: a.c, b.c")):
+            with self.subTest(words):
+                self.assertTrue(any(words in w for w in notices.extract_differences("p", files, {"a.c", "b.c"}, text)))
+
+    def test_a_rule_excludes_what_it_says_and_nothing_beside_it(self):
+        excluded = lambda *a: notices.excluded(*a)
+        self.assertEqual(excluded("hackage", "x", "x.cabal"), "Cabal files")
+        self.assertIsNone(excluded("ghc", "x", "x.cabal"))  # GHC's are not shipped
+        self.assertEqual(excluded("ghc", "x", "LICENSE"), "licence files")
+        self.assertIsNone(excluded("ghc", "x", "src/LICENSE"))
+        self.assertEqual(excluded("hackage", "tzdata", "tzdata/zone.tab"), "time zone tables")
+        self.assertIsNone(excluded("hackage", "other", "tzdata/zone.tab"))
+        for path in ("src/Data/Tests.hs", "cbits/readme.c", "RtsProbes.d", "docs.hs", "latest/x.c"):
+            self.assertIsNone(excluded("ghc", "x", path), path)
+
+
+class SuffixList(unittest.TestCase):
+    def test_the_rule_of_the_generator(self):
+        # By hand: a node at the end of a rule becomes empty, so the order of the rules counts.
+        self.assertEqual(notices.suffix_trees("a.b\nb\nc.b x\n// d\n\n!E.f\n"), [{"b": {"c": {}}}, {"f": {"e": {}}}])
+        self.assertEqual(notices.suffix_trees("\u516c\u53f8.cn\n")[0], {"cn": {"xn--55qx5d": {}}})
+        self.assertEqual(notices.serialized({"b": {}, "a": {"c": {}}}), b"a\0c\0\0\0b\0\0\0")
+
+
+class Table(unittest.TestCase):
+    ROWS = [notices.Row("a", "1", "MIT", "haskell/a-1", ""), notices.Row("b", "2", "BSD3", "ghc/b-2", "its text has two conditions")]
+    GOOD = notices.HEADER + "\na\t1\tMIT\tx\tlicenses/haskell/a-1\t\nb\t2\tBSD3\tx\tlicenses/ghc/b-2\tits text has two conditions\n"
+
+    def test_the_rows_are_the_components(self):
+        self.assertEqual(notices.row_differences(self.ROWS, self.GOOD), [])
+        for text, words in ((self.GOOD.replace("a\t1\tMIT", "a\t1\tBSD3"), "says 'BSD3' of a 1 for the licence"), (self.GOOD.replace("ghc/b-2", "ghc/b"), "for the place"), (self.GOOD.replace("two", "three"), "for the remark"),
+                            (self.GOOD.replace("b\t2", "b\t3"), "has no b 2"), (self.GOOD + "c\t1\tMIT\tx\tlicenses/c\t\n", "has c 1, which is no component"), (self.GOOD + "a\t1\tMIT\tx\tlicenses/haskell/a-1\t\n", "twice"),
+                            ("", "is not a table"), (self.GOOD.replace("\tremark", ""), "is not a table"), (re.sub("(?m)^a.*$", "a\t1", self.GOOD), "is not a table")):
+            with self.subTest(words):
+                self.assertTrue(any(words in w for w in notices.row_differences(self.ROWS, text)))
+
+
+if __name__ == "__main__":
+    unittest.main()

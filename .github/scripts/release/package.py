@@ -4,7 +4,9 @@
                      --downloads DIR --build DIR --dist DIR
 
 The archive goes to --dist, what the checks need of the build (its test program, its plan, its maps) to --build.
-Fetching comes first; the build itself runs without a network, on Linux in a container of the pinned Alpine image."""
+Fetching comes first, also of the upstream sources that the notices are read from (DIR/notices). Then those sources
+are searched for works of others, and only then the build runs, without a network, on Linux in a container of the pinned
+Alpine image."""
 
 import argparse
 import gzip
@@ -22,7 +24,10 @@ import archive
 import build
 import inventory
 import lock
+import mapping
 import pins
+import scan
+import sources
 from common import COMMAND, PRODUCT, Refused, acquire_by, host_target, read_text, require, run, sha256_file, write_json, write_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -176,21 +181,57 @@ def relinking():
     return text
 
 
+# In the downloads: what only the notices need.
+NOTICES = "notices"
+
+
+def upstream(kind, fetched, directory):
+    """The sources that notices are read from, for the writer (inventory.Upstream) or for a reader (sources.Sources)."""
+    return kind(fetched, os.path.join(directory, "packages"), os.path.join(directory, pins.GMP_SOURCE))
+
+
 def notice(version, target):
+    ghc, suffixes = pins.NOTICE_SOURCES["ghc"], pins.NOTICE_SOURCES[mapping.SUFFIX_LIST[1]]
+    _https, _, _host, owner, name, commit, path = suffixes.url.split("/", 6)
     return """# Notices
 
 %s %s for %s. nokori itself is under the MIT License (`%s/LICENSE`).
 
-The program contains code of other projects. `COMPONENTS.tsv` lists them with their licences and says which directory
-here has the texts. A file `NOTICES-IN-SOURCE.txt` holds the comments of a package's source that name a copyright holder
-or a dedication to the public domain. It was made by a search and may miss one; the source in `sources/packages/` is the
-authority.
+The program contains code of other projects. `COMPONENTS.tsv` lists them with the licence that the source of each
+declares, and says which directory here has the texts. Where a text says something else than the declaration, the last
+column says what. A file `NOTICES-IN-SOURCE.txt` holds the comments of a source that name a copyright holder or a
+dedication to the public domain, below the names of the files that they are in. It was made by a search and may miss
+one; the source is the authority.
+
+The sources of the Haskell packages are in `sources/packages/`. That directory also has the packages that only serve to
+build or test nokori: each is unchanged and has its own licence inside, and nothing of them is in the program. The
+libraries that come with GHC %s, and its runtime system, were read in GHC's source, which is not in this archive:
+%s
+(SHA-256 %s).
+
+## GMP
 
 GMP is under the LGPL. Its source, and how to build nokori with a changed GMP, are in `sources/` and `RELINKING.md`.
 
+## The Public Suffix List
+
+The program contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0. The package http-client has it
+as a lookup table (`Network.PublicSuffixList.DataStructure`), which the generator of the package publicsuffixlist made
+from the unmodified list on 2015-04-29. The list, which is the source of that table, is
+`sources/%s`. Upstream it is `%s`
+in https://github.com/%s/%s at the commit %s
+(SHA-256 %s).
+
+You may use, change and pass on that file under the Mozilla Public License 2.0, whose text is
+`works/public-suffix-list/LICENSE`. The licence of nokori does not limit your rights in it. The code that reads the table
+is publicsuffixlist by Myles C. Maxfield, `works/publicsuffixlist/LICENSE`.
+
+## The certificates
+
 `../share/nokori-meter/ca-bundle.crt` is Mozilla's list of root certificates as curl extracts it, unchanged, under the
-Mozilla Public License 2.0. The file names its source.
-""" % (COMMAND, version, target, PRODUCT)
+Mozilla Public License 2.0 (`mozilla-ca-certificates/LICENSE`). There is no other source of it here, because the file is
+text that can be read and changed as it is, and it names its licence and the file of Mozilla that it was made from.
+""" % (COMMAND, version, target, PRODUCT, pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256)
 
 
 def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downloads, out, source_archive):
@@ -204,7 +245,10 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     observed = {}
     for part in ("nokori", "launcher"):
         with open(os.path.join(out, part + ".map"), encoding="utf-8", errors="replace") as f:
-            observed[part] = inventory.observe(f.read(), macos, build.WORK[target.split("-")[0]], plan)
+            link_map = f.read()
+        observed[part] = inventory.observe(link_map, macos, build.WORK[target.split("-")[0]], plan)
+        if part == "nokori":
+            inventory.check_absent(link_map, macos)
         write_text(os.path.join(out, "observed-%s.tsv" % part), inventory.observed_table(observed[part]))
     inventory.check_observed(observed["nokori"], target, hackage, pins.GHC_LIBRARIES)
     inventory.check_launcher(observed["launcher"], target)
@@ -217,12 +261,8 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     shutil.copy(os.path.join(downloads, "ca-bundle.crt"), os.path.join(tree, "share/nokori-meter/ca-bundle.crt"))
 
     licences = os.path.join(tree, "licenses")
-    def ghc_text(library):
-        # The compiler's licence covers its runtime system.
-        with open(os.path.join(out, "ghc-licences", "ghc-" + pins.GHC_VERSION if library.startswith("rts-") else library), "rb") as f:
-            return f.read()
     with open(os.path.join(checkout, "LICENSE"), "rb") as f:
-        files = inventory.licence_files(target, version, downloads, ghc_text, f.read(), notice(version, target), relinking())
+        files = inventory.licence_files(target, version, upstream(inventory.Upstream, os.path.join(downloads, NOTICES), downloads), f.read(), notice(version, target), relinking())
     for path, data in files.items():
         os.makedirs(os.path.dirname(os.path.join(licences, path)), exist_ok=True)
         with open(os.path.join(licences, path), "xb") as f:
@@ -249,7 +289,7 @@ def main():
         checkout, downloads, base = (os.path.abspath(p) for p in (a.source, a.downloads, a.build))
         check_source(checkout, a.source_sha)
         require(a.tag == "v" + declared_version(checkout), "the source declares %s, not %s" % (declared_version(checkout), a.tag))
-        inventory.reviewed(lock.LOCK)
+        scan.check_recorded(checkout)
         require(not os.path.lexists(base), "%s exists" % base)
         out, tree = os.path.join(base, "out"), os.path.join(base, "tree")
         os.makedirs(out)
@@ -257,6 +297,8 @@ def main():
         source = os.path.join(base, "nokori-meter-source.tar.gz")
         export(checkout, a.source_sha, PRODUCT + "-" + a.tag[1:], source)
         build.acquire(target, downloads)
+        sources.fetch_all(os.path.join(downloads, NOTICES))
+        print("%d leads to works of others in the sources, each answered" % sum(map(len, scan.check(upstream(sources.Sources, os.path.join(downloads, NOTICES), downloads), checkout).values())))
         changed = os.path.join(base, "gmp-marked.tar.xz")
         marked_gmp(downloads, changed)
         compile_offline(target, downloads, source, out, changed)

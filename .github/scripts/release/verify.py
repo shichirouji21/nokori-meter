@@ -1,6 +1,8 @@
 """Checks an unpacked archive against what this repository says it must hold. Nothing of it is run here.
 
-What is expected comes from the lock, pins.py, inventory.py and the source checkout, never from the archive."""
+What is expected comes from the lock, pins.py, the upstream sources and the source checkout, never from the archive.
+Whether the notices are right is decided by notices.py. That they can be made again from the same sources, byte for byte,
+is asked here as well, and shows something else: that the build is repeatable and nothing was taken away afterwards."""
 
 import gzip
 import json
@@ -14,8 +16,12 @@ import binary
 import build
 import inventory
 import lock
+import mapping
+import notices
 import package
 import pins
+import scan
+import sources
 from common import COMMAND, PRODUCT, Refused, read_text, require, run, sha256_bytes, sha256_file
 
 PROGRAM = "libexec/nokori-meter/nokori"
@@ -46,7 +52,7 @@ def check_layout(tree):
     """The files outside the licence texts are exactly the expected ones, and every file has the mode it should have."""
     found = entries(tree)
     expected = {LAUNCHER, PROGRAM, BUNDLE, "licenses/BUILD-INFO.json"}
-    expected |= {"licenses/sources/" + n for n in (pins.GMP_SOURCE, "nokori-meter-source.tar.gz", "release-scripts.tar.gz")}
+    expected |= {"licenses/sources/" + n for n in (pins.GMP_SOURCE, "nokori-meter-source.tar.gz", "release-scripts.tar.gz", mapping.SUFFIX_LIST[0])}
     expected |= {"licenses/sources/packages/%s-%s.%s" % (p.name, p.version, end) for p in lock.read_lock() for end in ("tar.gz", "cabal")}
     held = {f for f in found if not f.startswith("licenses/") or f.startswith("licenses/sources/") or f == "licenses/BUILD-INFO.json"}
     compare(held, expected)
@@ -77,41 +83,56 @@ def check_program(tree, place, target):
     require(not named, "%s names a place of a build machine: %s" % (place, named and named.group(0).decode()))
 
 
-def check_sources(tree, checkout, source_sha, tooling_sha, version):
-    sources = os.path.join(tree, "licenses/sources")
-    require(sha256_file(os.path.join(sources, pins.GMP_SOURCE)) == pins.GMP_SHA256, "the source of GMP is not the pinned one")
+def check_shipped_sources(tree):
+    held = os.path.join(tree, "licenses/sources")
+    require(sha256_file(os.path.join(held, pins.GMP_SOURCE)) == pins.GMP_SHA256, "the source of GMP is not the pinned one")
     for p in lock.read_lock():
         for end, sha256 in (("tar.gz", p.source), ("cabal", p.metadata)):
             name = "%s-%s.%s" % (p.name, p.version, end)
-            require(sha256_file(os.path.join(sources, "packages", name)) == sha256, "the source %s is not the locked one" % name)
+            require(sha256_file(os.path.join(held, "packages", name)) == sha256, "the source %s is not the locked one" % name)
+
+
+def check_sources(tree, checkout, source_sha, tooling_sha, version):
+    held = os.path.join(tree, "licenses/sources")
+    check_shipped_sources(tree)
     with tempfile.TemporaryDirectory() as d:
         own, scripts = os.path.join(d, "source.tar.gz"), os.path.join(d, "scripts.tar.gz")
         package.export(checkout, source_sha, "%s-%s" % (PRODUCT, version), own)
         package.export_scripts(tooling_sha, scripts)
-        require(same_content(own, os.path.join(sources, "nokori-meter-source.tar.gz")), "the source of nokori is not that of %s" % source_sha)
-        require(same_content(scripts, os.path.join(sources, "release-scripts.tar.gz")), "the release scripts are not those of %s" % tooling_sha)
+        require(same_content(own, os.path.join(held, "nokori-meter-source.tar.gz")), "the source of nokori is not that of %s" % source_sha)
+        require(same_content(scripts, os.path.join(held, "release-scripts.tar.gz")), "the release scripts are not those of %s" % tooling_sha)
 
 
-# What has to be there whatever inventory.py says, and words that it has to have. Written down from the licences and not
-# computed, so that something that the producer forgets is missed here.
+# What has to be there whatever the other checks say, and words that it has to have. Written down from the licences and not
+# computed, so that something that is missing from what all of them read is missed here. A word belongs to one obligation.
 REQUIRED = {
-    "NOTICE.md": ("LGPL", "Mozilla Public License 2.0", "RELINKING.md"),
+    "NOTICE.md": ("GMP is under the LGPL", "RELINKING.md", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0", "from the unmodified list on 2015-04-29",
+                  "sources/public-suffix-list/effective_tld_names.dat", "a0b418c12ff3c9878f21bff92bb174c239a9cfe3", "does not limit your rights in it", "Mozilla's list of root certificates",
+                  "it names its licence and the file of Mozilla that it was made from", "ghc-9.10.3-src.tar.xz"),
     "RELINKING.md": ("LGPL, version 3 or later", "gmp-6.3.0.tar.xz", "build.py build", "libexec/nokori-meter/nokori"),
-    "COMPONENTS.tsv": ("gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later", "mozilla-ca-certificates\t2026-12-03\tMPL-2.0"),
+    "COMPONENTS.tsv": ("gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later", "mozilla-ca-certificates\t2026-12-03\tMPL-2.0", "publicsuffixlist\t0.1\tBSD3", "public-suffix-list\tas in http-client-0.7.19\tMPL-2.0"),
+    "sources/public-suffix-list/effective_tld_names.dat": ("subject to the terms of the Mozilla Public", "===BEGIN ICANN DOMAINS==="),
     "nokori-meter/LICENSE": ("MIT License", "shichirouji21"),
     "gmp/COPYING.LESSERv3": ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007", "Combined Works"),
     "gmp/COPYINGv3": ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"),
     "gmp/COPYINGv2": ("GNU GENERAL PUBLIC LICENSE", "Version 2, June 1991"),
     "mozilla-ca-certificates/LICENSE": ("Mozilla Public License Version 2.0",),
+    "works/public-suffix-list/LICENSE": ("Mozilla Public License Version 2.0",), "works/publicsuffixlist/LICENSE": ("Myles C. Maxfield",),
+    "works/decaf/LICENSE.txt": ("Cryptography Research, Inc.", "Permission is hereby granted, free of charge"), "works/hoehrmann-utf8/LICENSE": ("Bjoern Hoehrmann", "Permission is hereby granted, free of charge"),
+    "works/time-zone-database/LICENSE": ("public domain",), "works/filepath-1.4.2.2/LICENSE": ("Neil Mitchell",), "works/musl-strndup/COPYRIGHT": ("Rich Felker",),
     "works/xxHash/LICENSE": ("Yann Collet",), "works/md5-plumb/LICENSE": ("Colin Plumb",), "works/singletons/LICENSE": ("Richard Eisenberg",), "works/lens/LICENSE": ("Edward Kmett",),
-    "works/unicode-character-database/LICENSE": ("UNICODE LICENSE V3",), "works/unicode-data-ghc/LICENSE": ("Composewell",), "works/bsd-execvp/LICENSE": ("Regents of the University of California",),
-    "works/cc0/LICENSE": ("CC0 1.0 Universal",), "haskell/toml-parser-templates/LICENSE-alex": ("Simon Marlow",), "haskell/toml-parser-templates/LICENSE-happy": ("Simon Marlow",),
-    "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt": ("Google Inc.", "Cryptography Research, Inc.", "The Android Open Source Project", "Samuel Neves"),
+    "works/unicode-character-database/LICENSE": ("UNICODE LICENSE V3", "1991-2023 Unicode, Inc."), "works/unicode-data-ghc/LICENSE": ("Composewell",), "works/bsd-execvp/LICENSE": ("Regents of the University of California",),
+    "works/cc0/LICENSE": ("CC0 1.0 Universal",), "haskell/alex-3.5.4.2/LICENSE": ("Simon Marlow",), "haskell/happy-2.2/LICENSE": ("Simon Marlow",), "haskell/happy-lib-2.2/LICENSE": ("Simon Marlow",),
+    "ghc/bytestring-0.12.2.0/LICENSE": ("Don Stewart", "Duncan Coutts"), "ghc/text-2.1.3/LICENSE": ("Tom Harper",), "ghc/filepath-1.5.4.0/LICENSE": ("Neil Mitchell",), "ghc/parsec-3.1.18.0/LICENSE": ("Daan Leijen",),
+    "ghc/rts-1.0.2/LICENSE": ("The Glasgow Haskell Compiler License",), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt": ("(c) The GHC Team, 1998-2008", "Lennart Augustsson", "Galois Connections"),
+    "ghc/bytestring-0.12.2.0/NOTICES-IN-SOURCE.txt": ("Koz Ross 2021", "Lawrence Wu"),
+    "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt": ("Google Inc.", "Cryptography Research, Inc.", "The Android Open Source Project", "Samuel Neves", "Public domain by Andrew M."),
+    "haskell/http-client-0.7.19/NOTICES-IN-SOURCE.txt": ("Warrick Gray", "Redistributions in binary form must reproduce"),
     "haskell/unix-time-0.4.17/NOTICES-IN-SOURCE.txt": ("The FreeBSD Foundation", "Nexenta Systems", "Kungliga Tekniska"),
     "haskell/streaming-commons-0.2.3.1/NOTICES-IN-SOURCE.txt": ("hoehrmann.de",), "haskell/hashable-1.5.1.0/NOTICES-IN-SOURCE.txt": ("Yann Collet",),
 }
 REQUIRED_ON_LINUX = {
-    "works/musl/LICENSE": ("Rich Felker", "MIT license"), "works/libffi/LICENSE": ("libffi", "Anthony Green"), "works/dlmalloc/LICENSE": ("Doug Lea",), "works/llvm-elf-relocations/LICENSE": ("University of Illinois",),
+    "works/musl/COPYRIGHT": ("Rich Felker", "MIT license"), "works/libffi/LICENSE": ("libffi", "Anthony Green"), "works/dlmalloc/LICENSE": ("Doug Lea",), "works/llvm-elf-relocations/LICENSE": ("University of Illinois",),
     "works/gcc-runtime/COPYING.RUNTIME": ("GCC RUNTIME LIBRARY EXCEPTION",), "works/gcc-runtime/COPYING3": ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"),
 }
 
@@ -138,23 +159,42 @@ def same_content(one, other):
         return False
 
 
-def check_licences(tree, target, version, checkout):
-    """Every notice is, byte for byte, what the verified sources give. Returns {path: checksum} for the receipt."""
-    base = os.path.join(tree, "licenses")
+class Notices:
+    """What the notices of an archive have to be. Read once for a run, from the sources that the archive brings, which
+    check_sources compares with the lock, and from the upstream files in `fetched`."""
 
-    def ghc_text(library):
-        path = os.path.join(base, "ghc", library, "LICENSE")
-        require(os.path.isfile(path), "missing from the archive: licenses/ghc/%s/LICENSE" % library)
-        with open(path, "rb") as f:
-            return f.read()
-    with open(os.path.join(checkout, "LICENSE"), "rb") as f:
-        files = inventory.licence_files(target, version, os.path.join(base, "sources"), ghc_text, f.read(), package.notice(version, target), package.relinking())
-    found = {f[len("licenses/"):] for f in entries(tree) if f.startswith("licenses/") and not f.startswith("licenses/sources/") and f != "licenses/BUILD-INFO.json"}
-    compare({"licenses/" + f for f in found}, {"licenses/" + f for f in files})
-    digests = {f: sha256_bytes(data) for f, data in files.items()}
-    other = sorted(f for f, digest in digests.items() if sha256_file(os.path.join(base, f)) != digest)
-    require(not other, "not what the verified sources give: %s" % ", ".join("licenses/" + f for f in other[:5]))
-    return digests
+    def __init__(self, tree, target, version, checkout, fetched):
+        base = os.path.join(tree, "licenses/sources")
+        self.target, self.fetched, self.base = target, fetched, base
+        check_shipped_sources(tree)
+        evidence = package.upstream(sources.Sources, fetched, base)
+        self.evidence, self.leads = evidence, scan.check(evidence, checkout)
+        with open(os.path.join(checkout, "LICENSE"), "rb") as f:
+            own = f.read()
+        self.expected = notices.expect(evidence, target, version, own)
+        self.needed = notices.stated(self.expected)
+        self.given = (target, version, own, package.notice(version, target), package.relinking())
+        self.made = self.make(package.upstream(inventory.Upstream, fetched, base))
+
+    def check(self, tree):
+        """The notice check by itself."""
+        notices.check(self.expected, tree, self.needed)
+        check_required(tree, self.target)
+
+    def make(self, upstream):
+        target, version, own, notice, relinking = self.given
+        return inventory.licence_files(target, version, upstream, own, notice, relinking)
+
+    def made_again(self, tree):
+        """Every notice is, byte for byte, what the packaging makes of the same sources. Returns {path: checksum}."""
+        base = os.path.join(tree, "licenses")
+        bundled = "sources/" + mapping.SUFFIX_LIST[0]
+        found = {f[len("licenses/"):] for f in entries(tree) if f.startswith("licenses/") and not f.startswith("licenses/sources/") and f != "licenses/BUILD-INFO.json"} | {bundled}
+        compare({"licenses/" + f for f in found}, {"licenses/" + f for f in self.made})
+        digests = {f: sha256_bytes(data) for f, data in self.made.items()}
+        other = sorted(f for f, digest in digests.items() if sha256_file(os.path.join(base, f)) != digest)
+        require(not other, "not what the verified sources give: %s" % ", ".join("licenses/" + f for f in other[:5]))
+        return digests
 
 
 def check_trust(tree):
@@ -185,17 +225,17 @@ def check_signatures(tree, target):
                 raise Refused("the signature of %s does not fit it" % place)
 
 
-def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout):
-    """Every check of the files, in an order in which each fault shows as itself. Returns BUILD-INFO.json and the
-    checksums of the notices."""
+def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout, expected):
+    """Every check of the files, in an order in which each fault shows as itself. `expected` is the Notices of the good
+    archive. Returns BUILD-INFO.json and the checksums of the notices."""
     check_layout(tree)
     for place in (LAUNCHER, PROGRAM):
         check_program(tree, place, target)
     check_trust(tree)
     check_sources(tree, checkout, source_sha, tooling_sha, version)
-    notices = check_licences(tree, target, version, checkout)
-    check_required(tree, target)
+    expected.check(tree)
+    digests = expected.made_again(tree)
     info = check_info(tree, target, version, state, source_sha, tooling_sha)
     build.check_tools(info["tools"], target)
     check_signatures(tree, target)
-    return info, notices
+    return info, digests

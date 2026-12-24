@@ -1,15 +1,26 @@
 """Faults planted in copies of a real, good archive tree. Each must be refused, and for its own reason: a check
-that is not seen to refuse shows nothing when it is silent."""
+that is not seen to refuse shows nothing when it is silent.
 
+  planted   faults of the files, against every check of the files
+  notices   faults of the notices, against the notice check alone: in the archive; in the code that writes the notices,
+            with the checking code as it is; in what both read, which is the pins, mapping.py and the answers to the leads"""
+
+import contextlib
 import json
 import os
 import re
 import shutil
 import struct
 
+import inventory
+import mapping
+import notices
+import package
 import pins
+import scan
+import sources
 import verify
-from common import Refused, require, sha256_file, write_text
+from common import Refused, require, sha256_bytes, sha256_file, write_text
 
 
 def patch(path, change):
@@ -89,6 +100,11 @@ def planted(target):
             write_text(path, json.dumps(held))
         return apply
 
+    def another_version(tree):
+        """Never the version of this release, whichever that is."""
+        with open(os.path.join(tree, lic + "BUILD-INFO.json"), encoding="utf-8") as f:
+            info("version", "0." + json.load(f)["version"])(tree)
+
     def unsigned_change(tree):
         patch(os.path.join(tree, program), append(b"\0"))
         path = os.path.join(tree, lic + "BUILD-INFO.json")
@@ -116,20 +132,20 @@ def planted(target):
         ("a path of a package manager", at(program, append(b"/nix/store/abc")), program + " names a place of a build machine: /nix/store/"),
         ("a path of a home directory", at(launcher, append(b"/Users/someone")), launcher + " names a place of a build machine: /Users/"),
         ("other certificates", at(verify.BUNDLE, append(b"\n")), "the certificates are not the pinned ones"),
-        ("no licence text of a package", lambda t: shutil.rmtree(os.path.join(t, lic + "haskell/tls-2.1.8")), "missing from the archive: licenses/haskell/tls-2.1.8/LICENSE"),
-        ("no licence text of one of GHC's libraries", lambda t: shutil.rmtree(os.path.join(t, lic + "ghc/base-4.20.2.0")), "missing from the archive: licenses/ghc/base-4.20.2.0/LICENSE"),
-        ("another licence text of one of GHC's libraries", at(lic + "ghc/base-4.20.2.0/LICENSE", append(b"x")), "the licence text of GHC's library base-4.20.2.0 is another one"),
-        ("an empty licence text", at(lic + "works/xxHash/LICENSE", lambda d: d.clear()), "not what the verified sources give: licenses/works/xxHash/LICENSE"),
-        ("another licence text", at(lic + "works/xxHash/LICENSE", append(b"x")), "not what the verified sources give: licenses/works/xxHash/LICENSE"),
-        ("no licence texts of GMP", lambda t: shutil.rmtree(os.path.join(t, lic + "gmp")), "missing from the archive: licenses/gmp/AUTHORS"),
-        ("one licence text of GMP less", remove(lic + "gmp/COPYING.LESSERv3"), "missing from the archive: licenses/gmp/COPYING.LESSERv3"),
-        ("one generator's licence less", remove(lic + "haskell/toml-parser-templates/LICENSE-alex"), "missing from the archive: licenses/haskell/toml-parser-templates/LICENSE-alex"),
-        ("no notices from a source", remove(lic + "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"), "missing from the archive: licenses/haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"),
-        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "not what the verified sources give: licenses/NOTICE.md"),
-        ("a text that nobody expects", lambda t: write_text(os.path.join(t, lic + "works/xxHash/MORE"), "x"), "not expected in the archive: licenses/works/xxHash/MORE"),
-        ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "not what the verified sources give: licenses/COMPONENTS.tsv"),
-        ("another licence listed", row(lambda l: [re.sub(r"LGPL-3\.0\S*", "MIT", x) for x in l]), "not what the verified sources give: licenses/COMPONENTS.tsv"),
-        ("another version listed", row(lambda l: [x.replace("tls\t2.1.8", "tls\t2.1.7") for x in l]), "not what the verified sources give: licenses/COMPONENTS.tsv"),
+        ("no licence text of a package", lambda t: shutil.rmtree(os.path.join(t, lic + "haskell/tls-2.1.8")), "haskell/tls-2.1.8/LICENSE is not there"),
+        ("no licence text of one of GHC's libraries", lambda t: shutil.rmtree(os.path.join(t, lic + "ghc/base-4.20.2.0")), "ghc/base-4.20.2.0/LICENSE is not there"),
+        ("another licence text of one of GHC's libraries", at(lic + "ghc/base-4.20.2.0/LICENSE", append(b"x")), "ghc/base-4.20.2.0/LICENSE is not the text of its source"),
+        ("an empty licence text", at(lic + "works/xxHash/LICENSE", lambda d: d.clear()), "works/xxHash/LICENSE is not the text of its source"),
+        ("another licence text", at(lic + "works/xxHash/LICENSE", append(b"x")), "works/xxHash/LICENSE is not the text of its source"),
+        ("no licence texts of GMP", lambda t: shutil.rmtree(os.path.join(t, lic + "gmp")), "gmp/AUTHORS is not there"),
+        ("one licence text of GMP less", remove(lic + "gmp/COPYING.LESSERv3"), "gmp/COPYING.LESSERv3 is not there"),
+        ("one generator's licence less", remove(lic + "haskell/alex-3.5.4.2/LICENSE"), "haskell/alex-3.5.4.2/LICENSE is not there"),
+        ("no notices from a source", remove(lic + "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"), "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt does not name"),
+        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "licenses/NOTICE.md does not have the words"),
+        ("a text that nobody expects", lambda t: write_text(os.path.join(t, lic + "works/xxHash/MORE"), "x"), "works/xxHash/MORE is there, and no component has it"),
+        ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "COMPONENTS.tsv has no gmp 6.3.0"),
+        ("another licence listed", row(lambda l: [re.sub(r"LGPL-3\.0\S*", "MIT", x) for x in l]), "COMPONENTS.tsv says 'MIT or GPL-2.0-or-later' of gmp 6.3.0 for the licence"),
+        ("another version listed", row(lambda l: [x.replace("tls\t2.1.8", "tls\t2.1.7") for x in l]), "COMPONENTS.tsv has no tls 2.1.8"),
         ("empty release scripts", at(lic + "sources/release-scripts.tar.gz", lambda d: d.clear()), "the release scripts are not those of"),
         ("release scripts of something else", lambda t: shutil.copy(os.path.join(t, lic + "sources/nokori-meter-source.tar.gz"), os.path.join(t, lic + "sources/release-scripts.tar.gz")), "the release scripts are not those of"),
         ("no source of GMP", remove(lic + "sources/" + pins.GMP_SOURCE), "missing from the archive: licenses/sources/" + pins.GMP_SOURCE),
@@ -138,7 +154,7 @@ def planted(target):
         ("no source of a package", remove(package), "missing from the archive: " + package),
         ("another source of a package", at(package, append(b"x")), "the source tls-2.1.8.tar.gz is not the locked one"),
         ("another source of nokori", lambda t: shutil.copy(os.path.join(t, lic + "sources/release-scripts.tar.gz"), os.path.join(t, lic + "sources/nokori-meter-source.tar.gz")), "the source of nokori is not that of"),
-        ("another version", info("version", "1.0.1"), "BUILD-INFO.json is about another build: version is '1.0.1'"),
+        ("another version", another_version, "BUILD-INFO.json is about another build: version is '0."),
         ("another commit", info("source_sha", "0" * 40), "BUILD-INFO.json is about another build: source_sha is"),
         ("nothing about what built it", info("tools", {}), "the record of the tools is not whole"),
         ("another compiler", info("tools", None, ghc="GHC, version 9.10.2"), "another GHC: GHC, version 9.10.2"),
@@ -154,6 +170,187 @@ def planted(target):
     return faults
 
 
+@contextlib.contextmanager
+def changed(module, name, value):
+    """Data that the writing and the checking code share, changed for a while."""
+    held = getattr(module, name)
+    require(held != value, "a control changes nothing in %s" % name)
+    setattr(module, name, value)
+    try:
+        yield
+    finally:
+        setattr(module, name, held)
+
+
+class Producer(inventory.Upstream):
+    """Code that writes the notices with a fault of its own: it is given other files of one component than the source has."""
+
+    def __init__(self, good, name, change):
+        super().__init__(good.fetched, good.packages, good.gmp)
+        self.held, self.name, self.change = good.held, name, change
+
+    def component(self, name, version, ghc):
+        files = super().component(name, version, ghc)
+        return self.change(files) if name == self.name else files
+
+
+SUFFIXES = ("publicsuffixlist", "public-suffix-list")
+
+
+def notice_faults():
+    """(name, how, what the refusal says). `how` gets the Notices of the good archive and a copy of its tree, plants the
+    fault and runs the check that has to see it."""
+    lic = "licenses/"
+
+    def in_archive(change):
+        def run(good, tree):
+            change(good, tree)
+            good.check(tree)
+        return run
+
+    def put(place, content):
+        """Another content for a file; it has to be another one."""
+        def change(good, tree):
+            path = os.path.join(tree, lic, place)
+            with open(path, "rb") as f:
+                before = f.read()
+            after = content(good, before)
+            require(after != before, "a control changes nothing in %s" % place)
+            with open(path, "wb") as f:
+                f.write(after)
+        return in_archive(change)
+
+    gone = lambda place: in_archive(lambda good, tree: os.remove(os.path.join(tree, lic, place)))
+    lines = lambda keep: lambda good, data: b"".join(l for l in data.splitlines(True) if keep(l))
+
+    def by_producer(name, change):
+        """The whole of licenses/ from code with a fault, checked by the code as it is."""
+        def run(good, tree):
+            with_fault = Producer(package.upstream(inventory.Upstream, good.fetched, good.base), name, change)
+            made = good.make(with_fault)
+            require(made != good.made, "a control changes nothing in what is written")
+            for path in set(good.made) - set(made):
+                os.remove(os.path.join(tree, lic, path))
+            for path, data in made.items():
+                with open(os.path.join(tree, lic, path), "wb") as f:
+                    f.write(data)
+            good.check(tree)
+        return run
+
+    def compilers(files):
+        return dict(files, LICENSE=COMPILER[0])
+
+    def extract_less(good, data):
+        """Without the first part of an extract and the names of its files."""
+        parts = data.decode("utf-8").split("\n\n" + notices.MARK)
+        return (notices.MARK + ("\n\n" + notices.MARK).join(parts[1:])).encode("utf-8")
+
+    def without_row(name):
+        def run(good, _tree):
+            with changed(mapping, "WORKS", tuple(w for w in mapping.WORKS if w.name != name)):
+                scan.check_answers(good.leads)
+        return run
+
+    def without_row_and_answer(name):
+        def run(good, _tree):
+            answers = scan.parse_dispositions(verify.read_text(scan.DISPOSITIONS))[1]
+            fewer = [a for a in answers if a.answer != "work:" + name]
+            require(len(fewer) < len(answers), "a control changes nothing in the answers")
+            with changed(mapping, "WORKS", tuple(w for w in mapping.WORKS if w.name != name)):
+                scan.check_answers(good.leads, fewer)
+        return run
+
+    def read_again(good, fetched):
+        notices.expect(package.upstream(sources.Sources, fetched, good.base), good.target, good.given[1], good.given[2])
+
+    def evidence(key, content, pin=None, blob=None):
+        """Another file in the place of an upstream source, with its pin as it is or changed as well."""
+        def run(good, tree):
+            other, source = os.path.join(tree, "evidence"), pins.NOTICE_SOURCES[key]
+            os.mkdir(other)
+            for s in pins.NOTICE_SOURCES.values():
+                os.symlink(os.path.join(os.path.abspath(good.fetched), s.file), os.path.join(other, s.file))
+            data = content(good.evidence.raw(key))
+            require(data != good.evidence.raw(key), "a control changes nothing in %s" % key)
+            os.remove(os.path.join(other, source.file))
+            with open(os.path.join(other, source.file), "wb") as f:
+                f.write(data)
+            pinned = source._replace(sha256=sha256_bytes(data) if pin else source.sha256, blob=sources.git_blob(data) if blob else source.blob)
+            if pinned == source:
+                read_again(good, other)
+            else:
+                with changed(pins, "NOTICE_SOURCES", dict(pins.NOTICE_SOURCES, **{key: pinned})):
+                    read_again(good, other)
+        return run
+
+    def text_and_pin(good, tree):
+        """A text in the archive and every checksum of it that this repository records are changed together. The upstream
+        address still gives the upstream file."""
+        path = os.path.join(tree, lic, "works/decaf/LICENSE.txt")
+        patch(path, append(b"changed\n"))
+        source = pins.NOTICE_SOURCES["decaf-LICENSE"]
+        with open(path, "rb") as f:
+            data = f.read()
+        with changed(pins, "NOTICE_SOURCES", dict(pins.NOTICE_SOURCES, **{"decaf-LICENSE": source._replace(sha256=sha256_bytes(data), blob=sources.git_blob(data))})):
+            read_again(good, good.fetched)
+
+    def library_under_compiler(good, _tree):
+        with changed(mapping, "WITHOUT_TEXT", dict(mapping.WITHOUT_TEXT, bytestring=("ghc:LICENSE", "a wrong row"))):
+            read_again(good, good.fetched)
+
+    bytestring, suffixes = "ghc/bytestring-0.12.2.0/LICENSE", "works/publicsuffixlist/LICENSE"
+    listed = "sources/" + mapping.SUFFIX_LIST[0]
+    faults = [
+        ("the compiler's licence for bytestring", put(bytestring, lambda good, _data: COMPILER[0]), bytestring + " is not the text of its source: it is the licence of the compiler"),
+        ("the compiler's licence for bytestring, by the code that writes", by_producer("bytestring", compilers), bytestring + " is not the text of its source: it is the licence of the compiler"),
+        ("another edition of the compiler's licence for the runtime system", put("ghc/rts-1.0.2/LICENSE", lambda good, _data: good.evidence.text("ghc:libraries/ghc-bignum/LICENSE")), "ghc/rts-1.0.2/LICENSE is not the text of its source"),
+        ("no licence of bytestring", gone(bytestring), bytestring + " is not there"),
+        ("one byte of bytestring's licence", put(bytestring, lambda good, data: data[:-2] + b"!" + data[-1:]), bytestring + " is not the text of its source"),
+        ("another package's licence for publicsuffixlist", put(suffixes, lambda good, _data: good.evidence.text("file-embed:LICENSE")), suffixes + " is not the text of its source"),
+        ("no licence of publicsuffixlist", gone(suffixes), suffixes + " is not there"),
+        ("one byte of publicsuffixlist's licence", put(suffixes, lambda good, data: data[:-2] + b"!" + data[-1:]), suffixes + " is not the text of its source")]
+    for name in SUFFIXES:
+        faults += [
+            ("no row of %s in the mapping, but an answer" % name, without_row(name), "names the work %s, which has no row" % name),
+            ("no row and no answer of %s" % name, without_row_and_answer(name), {"publicsuffixlist": "publicsuffixlist/ (dirs) has no answer", "public-suffix-list": "DataStructure.hs (data) has no answer"}[name]),
+            ("no row of %s in the archive" % name, put("COMPONENTS.tsv", lines(lambda l, n=name.encode(): not l.startswith(n + b"\t"))), "the program has the table of public suffixes inside, and COMPONENTS.tsv has no " + name)]
+    return faults + [
+        ("no source of the suffix list", gone(listed), listed + " is not there"),
+        ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)), "licenses/NOTICE.md does not have the words"),
+        ("no licence of the suffix list", gone("works/public-suffix-list/LICENSE"), "works/public-suffix-list/LICENSE is not there"),
+        ("one part less of the runtime system's extract", put("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", extract_less), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt does not name"),
+        ("made-up words in an extract", put("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", lambda good, data: data.replace(b"The GHC Team", b"The GHC Crew", 1)), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt has words that do not stand in"),
+        ("one file type not searched, by the code that writes", by_producer("rts", lambda files: {f: d for f, d in files.items() if not f.endswith(".cmm")}), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt does not name"),
+        ("an upstream source changed under its pin", evidence("publicsuffixlist-LICENSE", lambda d: d + b"\n"), "the source publicsuffixlist-LICENSE is not the pinned one"),
+        ("GHC's source changed under its pin", evidence("ghc", lambda d: d[:-1] + b"\1"), "the source ghc is not the pinned one"),
+        ("an upstream source and its checksum changed", evidence("MPL-2.0", lambda d: d + b"\n", pin=True), "the source MPL-2.0 is not the file of its commit"),
+        ("a licence text and its pin changed together", text_and_pin, "the source decaf-LICENSE is not the pinned one"),
+        ("a row that puts bytestring under the compiler's licence", library_under_compiler, "ghc/bytestring-0.12.2.0 has a licence file of its own, and mapping.py names another"),
+        ("another suffix list with its pin", evidence("effective_tld_names.dat", lambda d: d.replace(b"\ncom.ac\n", b"\n", 1), pin=True, blob=True), "does not give the table that is compiled into http-client"),
+    ]
+
+
+# The compiler's licence, set by run_notice_faults from the checked source.
+COMPILER = [b""]
+
+
+def run_notice_faults(good, scratch, expected):
+    """The notice check accepts the good tree and refuses each fault with its own reason."""
+    COMPILER[0] = expected.evidence.text("ghc:LICENSE")
+    expected.check(good)
+    for name, how, reason in notice_faults():
+        tree = os.path.join(scratch, "tree")
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.copytree(good, tree, symlinks=True)
+        try:
+            how(expected, tree)
+        except Refused as e:
+            require(reason in str(e), "control %r was refused for another reason: %s" % (name, e))
+        else:
+            raise Refused("control %r was accepted" % name)
+    expected.check(good)
+
+
 def forgotten(target):
     """Obligations that the producer of the notices forgets: it neither writes nor expects them. (name, path)"""
     paths = sorted(dict(verify.REQUIRED, **(verify.REQUIRED_ON_LINUX if target.startswith("linux-") else {})))
@@ -161,7 +358,7 @@ def forgotten(target):
 
 
 def names(target):
-    return [n for n, _change, _reason in planted(target)] + [n for n, _path in forgotten(target)]
+    return [n for n, _change, _reason in planted(target)] + [n for n, _how, _reason in notice_faults()] + [n for n, _path in forgotten(target)]
 
 
 def run_forgotten(good, scratch, target):
@@ -185,7 +382,7 @@ def run_forgotten(good, scratch, target):
     shutil.rmtree(tree)
 
 
-def run_controls(good, scratch, target, check):
+def run_controls(good, scratch, target, check, expected):
     """`check` accepts the good tree and refuses every planted fault with its reason. Returns the names."""
     check(good)
     done = []
@@ -201,6 +398,8 @@ def run_controls(good, scratch, target, check):
         else:
             raise Refused("control %r was accepted" % name)
         done.append(name)
+    run_notice_faults(good, scratch, expected)
+    done += [n for n, _how, _reason in notice_faults()]
     shutil.rmtree(os.path.join(scratch, "tree"), ignore_errors=True)
     run_forgotten(good, scratch, target)
     done += [n for n, _path in forgotten(target)]

@@ -102,14 +102,14 @@ requestTests =
       requestQuery r1 @?= [("user_ids[]", mine), ("period[]", "monthly"), ("limit", "100")]
       requestQuery r2 @?= [("user_ids[]", mine), ("period[]", "monthly"), ("limit", "100"), ("page", "CURSOR-1")]
       requestHeaders r1
-        @?= [("x-api-key", key), ("anthropic-version", "2026-10-21"), ("user-agent", "nokori-meter/1.0.0"), ("accept", "application/json")]
+        @?= [("x-api-key", key), ("anthropic-version", "2026-10-21"), ("user-agent", "nokori-meter/1.0.1"), ("accept", "application/json")]
       assertBool "the key is in no path or query" (not (any (BS.isInfixOf "CANARY-ADMIN") (requestPath r1 : map snd (requestQuery r2))))
   , testCase "console: from 00:00 UTC on the first of the month, no ending_at, the actor filter and grouping" $ do
       let r = consoleRequest user key (utc 2026 12 1 0 0 0) Nothing
       requestPath r @?= "/v1/organizations/analytics/cost"
       requestQuery r @?= [("starting_at", "2026-12-01T00:00:00Z"), ("actor_ids[]", mine), ("group_by[]", "actor"), ("limit", "100")]
       requestHeaders r
-        @?= [ ("x-api-key", key), ("anthropic-version", "2026-10-21"), ("user-agent", "nokori-meter/1.0.0")
+        @?= [ ("x-api-key", key), ("anthropic-version", "2026-10-21"), ("user-agent", "nokori-meter/1.0.1")
             , ("accept", "application/json"), ("anthropic-beta", "analytics-usage-cost-2026-08-24") ]
       assertBool "no ending_at" (not (any ((== "ending_at") . fst) (requestQuery r)))
   , testCase "console: the start sent at the month, leap-February and year boundaries" $

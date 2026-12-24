@@ -8,7 +8,7 @@ import package
 from common import TARGETS, Refused, sha256_bytes
 from fake_github import FakeGitHub
 
-COMMIT, OTHER, TAG = "a" * 40, "b" * 40, "v1.0.0"
+COMMIT, OTHER, TAG = "a" * 40, "b" * 40, "v1.0.1"
 NAMES = sorted([package.asset_name(TAG, t) for t in TARGETS] + ["SHA256SUMS"])
 
 
@@ -61,7 +61,7 @@ class Tag(Case):
         self.hub.tags["d" * 40] = {"type": "tree", "sha": COMMIT}
         self.hub.refs[TAG] = {"type": "tag", "sha": "d" * 40}
         self.refused("names a tree", self.api.commit, TAG)
-        for tag in ("1.0.0", "v1.0", "v1.0.0-rc1", "v1.0.0/../v2", "", "v1.0.0\n"):
+        for tag in ("1.0.1", "v1.0", "v1.0.1-rc1", "v1.0.1/../v2", "", "v1.0.1\n"):
             with self.subTest(tag):
                 self.refused("not a release tag", self.api.commit, tag)
 
@@ -82,10 +82,10 @@ class Draft(Case):
         for n in range(230):
             self.hub.release("v0.%d.0" % n, draft=False)
         self.hub.release(TAG)
-        self.refused("2 releases for v1.0.0", self.api.draft, TAG, COMMIT)
+        self.refused("2 releases for v1.0.1", self.api.draft, TAG, COMMIT)
 
     def test_refuses_none(self):
-        self.refused("0 releases for v1.0.0", self.api.draft, TAG, COMMIT)
+        self.refused("0 releases for v1.0.1", self.api.draft, TAG, COMMIT)
 
     def test_a_failed_page_is_not_the_end_of_the_list(self):
         self.hub.release(TAG)
@@ -122,11 +122,11 @@ class Attach(Case):
     def attach(self):
         self.api.attach(TAG, COMMIT, self.id, self.bundle, say=lambda _: None)
 
-    def test_sends_the_five_files_once_and_reads_them_back(self):
+    def test_sends_each_file_once_and_reads_them_back(self):
         self.attach()
         self.assertEqual(sorted(a["name"] for a in self.release["assets"]), NAMES)
-        self.assertEqual(len(self.posts()), 5)
-        self.assertEqual(sum(1 for m, p, _t in self.hub.log if p.startswith("/storage/")), 5)
+        self.assertEqual(len(self.posts()), 4)
+        self.assertEqual(sum(1 for m, p, _t in self.hub.log if p.startswith("/storage/")), 4)
         self.assertTrue(self.release["draft"])
 
     def test_the_token_does_not_follow_a_redirect(self):
@@ -138,7 +138,7 @@ class Attach(Case):
         def published(): self.release["draft"] = False
         def moved(): self.hub.tag(TAG, OTHER)
         def filled(): self.hub.asset(self.release, "SHA256SUMS", b"x")
-        def renamed(): self.release["tag_name"] = "v1.0.1"
+        def renamed(): self.release["tag_name"] = "v1.0.2"
         def changed(): self.write(NAMES[1], b"other")
         def extra(): self.write("more", b"")
         def fewer(): os.remove(os.path.join(self.bundle, NAMES[2]))

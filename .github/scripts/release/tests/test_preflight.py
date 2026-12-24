@@ -10,13 +10,13 @@ from common import Refused
 HEAD, TAGGED, OTHER, KEPT = "a" * 40, "b" * 40, "c" * 40, "d" * 64
 REAL = "shichirouji21/nokori-meter"
 NOTHING = dict(event="workflow_dispatch", repository=REAL, ref="refs/heads/main", sha=HEAD, default_branch="main", pr_sha="", pr_repo="", action="", tag="", source="", tooling="", manifest="", release_id="", request="", waive_age=False)
-ATTACH = dict(action="build-and-attach", tag="v1.0.0", source=TAGGED, tooling=HEAD, release_id="123")
-VERIFY = dict(action="verify-published", tag="v1.0.0", source=TAGGED, tooling=HEAD, manifest=KEPT)
+ATTACH = dict(action="build-and-attach", tag="v1.0.1", source=TAGGED, tooling=HEAD, release_id="123")
+VERIFY = dict(action="verify-published", tag="v1.0.1", source=TAGGED, tooling=HEAD, manifest=KEPT)
 PULL = dict(event="pull_request", ref="refs/pull/2/merge", pr_sha=OTHER, pr_repo="somebody/nokori-meter")
 
 
 class Decide(unittest.TestCase):
-    def decide(self, *changes, tags={"v1.0.0": TAGGED}):
+    def decide(self, *changes, tags={"v1.0.1": TAGGED}):
         given = dict(NOTHING)
         for c in changes:
             given.update(c)
@@ -52,14 +52,14 @@ class Decide(unittest.TestCase):
         self.assertEqual((d["mode"], d["state"], d["source_sha"], d["source_repo"], d["tooling_sha"], d["tooling_repo"]), ("build", "candidate", OTHER, "somebody/nokori-meter", OTHER, "somebody/nokori-meter"))
 
     def test_a_pull_request_cannot_ask_for_more(self):
-        for more in (dict(action="build-and-attach"), dict(tag="v1.0.0"), dict(manifest=KEPT), dict(release_id="1"), dict(waive_age=True), dict(pr_sha=""), dict(pr_sha="main"), dict(pr_repo="")):
+        for more in (dict(action="build-and-attach"), dict(tag="v1.0.1"), dict(manifest=KEPT), dict(release_id="1"), dict(waive_age=True), dict(pr_sha=""), dict(pr_sha="main"), dict(pr_repo="")):
             with self.subTest(more), self.assertRaises(Refused):
                 self.decide(PULL, more)
 
     def test_build(self):
         d = self.decide(dict(action="build", ref="refs/heads/some-branch"))
         self.assertEqual((d["mode"], d["state"], d["source_sha"], d["tooling_sha"]), ("build", "candidate", HEAD, HEAD))
-        d = self.decide(dict(action="build", tag="v1.0.0"))
+        d = self.decide(dict(action="build", tag="v1.0.1"))
         self.assertEqual((d["state"], d["source_sha"], d["tooling_sha"]), ("tagged", TAGGED, HEAD))
 
     def test_attach_and_verify(self):
@@ -70,8 +70,8 @@ class Decide(unittest.TestCase):
 
     def test_refuses_other_places_and_commits(self):
         for base in (ATTACH, VERIFY):
-            for more in (dict(ref="refs/heads/other"), dict(ref="refs/tags/v1.0.0"), dict(ref="refs/heads/main2"), dict(source=OTHER), dict(source=""), dict(source=TAGGED[:12]), dict(tooling=OTHER),
-                         dict(tooling=""), dict(tag=""), dict(tag="v1.0.1"), dict(tag="1.0.0"), dict(tag="v1.0"), dict(tag="v1.0.0-rc1"), dict(tag="main"), dict(event="push"), dict(event="schedule"), dict(event="pull_request_target")):
+            for more in (dict(ref="refs/heads/other"), dict(ref="refs/tags/v1.0.1"), dict(ref="refs/heads/main2"), dict(source=OTHER), dict(source=""), dict(source=TAGGED[:12]), dict(tooling=OTHER),
+                         dict(tooling=""), dict(tag=""), dict(tag="v1.0.2"), dict(tag="1.0.1"), dict(tag="v1.0"), dict(tag="v1.0.1-rc1"), dict(tag="main"), dict(event="push"), dict(event="schedule"), dict(event="pull_request_target")):
                 with self.subTest(action=base["action"], more=more), self.assertRaises(Refused):
                     self.decide(base, more)
 
@@ -149,13 +149,13 @@ class Versions(unittest.TestCase):
 
 
 class Notes(unittest.TestCase):
-    TEXT = "# Changelog\n\n## Unreleased\n\n## 1.0.0\n\nFirst.\n\n### Added\n\n- x\n\n## 0.1.0\n\nOld.\n"
+    TEXT = "# Changelog\n\n## Unreleased\n\n## 1.0.1\n\nFirst.\n\n### Added\n\n- x\n\n## 0.1.0\n\nOld.\n"
 
     def test_takes_one_section(self):
-        self.assertEqual(preflight.changelog_section(self.TEXT, "1.0.0"), "First.\n\n### Added\n\n- x\n")
+        self.assertEqual(preflight.changelog_section(self.TEXT, "1.0.1"), "First.\n\n### Added\n\n- x\n")
 
     def test_refuses_a_section_that_is_missing_empty_or_there_twice(self):
-        for text, version in ((self.TEXT, "1.0.1"), (self.TEXT, "1.0"), (self.TEXT, "Unreleased"), (self.TEXT + "## 1.0.0\n\nx\n", "1.0.0"), (self.TEXT.replace("## 1.0.0", "## 1.0.0 (unreleased)"), "1.0.0")):
+        for text, version in ((self.TEXT, "1.0.2"), (self.TEXT, "1.0"), (self.TEXT, "Unreleased"), (self.TEXT + "## 1.0.1\n\nx\n", "1.0.1"), (self.TEXT.replace("## 1.0.1", "## 1.0.1 (unreleased)"), "1.0.1")):
             with self.subTest(version), self.assertRaises(Refused):
                 preflight.changelog_section(text, version)
 

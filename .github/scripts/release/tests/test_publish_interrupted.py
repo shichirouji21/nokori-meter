@@ -190,7 +190,7 @@ class Answers(Case):
 
     def test_an_answer_that_cannot_be_read_or_is_about_something_else(self):
         self.up_to("tag")
-        other = self.w.hub.release("v0.9.0", name="Nokori Meter v1.0.0", body="First.")
+        other = self.w.hub.release("v0.9.0", name="Nokori Meter v1.0.1", body="First.")
         for body in (b"no JSON", b"[1]", b'{"id": 999999}', b'{"id": "x"}', b'{"more": 1}', json.dumps(other).encode()):
             with self.subTest(body[:20]):
                 self.answered(201, body)
@@ -198,7 +198,7 @@ class Answers(Case):
                 self.do("abandon", "--decision", "a test")
 
     def test_only_exactly_what_was_begun_is_taken_for_it(self):
-        good = dict(name="Nokori Meter v1.0.0", body="First.", author={"login": "publisher"})
+        good = dict(name="Nokori Meter v1.0.1", body="First.", author={"login": "publisher"})
         for change in (dict(body="Second."), dict(name="Another"), dict(prerelease=True), dict(author={"login": "somebody"}), dict(draft=False)):
             with self.subTest(change):
                 self.setUp()

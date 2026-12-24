@@ -11,8 +11,7 @@
 On Linux this runs in Alpine (see package.py), as the program is linked against Alpine's C library, statically.
 WORK has a fixed place by default: two of its paths end up in the program, so another place gives other bytes.
 
-OUT receives nokori, launcher, nokori-test, the linker maps, cabal's plan, the licences that come with GHC and
-build-info.json."""
+OUT receives nokori, launcher, nokori-test, the linker maps, cabal's plan and build-info.json."""
 
 import argparse
 import glob
@@ -23,17 +22,15 @@ import shutil
 import socket
 import sys
 
-import branches
 import lock
 import pins
-from common import COMMAND, PRODUCT, Refused, fetch, host_target, read_text, require, run, sha256_file, write_json, write_text
+from common import COMMAND, PRODUCT, Refused, fetch, host_target, read_text, require, require_target, run, sha256_file, write_json, write_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = {"macos": "/private/tmp/nokori-meter-build", "linux": "/build"}
 # The objects of GHC's library ghc-bignum itself. On macOS its archive holds all of GMP besides.
 BIGNUM_OWN = {n + ".o" for n in "Backend BigNat GMP Integer Native Natural Primitives Selected WordArray gmp_wrappers".split()}
-TRIPLE = {"macos-arm64": "aarch64-apple-darwin", "macos-x64": "x86_64-apple-darwin",
-          "linux-arm64": "aarch64-unknown-linux-musl", "linux-x64": "x86_64-unknown-linux-musl"}
+TRIPLE = {"macos-arm64": "aarch64-apple-darwin", "linux-arm64": "aarch64-unknown-linux-musl", "linux-x64": "x86_64-unknown-linux-musl"}
 IDENTIFIER = "io.github.shichirouji21.nokori-meter"
 # In WORK: whose it is, so that nobody removes the directory of another build.
 OWNER = "owner"
@@ -81,8 +78,6 @@ class Build:
     def __init__(self, target, downloads, work):
         self.target, self.downloads, self.work = target, os.path.abspath(downloads), work
         self.macos = target.startswith("macos-")
-        # Apple's linker may lose the offset of a branch of one byte, which only this target has (branches.py).
-        self.intel_mac = target == "macos-x64"
         self.log = os.path.join(work, "build.log")
         self.gmp = os.path.join(work, "gmp")
         self.source = os.path.join(work, "source")
@@ -104,12 +99,8 @@ class Build:
         require(len(top) == 1, "%s has %d top entries" % (os.path.basename(archive), len(top)))
         return os.path.join(into, top[0])
 
-    def compiler(self, out):
+    def compiler(self):
         tree = self.unpack(os.path.join(self.downloads, asset(pins.GHC[self.target])), "ghc")
-        for text in glob.glob(os.path.join(tree, "share/doc/*/*/LICENSE")):
-            package = os.path.basename(os.path.dirname(text))
-            os.makedirs(os.path.join(out, "ghc-licences"), exist_ok=True)
-            shutil.copy(text, os.path.join(out, "ghc-licences", package))
         shutil.rmtree(os.path.join(tree, "doc"), ignore_errors=True)
         self.run("./configure", "--prefix=" + os.path.join(self.work, "ghc"), cwd=tree)
         self.run("make", "install", cwd=tree)
@@ -136,14 +127,13 @@ class Build:
         require(set(members()) == BIGNUM_OWN, "GMP's objects are still in ghc-bignum's archive")
 
     def big_numbers(self, archive, name):
-        """GMP for any CPU of the architecture, static, installed in WORK/gmp. For Intel Macs it is built from C alone,
-        by its own option: its assembly has two branches that Apple's linker may link wrongly."""
+        """GMP for any CPU of the architecture, static, installed in WORK/gmp."""
         tree = self.unpack(archive, name)
         shutil.rmtree(self.gmp, ignore_errors=True)
         compiler = "/usr/bin/clang" if self.macos else "gcc"
         triple = TRIPLE[self.target]
         self.run("./configure", "--prefix=" + self.gmp, "--build=" + triple, "--host=" + triple, "--disable-shared", "--enable-static",
-                 "--with-pic", "CC=%s -std=gnu17" % compiler, *(["--disable-assembly"] if self.intel_mac else []), cwd=tree)
+                 "--with-pic", "CC=%s -std=gnu17" % compiler, cwd=tree)
         jobs = "-j%d" % (os.cpu_count() or 2)
         self.run("make", jobs, cwd=tree)
         self.run("make", jobs, "check", cwd=tree)
@@ -166,7 +156,6 @@ class Build:
         self.run(*cabal, "exe:nokori", cwd=self.source)
         link_map = os.path.join(maps, "link.map" if self.macos else COMMAND + ".map")
         shutil.copy(link_map, os.path.join(out, "nokori.map"))
-        self.look_at_branches(link_map)
         if tests:
             self.run(*cabal, "all", cwd=self.source)
         with open(plan, encoding="utf-8") as f:
@@ -184,28 +173,11 @@ class Build:
         file = os.path.join(out, "launcher")
         source = os.path.join(HERE, "launcher.c")
         flags = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-o", file, source]
-        if self.intel_mac:
-            # In two steps, so that the object is still there to be looked at; in tmp, where the inventory knows our objects.
-            object_file = os.path.join(self.env["TMPDIR"], "launcher.o")
-            self.run("/usr/bin/clang", *flags[:-3], "-c", "-o", object_file, source)
-            self.run("/usr/bin/clang", "-o", file, object_file, "-Wl,-map,%s/launcher.map" % out)
-            self.look_at_branches(os.path.join(out, "launcher.map"))
-        elif self.macos:
+        if self.macos:
             self.run("/usr/bin/clang", *flags, "-Wl,-map,%s/launcher.map" % out)
         else:
             self.run("gcc", "-static", *flags, "-Wl,-Map=%s/launcher.map" % out)
         self.finish(file, "launcher")
-
-    def look_at_branches(self, link_map):
-        """Ends the build when the linker was given a branch that it may link wrongly."""
-        if not self.intel_mac:
-            return
-        with open(link_map, encoding="utf-8", errors="replace") as f:
-            looked, files = branches.check(f.read())
-        said = "%s: no branch of one byte in the %d objects of %d files that were linked" % (os.path.basename(link_map), looked, files)
-        print(said)
-        with open(self.log, "a", encoding="utf-8") as f:
-            f.write(said + "\n")
 
     def finish(self, file, part):
         os.chmod(file, 0o755)
@@ -280,7 +252,7 @@ def steps(b, source, out, gmp, no_network, again):
         os.mkdir(os.path.join(b.work, name))
     shutil.copytree(os.path.join(b.downloads, "packages"), os.path.join(b.work, "packages"))
     b.run("tar", "-xf", source, "-C", b.source, "--strip-components=1")
-    b.compiler(out)
+    b.compiler()
     b.big_numbers(gmp or os.path.join(b.downloads, pins.GMP_SOURCE), "gmp")
     b.program("program", out, tests=True)
     b.launcher(out)
@@ -308,8 +280,7 @@ def main():
     ap.add_argument("--no-network", action="store_true")
     a = ap.parse_args()
     try:
-        target = a.target or host_target()
-        require(target in pins.GHC, "no such target: %s" % target)
+        target = require_target(a.target or host_target())
         if a.command == "acquire":
             return acquire(target, a.downloads)
         require(a.out and a.source, "build needs --source and --out")

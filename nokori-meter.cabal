@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               nokori-meter
-version:            1.0.0
+version:            1.0.1
 synopsis:           Remaining AI quota and personal spend for Codex, GitHub Copilot and Claude
 description:
   Nokori Meter (executable @nokori@) reports the usage windows, quotas and

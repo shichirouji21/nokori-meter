@@ -119,7 +119,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("mode == 'verify-published'", self.jobs["verify"])
         self.assertNotIn("verify-published", self.jobs["build"])
 
-    def test_all_four_targets_in_both_matrices(self):
+    def test_every_target_in_both_matrices(self):
         for name in ("build", "verify"):
             self.assertEqual(sorted(re.findall(r"- \{ target: (\S+), runner: \S+ \}", self.jobs[name])), sorted(TARGETS))
 
@@ -180,8 +180,8 @@ class Steps(unittest.TestCase):
             for name in ("output", "summary", "called"):
                 write_text(os.path.join(d, name), "")
             env = {"PATH": self.bin + ":/usr/bin:/bin", "CALLED": d + "/called", "FAILS": fails, "WRONG": wrong, "GITHUB_OUTPUT": d + "/output", "GITHUB_STEP_SUMMARY": d + "/summary", "RUNNER_TEMP": d, "GITHUB_RUN_ATTEMPT": "1",
-                   "GITHUB_REPOSITORY": "o/r", "SCRIPTS": "tooling/scripts", "GITHUB_SHA": self.ONE, "SOURCE_SHA": self.ONE, "TOOLING_SHA": self.ONE, "TARGET": "macos-arm64", "MANIFEST": self.MANIFEST, "RELEASE_ID": "101", "TAG": "v1.0.0",
-                   "STATE": "tagged", "THIS_RUN": "{}", "INPUT_TAG": "v1.0.0"}
+                   "GITHUB_REPOSITORY": "o/r", "SCRIPTS": "tooling/scripts", "GITHUB_SHA": self.ONE, "SOURCE_SHA": self.ONE, "TOOLING_SHA": self.ONE, "TARGET": "macos-arm64", "MANIFEST": self.MANIFEST, "RELEASE_ID": "101", "TAG": "v1.0.1",
+                   "STATE": "tagged", "THIS_RUN": "{}", "INPUT_TAG": "v1.0.1"}
             script = os.path.join(d, "step.sh")
             write_text(script, shell)
             p = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", script], cwd=d, env=dict(env, **values), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

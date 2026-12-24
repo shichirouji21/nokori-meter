@@ -7,7 +7,7 @@ import platform as _platform
 import subprocess
 import time
 
-TARGETS = ("linux-arm64", "linux-x64", "macos-arm64", "macos-x64")
+TARGETS = ("linux-arm64", "linux-x64", "macos-arm64")
 COMMAND = "nokori"
 PRODUCT = "nokori-meter"
 
@@ -48,12 +48,19 @@ def write_json(path, value):
     write_text(path, json.dumps(value, indent=2, sort_keys=True) + "\n")
 
 
+def require_target(target):
+    """A release has archives for exactly TARGETS."""
+    require(target != "macos-x64", "nokori has no archive for Macs with an Intel processor from v1.0.1 on; the one of v1.0.0 stays on the releases page and is not supported")
+    require(target in TARGETS, "no such target: %s" % target)
+    return target
+
+
 def host_target():
     systems = {"Darwin": "macos", "Linux": "linux"}
     cpus = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}
     system, cpu = _platform.system(), _platform.machine()
     require(system in systems and cpu in cpus, "no release target for %s on %s" % (system, cpu))
-    return "%s-%s" % (systems[system], cpus[cpu])
+    return require_target("%s-%s" % (systems[system], cpus[cpu]))
 
 
 def run(argv, env=None, cwd=None, log=None):

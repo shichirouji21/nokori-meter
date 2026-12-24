@@ -21,7 +21,7 @@ import test_collect
 from common import TARGETS, Refused, write_text
 from fake_github import FakeGitHub
 
-REPO, TAG = "o/rehearsal", "v1.0.0"
+REPO, TAG = "o/rehearsal", "v1.0.1"
 # No setting of whoever runs this counts, not from a file and not from the environment.
 GIT = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0", "GIT_ALLOW_PROTOCOL": "file"}
 BY = ("--authorization", "the owner, today")
@@ -51,7 +51,7 @@ class World:
         git("init", "-q", "-b", "main", cwd=self.clone)
         git("config", "user.name", "Tag Ger", cwd=self.clone)
         git("config", "user.email", "tagger@invalid", cwd=self.clone)
-        write_text(self.clone + "/CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n## 1.0.0\n\nFirst.\n")
+        write_text(self.clone + "/CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n## 1.0.1\n\nFirst.\n")
         self.commit = self.another("one")
         git("clone", "-q", "--bare", self.clone, self.elsewhere)
         git("remote", "add", "origin", self.elsewhere, cwd=self.clone)

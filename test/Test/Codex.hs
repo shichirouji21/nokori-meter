@@ -155,7 +155,7 @@ withFake scenario act = withSystemTempDirectory "codex" $ \dir -> do
 
 exactMessages :: BS.ByteString
 exactMessages =
-  "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nokori-meter\",\"version\":\"1.0.0\"}}}\n{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/rateLimits/read\"}\n"
+  "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nokori-meter\",\"version\":\"1.0.1\"}}}\n{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/rateLimits/read\"}\n"
 
 exchangeTests :: [TestTree]
 exchangeTests =
@@ -207,7 +207,7 @@ exchangeTests =
         r <- fetchCodex (redirect dir "missing-codex" [] (realProcesses reg fast)) [] (pure at)
         r @?= Failed FailUnavailable ReasonNotInstalled
   , testCase "the client info carries the package version" $
-      take 1 clientMessages @?= [BC.pack "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nokori-meter\",\"version\":\"1.0.0\"}}}\n"]
+      take 1 clientMessages @?= [BC.pack "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nokori-meter\",\"version\":\"1.0.1\"}}}\n"]
   ]
   where
     -- the 15 s production limit, shortened for the test
