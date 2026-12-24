@@ -465,7 +465,8 @@ def abandon(r, remote, a):
     file = "given-up-%d.txt" % (len(given_up) + 1)
     write_text(os.path.join(r.dir, file), inventory + "\n")
     r.note(open=None, abandoned=given_up + [dict(begun, ended=now(), decision=a.decision.strip(), seen=seen, inventory=file)])
-    return "given up: the write %r of %s. It is looked for before every step. Doing it anew is a new write with its own authorization" % (begun["what"], begun["at"])
+    after = "Without a tag that names it, it has no effect if it still comes" if begun["what"] == "tag object" else "It is looked for before each write"
+    return "given up: the write %r of %s. %s. Doing it anew is a new write with its own authorization" % (begun["what"], begun["at"], after)
 
 
 # ------------------------------------------------------------------ steps

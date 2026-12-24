@@ -125,6 +125,8 @@ Besides the vendors' clients, nothing else has to be installed. The program uses
 | macOS, Apple Silicon and Intel | macOS 15 | macOS 12 to 14, and later ones: the executables are built for 12 or later |
 | Linux, ARM64 and x86-64 | Alpine 3.23, Debian 10 and Ubuntu 16.04, in containers on Ubuntu 24.04 | other distributions |
 
+Install the archive for the CPU of your Mac. The Intel archive is not tested on Apple silicon, where Rosetta would have to translate it.
+
 These tests use stand-ins for the vendors' clients and no real account. [Limits](limits.md) says what was seen with real ones.
 
 The macOS executables are signed ad hoc and not notarized. Downloads with `curl` and with mise, as above, are tested. A browser marks its downloads as quarantined, and macOS may then refuse to run them; downloading with a browser is not tested.

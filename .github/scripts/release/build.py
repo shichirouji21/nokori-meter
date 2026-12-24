@@ -23,6 +23,7 @@ import shutil
 import socket
 import sys
 
+import branches
 import lock
 import pins
 from common import COMMAND, PRODUCT, Refused, fetch, host_target, read_text, require, run, sha256_file, write_json, write_text
@@ -80,6 +81,8 @@ class Build:
     def __init__(self, target, downloads, work):
         self.target, self.downloads, self.work = target, os.path.abspath(downloads), work
         self.macos = target.startswith("macos-")
+        # Apple's linker may lose the offset of a branch of one byte, which only this target has (branches.py).
+        self.intel_mac = target == "macos-x64"
         self.log = os.path.join(work, "build.log")
         self.gmp = os.path.join(work, "gmp")
         self.source = os.path.join(work, "source")
@@ -133,13 +136,14 @@ class Build:
         require(set(members()) == BIGNUM_OWN, "GMP's objects are still in ghc-bignum's archive")
 
     def big_numbers(self, archive, name):
-        """GMP for any CPU of the architecture, static, installed in WORK/gmp."""
+        """GMP for any CPU of the architecture, static, installed in WORK/gmp. For Intel Macs it is built from C alone,
+        by its own option: its assembly has two branches that Apple's linker may link wrongly."""
         tree = self.unpack(archive, name)
         shutil.rmtree(self.gmp, ignore_errors=True)
         compiler = "/usr/bin/clang" if self.macos else "gcc"
         triple = TRIPLE[self.target]
         self.run("./configure", "--prefix=" + self.gmp, "--build=" + triple, "--host=" + triple, "--disable-shared", "--enable-static",
-                 "--with-pic", "CC=%s -std=gnu17" % compiler, cwd=tree)
+                 "--with-pic", "CC=%s -std=gnu17" % compiler, *(["--disable-assembly"] if self.intel_mac else []), cwd=tree)
         jobs = "-j%d" % (os.cpu_count() or 2)
         self.run("make", jobs, cwd=tree)
         self.run("make", jobs, "check", cwd=tree)
@@ -162,6 +166,7 @@ class Build:
         self.run(*cabal, "exe:nokori", cwd=self.source)
         link_map = os.path.join(maps, "link.map" if self.macos else COMMAND + ".map")
         shutil.copy(link_map, os.path.join(out, "nokori.map"))
+        self.look_at_branches(link_map)
         if tests:
             self.run(*cabal, "all", cwd=self.source)
         with open(plan, encoding="utf-8") as f:
@@ -179,11 +184,28 @@ class Build:
         file = os.path.join(out, "launcher")
         source = os.path.join(HERE, "launcher.c")
         flags = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-o", file, source]
-        if self.macos:
+        if self.intel_mac:
+            # In two steps, so that the object is still there to be looked at.
+            object_file = os.path.join(self.work, "launcher.o")
+            self.run("/usr/bin/clang", *flags[:-3], "-c", "-o", object_file, source)
+            self.run("/usr/bin/clang", "-o", file, object_file, "-Wl,-map,%s/launcher.map" % out)
+            self.look_at_branches(os.path.join(out, "launcher.map"))
+        elif self.macos:
             self.run("/usr/bin/clang", *flags, "-Wl,-map,%s/launcher.map" % out)
         else:
             self.run("gcc", "-static", *flags, "-Wl,-Map=%s/launcher.map" % out)
         self.finish(file, "launcher")
+
+    def look_at_branches(self, link_map):
+        """Ends the build when the linker was given a branch that it may link wrongly."""
+        if not self.intel_mac:
+            return
+        with open(link_map, encoding="utf-8", errors="replace") as f:
+            looked, files = branches.check(f.read())
+        said = "%s: no branch of one byte in the %d objects of %d files that were linked" % (os.path.basename(link_map), looked, files)
+        print(said)
+        with open(self.log, "a", encoding="utf-8") as f:
+            f.write(said + "\n")
 
     def finish(self, file, part):
         os.chmod(file, 0o755)

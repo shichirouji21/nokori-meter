@@ -176,6 +176,8 @@ python3 .github/scripts/release/publish.py abandon --record "$RECORD" --decision
 
 The record keeps what was given up, the decision and what GitHub showed. It does not repeat the write: that is a new step with its own authorization. From then on, the comparison before each write also looks for the abandoned one. If that has come after all, `publish.py` goes no further with this record. Stop and ask the owner.
 
+One abandoned write is not looked for: the tag object, the first of the two writes of `tag`. Until a tag names it, it does not appear among the tags of the repository, and it changes nothing if it arrives late. The tag itself, `refs/tags/v1.0.0`, is looked for before each write.
+
 When GitHub answers that it refuses a write (a status from 400 to 499, except 408), nothing was written and nothing stays open. Remove the cause and do the step again, if the authorization covers that.
 
 ### Before the publication

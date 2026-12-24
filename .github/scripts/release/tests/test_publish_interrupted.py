@@ -122,6 +122,16 @@ class Interrupted(Case):
                 self.refuses(name, *more, says=says)
                 self.refuses("check", says=says)
 
+    def test_a_given_up_tag_object_that_comes_late_changes_nothing(self):
+        self.up_to("begin")
+        self.interrupt("tag", (), "tag object", ("POST", "git/tags"), "the request is held")
+        self.given_up("tag object")
+        self.w.hub.arrive()
+        self.do("check")
+        self.do("tag")
+        self.assertEqual((list(self.w.hub.refs), self.w.hub.refs[TAG]["sha"]), ([TAG], self.w.held("tag object")["sha"]))
+        self.do("check")
+
     def test_a_given_up_run_that_comes_after_its_replacement(self):
         self.up_to("draft")
         self.interrupt("build", (), "run", DISPATCH, "the request is held")

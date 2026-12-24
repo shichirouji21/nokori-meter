@@ -54,6 +54,9 @@ def project_file(packages, target, gmp_prefix, link_map_dir):
     else:
         # GHC's archive had its own GMP removed (build.py): this one is the only one left.
         options = ["-optl%s/lib/libgmp.a" % gmp_prefix, "-optl-Wl,-map,%s/link.map" % link_map_dir]
+        if target == "macos-x64":
+            # branches.py looks at every linked object, and GHC would remove its temporary ones before.
+            options.append("-keep-tmp-files")
         static = []
     lines += ["package %s" % PRODUCT, "  ghc-options: %s" % " ".join(options)] + static
     return "\n".join(lines) + "\n"
