@@ -190,8 +190,9 @@ def upstream(kind, fetched, directory):
     return kind(fetched, os.path.join(directory, "packages"), os.path.join(directory, pins.GMP_SOURCE))
 
 
-def unlicensed(target):
-    """What is known about code whose origin states no licence. The owner decided to say this and no more."""
+def origins(target):
+    """What is known about code whose origin states no licence, or another one than the package that distributes it. The
+    owner decided to say this and no more. Each archive speaks of what its own program has."""
     intel = target == "linux-x64"
     return """## Code whose origin states no licence
 
@@ -203,6 +204,15 @@ The package crypton, from which nokori has its cryptography, contains code that 
   licence. The project SlowAES names Laurent Haan as the author of the C code there.
 %s
 crypton distributes %s under its own licence, BSD-3-Clause, which is `haskell/crypton-1.0.6/LICENSE`.
+
+## Code whose origin names another licence
+
+GHC's library bytestring has the file `cbits/itoa.c`, which writes whole numbers. Its head says
+"inspired by: http://www.jb.man.ac.uk/~slowe/cpp/itoa.html". That page, as archived on 2010-03-12
+(https://web.archive.org/web/20100312021317/http://www.jb.man.ac.uk/~slowe/cpp/itoa.html), shows the routine with the
+words "Written by Luk\u00e1s Chmela" and "Released under GPLv3." An earlier repository of the author of bytestring's builder,
+https://github.com/meiersi/system-io-write, has the same notice in its `cbits/itoa.c`. bytestring distributes the file
+under its own licence, BSD-3-Clause, which is `ghc/bytestring-0.12.2.0/LICENSE`.
 """ % ("two origins that state no licence" if intel else "an origin that states no licence",
        """- Its function `gfmul_pclmuldq` (`cbits/aes/x86ni.c`) follows figure 5 of Intel's paper 323640, "Intel Carry-Less
   Multiplication Instruction and its Usage for Computing the GCM Mode". The paper grants no licence.
@@ -251,7 +261,7 @@ is publicsuffixlist by Myles C. Maxfield, `works/publicsuffixlist/LICENSE`.
 `../share/nokori-meter/ca-bundle.crt` is Mozilla's list of root certificates as curl extracts it, unchanged, under the
 Mozilla Public License 2.0 (`mozilla-ca-certificates/LICENSE`). There is no other source of it here, because the file is
 text that can be read and changed as it is, and it names its licence and the file of Mozilla that it was made from.
-""" % (COMMAND, version, target, PRODUCT, pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, unlicensed(target))
+""" % (COMMAND, version, target, PRODUCT, pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, origins(target))
 
 
 def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downloads, out, source_archive):
@@ -268,8 +278,7 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
             link_map = f.read()
         observed[part] = inventory.observe(link_map, macos, work, plan)
         if part == "nokori":
-            # Evidence only: with it anybody can see whether the object of a work is in the program.
-            write_text(os.path.join(out, "observed-objects.tsv"), inventory.observed_table(inventory.linked_objects(link_map, macos, work, plan)))
+            write_text(os.path.join(out, "observed-objects.tsv"), inventory.objects_table(link_map, macos, work, plan))
             inventory.check_absent(link_map, macos, work, plan)
         write_text(os.path.join(out, "observed-%s.tsv" % part), inventory.observed_table(observed[part]))
     inventory.check_observed(observed["nokori"], target, hackage, pins.GHC_LIBRARIES)

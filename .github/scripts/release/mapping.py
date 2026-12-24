@@ -13,8 +13,9 @@ import pins
 Work = collections.namedtuple("Work", "name version licence on what texts remark cabal place")
 Work.__new__.__defaults__ = ("", None, None)
 
-# Words that the owner decided on. They say what is known and not that it is enough.
+# Words that the owner decided on. They say what is known, and neither that it is enough nor that it is not.
 NO_LICENCE = "no licence stated by the origin; distributed by crypton under BSD-3-Clause"
+ITOA_LICENCE = "its origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause"
 _NOT_NAMED = "the package does not name this origin; a comparison showed the same statements in the same order"
 
 WORKS = (
@@ -35,6 +36,8 @@ WORKS = (
          "the page as archived on 2007-12-25; NOTICE.md says what is known", place="haskell/crypton-1.0.6"),
     Work("intel-gfmul", "in crypton-1.0.6", NO_LICENCE, "linux-x64", "gfmul_pclmuldq in the package crypton (cbits/aes/x86ni.c), after figure 5 of Intel's paper 323640", {},
          "only in programs for x86-64; NOTICE.md says what is known", place="haskell/crypton-1.0.6"),
+    Work("itoa-0.4", "in bytestring-0.12.2.0", ITOA_LICENCE, "all", "the writing of whole numbers in GHC's library bytestring (cbits/itoa.c), inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html", {},
+         "the page as archived on 2010-03-12; NOTICE.md says what is known", place="ghc/bytestring-0.12.2.0"),
     Work("hoehrmann-utf8", "second form", "MIT", "all", "the two tables of Bjoern Hoehrmann's UTF-8 decoder in GHC's library text (Data.Text.Internal.Encoding.Utf8), and the decoder in the package streaming-commons (cbits/text-helper.c)",
          {"LICENSE": "hoehrmann-LICENSE"}, "Apache Flink's copy of the licence section of http://bjoern.hoehrmann.de/utf-8/decoder/dfa/; the code of the second form there carries a line for 2008-2010, which NOTICES-IN-SOURCE.txt of streaming-commons has"),
     Work("time-zone-database", "2025a", "public domain", "all", "IANA's time zones, as tables in the package tzdata", {"LICENSE": "tz-LICENSE"}),
@@ -103,6 +106,7 @@ ASKS = {
     "BSD-4-Clause-UC": "the copyright line and the terms", "MIT": "the copyright line and the terms", "ISC": "the copyright line and the terms", "NCSA": "the copyright line and the terms",
     "Unicode-3.0": "the copyright line and the terms", "Zlib": "nothing for a program; the text is there all the same", "Apache-2.0": "the licence, and the NOTICE file where there is one",
     NO_LICENCE: "not known: the origin grants nothing in writing; the terms of the package that distributes it are there",
+    ITOA_LICENCE: "not judged here; the owner decided to say what is known",
     "public domain": "nothing; the statement is there", "CC0-1.0": "nothing; the text is there",
     "MPL-2.0": "the licence, where the source is, and no limit on anybody's rights in it: NOTICE.md and the source itself",
     "LGPL-3.0-or-later or GPL-2.0-or-later": "the licences, the source, and a way to relink: RELINKING.md", "GPL-3.0-or-later WITH GCC-exception-3.1": "nothing for a program that a compiler made; both texts are there",
@@ -110,7 +114,8 @@ ASKS = {
 
 # Works found in a linked library but not in the program, so that no archive has their texts: the terms of some are not
 # stated. Every build looks for `objects` in the linker's map, and the check of an archive looks for `witnesses` in the
-# program. A hit ends either; then the terms have to be found, or the owner has to be asked.
+# program. A hit ends either; then the terms have to be found, or the owner has to be asked. Without `objects` the linker may
+# take the object: it holds other code as well, or the linker strips the routine afterwards. Then only the program can tell.
 Absent = collections.namedtuple("Absent", "what component objects witnesses")
 ABSENT = {
     "simdutf": Absent("a C++ library in GHC's text, which GHC's own build leaves out", "text", r"(simdutf|Simd)\S*\.o", (b"simdutf",)),
@@ -122,6 +127,7 @@ ABSENT = {
     "whirlpool": Absent("Whirlpool in crypton, by Paulo S.L.M. Barreto and Vincent Rijmen, whose file grants nothing", "crypton", r"crypton_whirlpool\.o", (bytes.fromhex("d83078c0186018182646af05238c2323"),)),
     "bcrypt-pbkdf": Absent("Crypto.KDF.BCryptPBKDF in crypton, by its own words a port of OpenBSD's function", "crypton", r"BCryptPBKDF\.o", (b"Crypto.KDF.BCryptPBKDF",)),
     "prim-ref": Absent("Data.Primitive.PrimVar in primitive, after a library of Edward Kmett that is not published under that name", "primitive", r"PrimVar\.o", (b"Data.Primitive.PrimVar",)),
+    "macfuse-procfs": Absent("the report of a process's memory for macOS in GHC's runtime system (rts/ReportMemoryMap.c), inspired by a file of MacFUSE that is under the GPL", "rts", None, (b"%8zuK %c%c%c/%c%c%c",)),
     "c2hs-loader": Absent("System.Posix.DynamicLinker in GHC's unix, derived from a module of c2hs", "unix", r"(DynamicLinker|Prim|Module)\.o", (b"System.Posix.DynamicLinker",)),
 }
 

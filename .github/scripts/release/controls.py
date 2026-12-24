@@ -197,7 +197,7 @@ class Producer(inventory.Upstream):
 SUFFIXES = ("publicsuffixlist", "public-suffix-list")
 
 
-def notice_faults():
+def notice_faults(target):
     """(name, how, what the refusal says). `how` gets the Notices of the good archive and a copy of its tree, plants the
     fault and runs the check that has to see it."""
     lic = "licenses/"
@@ -314,8 +314,10 @@ def notice_faults():
             ("no row of %s in the mapping, but an answer" % name, without_row(name), "names the work %s, which has no row" % name),
             ("no row and no answer of %s" % name, without_row_and_answer(name), {"publicsuffixlist": "publicsuffixlist/ (dirs) has no answer", "public-suffix-list": "DataStructure.hs (data) has no answer"}[name]),
             ("no row of %s in the archive" % name, put("COMPONENTS.tsv", lines(lambda l, n=name.encode(): not l.startswith(n + b"\t"))), "the program has the table of public suffixes inside, and COMPONENTS.tsv has no " + name)]
+    for w in mapping.WORKS:
+        if w.place and w.on in ("all", target.split("-")[0], target):
+            faults.append(("no row of %s in the archive" % w.name, put("COMPONENTS.tsv", lines(lambda l, n=w.name.encode(): not l.startswith(n + b"\t"))), "COMPONENTS.tsv has no " + w.name))
     return faults + [
-        ("no row of the tutorial's AES in the archive", put("COMPONENTS.tsv", lines(lambda l: not l.startswith(b"aes-tutorial\t"))), "COMPONENTS.tsv has no aes-tutorial"),
         ("another word about the tutorial's AES", put("COMPONENTS.tsv", lambda good, data: data.replace(b"no licence stated by the origin; ", b"", 1)), "for the licence; its source gives 'no licence stated by the origin"),
         ("no source of the suffix list", gone(listed), listed + " is not there"),
         ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)), "licenses/NOTICE.md does not have the words"),
@@ -340,7 +342,7 @@ def run_notice_faults(good, scratch, expected):
     """The notice check accepts the good tree and refuses each fault with its own reason."""
     COMPILER[0] = expected.evidence.text("ghc:LICENSE")
     expected.check(good)
-    for name, how, reason in notice_faults():
+    for name, how, reason in notice_faults(expected.target):
         tree = os.path.join(scratch, "tree")
         shutil.rmtree(tree, ignore_errors=True)
         shutil.copytree(good, tree, symlinks=True)
@@ -360,7 +362,7 @@ def forgotten(target):
 
 
 def names(target):
-    return [n for n, _change, _reason in planted(target)] + [n for n, _how, _reason in notice_faults()] + [n for n, _path in forgotten(target)]
+    return [n for n, _change, _reason in planted(target)] + [n for n, _how, _reason in notice_faults(target)] + [n for n, _path in forgotten(target)]
 
 
 def run_forgotten(good, scratch, target):
@@ -401,7 +403,7 @@ def run_controls(good, scratch, target, check, expected):
             raise Refused("control %r was accepted" % name)
         done.append(name)
     run_notice_faults(good, scratch, expected)
-    done += [n for n, _how, _reason in notice_faults()]
+    done += [n for n, _how, _reason in notice_faults(target)]
     shutil.rmtree(os.path.join(scratch, "tree"), ignore_errors=True)
     run_forgotten(good, scratch, target)
     done += [n for n, _path in forgotten(target)]

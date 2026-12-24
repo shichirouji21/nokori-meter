@@ -65,7 +65,7 @@ FROM = re.compile(r"\b((taken|copied|adapted|adopted|borrowed|stolen|lifted|port
                   r"|\bcop(y|ies) of (the |a )?[\w@'\"<.-]+ (module|package|library|code|function|implementation)\b|\bcopy[- ]?(and[- ])?paste|\bcredits? (to|goes)\b|stackoverflow\.com|stack-overflow"
                   r"|https?://[^\s]*/(blob|raw|src)/[^\s]*\.(c|cc|cpp|h|hpp|go|py|rs|js|java|hs)\b"
                   r"|original(ly)? (author|code|source|implementation|written|developed)\b|(is|are|was|were|code|originally|algorithm|module|implementation|author:?) (written|contributed) by\b"
-                  r"|courtesy of\b|inspired (by|from|on) (the )?(code|implementation|http|source))", re.I)
+                  r"|courtesy of\b|\binspired (by|from|on)\b|\bbased (up)?on:? (the )?<?https?:)", re.I)
 NAMES = re.compile(r"(\bSPDX-License|\bGNU (Lesser |Library )?General Public|\bL?GPL\b|\bApache License|\bMozilla Public|\bMPL[- ]?[12]|\bMIT[- ](style )?licen[cs]e|\bBSD[- ]?(style|[234][- ]clause|licen[cs]e)"
                    r"|\bpublic[- ]domain|\bCC0\b|creative ?commons|\bISC licen[cs]e|\bUnicode(,)? (Inc|licen[cs]e|terms)|\bBoost Software|Permission is hereby granted|Permission to use, copy|Redistribution and use in source)", re.I)
 HOLDER = re.compile(r"(?:copyright|\(c\)|©)[^\n]*", re.I)

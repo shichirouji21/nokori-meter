@@ -143,8 +143,10 @@ lead	hackage/base16-bytestring-1.0.2.0	Data/ByteString/Base16/Internal.hs	1	own	
 lead	hackage/basement-0.0.16	Basement/String/CaseMapping.hs	2	work:unicode-character-database	case mappings of Unicode 10.0.0
 lead	hackage/basement-0.0.16	Basement/UTF8/Table.hs	1	own	the length of a UTF-8 sequence for each first byte
 lead	hackage/basement-0.0.16	cbits/	1	own	small functions on memory, without another holder
+lead	hackage/bifunctors-5.6.3	src/Data/Bifunctor/TH.hs	1	own	a remark on an issue of GHC
 lead	hackage/bifunctors-5.6.3	src/Data/Bifunctor/TH/Internal.hs	1	component:rts-1.0.2	three list functions of GHC, under the compiler's licence, which is shipped for the runtime system
 lead	hackage/blaze-builder-0.4.4.1	Blaze/ByteString/Builder.hs	1	component:bytestring-0.12.2.0	one function of Data.ByteString.Lazy; the rest is a history of the package
+lead	hackage/character-ps-0.1	src/Data/**.hs	3	own	the names follow those of Unicode and PostScript
 lead	hackage/cborg-0.2.10.0	src/Codec/CBOR/Magic.hs	1	own	a case from another module of the same package
 lead	hackage/cborg-0.2.10.0	src/Codec/CBOR/Read.hs	1	own	one case for each first byte of CBOR
 lead	hackage/cereal-0.5.8.3	src/Data/Serialize/Put.hs	1	component:blaze-builder-0.4.4.1	packChunks
@@ -190,7 +192,7 @@ lead	hackage/happy-lib-2.2	backend-lalr/src/Happy/Backend/LALR/ProduceCode.lhs	1
 lead	hackage/happy-lib-2.2	data/GLR_Lib.hs	1	aside	the template of another kind of parser than toml-parser has
 lead	hackage/happy-lib-2.2	frontend/src/Happy/Frontend/**.hs	2	aside	parsers inside the generator, made by happy itself
 lead	hackage/hashable-1.5.1.0	cbits-*/**	3	own	a few lines that ask the system for a random number
-lead	hackage/hashable-1.5.1.0	src/Data/**.hs	6	own	the package's own licence under its other name, and a remark on SipHash
+lead	hackage/hashable-1.5.1.0	src/Data/**.hs	7	own	the package's own licence under its other name, and remarks on SipHash and xxHash
 lead	hackage/hashable-1.5.1.0	xxHash-0.8.3/xxhash.h	3	work:xxHash	the same file as in GHC's runtime system; its part after Google's highwayhash is for POWER processors only
 lead	hackage/hourglass-0.2.12	cbits/**	2	own	calls of the system's clock; an answer on a web page is named for a missing one
 lead	hackage/http-client-0.7.19	./	1	own	the package's own directory beside publicsuffixlist/
@@ -232,6 +234,7 @@ lead	hackage/tls-2.1.8	Network/TLS/**.hs	3	own	remarks on the protocol
 lead	hackage/toml-parser-2.0.2.0	src/Toml/Schema/Generic.hs	1	own	a remark on an instance
 lead	hackage/transformers-compat-0.7.2	**	12	component:transformers-0.6.1.1	modules of newer versions of transformers, for older ones
 lead	hackage/tzdata-0.2.20250115.0	Data/Time/Zones/DB.hs	1	work:time-zone-database	the compiled zones as strings
+lead	hackage/unicode-data-0.6.0	lib/Unicode/Char.hs	1	component:ghc-internal-9.1003.0	one function after showIntAtBase, under GHC's licence
 lead	hackage/unicode-data-0.6.0	lib/Unicode/Internal/Char/**.hs	39	work:unicode-character-database	tables of Unicode 15.1.0
 lead	hackage/unicode-transforms-0.4.0.1	Data/Unicode/Types.hs	1	own	documentation after that of text-icu
 lead	hackage/unix-time-0.4.17	cbits/**	4	terms	strftime and strptime of FreeBSD and illumos and a function of KTH, each with its terms in the file
@@ -259,6 +262,7 @@ lead	ghc/bytestring-0.12.2.0	Data/ByteString/Builder/RealFloat/*.hs	2	own	Lawren
 lead	ghc/bytestring-0.12.2.0	cbits/	1	own	C of the library's authors, without another holder
 lead	ghc/bytestring-0.12.2.0	cbits/aarch64/	1	terms	Koz Ross's UTF-8 check, with its BSD terms in the file
 lead	ghc/bytestring-0.12.2.0	cbits/aligned-static-hs-data.c	1	own	tables of digits and of powers of five
+lead	ghc/bytestring-0.12.2.0	cbits/itoa.c	1	work:itoa-0.4	the numbers are written as on the page that the file names, whose version 0.4 is under the GPL
 lead	ghc/bytestring-0.12.2.0	cbits/is-valid-utf8.c	2	work:cai-utf8	Koz Ross's file, whose terms are in the extract, with the tables and the plain form of Yibo Cai's code
 lead	ghc/containers-0.7	src/Data/Containers/ListUtils.hs	1	own	a remark on fusion
 lead	ghc/containers-0.7	src/Data/IntMap/Internal.hs	1	work:lens	alterF
@@ -273,6 +277,7 @@ lead	ghc/ghc-internal-9.1003.0	cbits/	1	own	C of the GHC team; md5.c has an answ
 lead	ghc/ghc-internal-9.1003.0	cbits/md5.c	2	work:md5-plumb	MD5 by Colin Plumb
 lead	ghc/ghc-internal-9.1003.0	include/*.h	2	own	by the authors of the foreign function interface; and a remark
 lead	ghc/ghc-internal-9.1003.0	jsbits/	1	aside	for the JavaScript backend
+lead	ghc/ghc-internal-9.1003.0	jsbits/base.js	1	aside	for the JavaScript backend
 lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Control/Concurrent/MVar.hs	1	own	an example in the documentation
 lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Data/Functor/Identity.hs	1	own	by Andy Gill, under the library's licence
 lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Data/Functor/Utils.hs	1	component:transformers-0.6.1.1	the state monad behind mapAccumL
@@ -297,7 +302,7 @@ lead	ghc/ghc-internal-9.1003.0	src/GHC/Internal/Unicode/**.hs	11	work:unicode-ch
 lead	ghc/ghc-internal-9.1003.0	tools/ucd2haskell/**	2	work:unicode-data-ghc	the generator of those tables, from unicode-data
 lead	ghc/ghc-prim-0.12.0	GHC/Classes.hs	1	own	a remark on a division
 lead	ghc/ghc-prim-0.12.0	cbits/	1	own	C of the GHC team
-lead	ghc/mtl-2.3.1	Control/Monad/**.hs	5	own	by Michael Weber and others, who are named, under the library's licence; and examples from a paper
+lead	ghc/mtl-2.3.1	Control/Monad/**.hs	21	own	by Michael Weber and others, who are named, under the library's licence; after a paper of Mark P. Jones that each module names, and examples from it
 lead	ghc/os-string-2.0.7	System/OsString/Encoding/Internal.hs	1	component:base-4.20.2.0	the encoding of Windows, from base
 lead	ghc/parsec-3.1.18.0	src/Text/Parsec/Error.hs	1	own	a remark on a message
 lead	ghc/process-1.6.26.1	cbits/posix/**	2	own	by the University of Glasgow and Ben Gamari, under the library's licence
@@ -310,6 +315,7 @@ lead	ghc/rts-1.0.2	Hpc.c	2	own	by Galois Connections, who are named; one call of
 lead	ghc/rts-1.0.2	Interpreter.c	2	own	from another file of the runtime system
 lead	ghc/rts-1.0.2	LinkerInternals.h	1	own	a remark on symbols
 lead	ghc/rts-1.0.2	PathUtils.c	1	own	a remark on a cast
+lead	ghc/rts-1.0.2	ReportMemoryMap.c	1	absent:macfuse-procfs	the branch for macOS follows procfs.cc of MacFUSE, which is under the GPL
 lead	ghc/rts-1.0.2	RtsFlags.c	1	own	the help of the runtime options
 lead	ghc/rts-1.0.2	RtsUtils.c	1	work:musl-strndup	stgStrndup
 lead	ghc/rts-1.0.2	Stats.c	2	own	the text of the statistics
@@ -377,8 +383,9 @@ lead	ghc/libffi	src/sparc/**	1	aside	for another processor
 lead	ghc/libffi	src/x86/unix64.S	1	terms	holders beside libffi's, with libffi's terms in the file
 lead	gmp	*.m4	2	own	builds GMP
 lead	gmp	gmp-impl.h	1	own	a test for alloca after Autoconf's; and an algorithm of GMP's authors
-lead	gmp	mpn/**	16	own	written for GMP by its contributors, who gave it to the Free Software Foundation; remarks and algorithms after papers
-lead	gmp	mpz/*.c	2	own	remarks on functions
+lead	gmp	printf/repl-vsnprintf.c	1	own	after a file of GNU's libiberty, which has the same holder
+lead	gmp	mpn/**	17	own	written for GMP by its contributors, who gave it to the Free Software Foundation; remarks and algorithms after papers
+lead	gmp	mpz/*.c	3	own	remarks on functions, and an idea
 lead	own/src/Nokori/Model.hs	src/Nokori/Model.hs	1	own	the words that nokori prints
 lead	own/src/Nokori/Token.hs	src/Nokori/Token.hs	1	own	a remark on names
 lead	ghc/base-4.20.2.0	src/GHC/Generics.hs	1	own	documentation of the module

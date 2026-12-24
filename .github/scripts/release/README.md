@@ -45,6 +45,7 @@ This runs on the runner that built an archive, and again for all three in the co
 - A person can be wrong. An answer that calls a lead the package's own work, when it is not, passes every check. That happened: `half` has no word about OpenEXR, from which its two conversions come.
 - Therefore the C files without another holder were compared once, for v1.0.1, with 59 files that such code is often taken from: OpenEXR, Mbed TLS, LibTomCrypt, OpenSSL, Linux, FreeBSD and OpenBSD, libsodium, tiny-AES-c, tiny_sha3, poly1305-donna, scrypt, fastpbkdf2, cyb70289/utf8, NumPy, CPython and libgcc among them. It shows OpenEXR in `half`, Saarinen's Keccak and Bernstein's ChaCha in `crypton`, and Yibo Cai's code in `bytestring`. This comparison is no part of a build or a check. A new package or version has not been compared.
 - Two routines of `crypton` follow origins that state no licence: its portable AES a tutorial on progressive-coding.com, and `gfmul_pclmuldq`, which is only in programs for x86-64, a figure in Intel's paper 323640. The owner decided to ship them and to say so. The rows and `NOTICE.md` say what is known, and nothing more.
+- One file of GHC's `bytestring`, `cbits/itoa.c`, follows a page whose code says "Released under GPLv3". The owner decided the same for it. Whether and what that asks of a program is a legal question, and nothing here answers it.
 - Some answers are readings that a specialist might judge differently: `nubBy` and `StgPrimFloat.c` in GHC, which name the compiler HBC; three lines in `text` that count bits; GHC's `GetOpt`, which behaves like GNU's; one call of `mkdir` in the runtime system, and a function there that stands below a quoted one of glibc; and the casts of numbers in `binary` and `cereal`, which an answer on Stack Overflow describes.
 - Within one file, whether the comment of every holder was extracted rests on the search in `inventory.py`.
 - Headers of other projects that are merely included are not listed.
@@ -72,7 +73,7 @@ Every program runs in an environment made from nothing, without a network, and w
 
 "No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
 
-The build also leaves the list of all objects that the linker took from libraries, `observed-objects.tsv`. It shows whether a certain file of a package is in the program.
+The build also leaves the list of all objects that the linker took from libraries, `observed-objects.tsv`. It shows whether a certain file of a package is in the program. That the linker took an object does not mean that its code stayed. The list marks an object of which nothing stayed, by what the linker's map says that it kept.
 
 The receipt of an archive has its checksum, those of the programs inside, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes three receipts of one attempt or none. It asks each for every check that belongs to its platform, asks all three for the same tests, and makes the static checks again on the archives.
 

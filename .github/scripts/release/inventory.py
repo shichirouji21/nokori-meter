@@ -124,7 +124,24 @@ def linked_objects(map_text, macos, work, plan):
 def absent_objects(map_text, macos, work, plan):
     """The works of mapping.ABSENT that the linker did take: {name}."""
     taken = linked_objects(map_text, macos, work, plan)
-    return {name for name, absent in mapping.ABSENT.items() if any(whose == absent.component and re.fullmatch(absent.objects, member) for whose, member in taken)}
+    return {name for name, absent in mapping.ABSENT.items() if absent.objects and any(whose == absent.component and re.fullmatch(absent.objects, member) for whose, member in taken)}
+
+
+def objects_table(map_text, macos, work, plan):
+    """The objects that the linker took from libraries, as evidence of what is in the program. That an object was taken does
+    not show that its code stayed: Apple's linker strips what nothing calls, and GNU's can. Both say what they kept, by its
+    symbols or by the sections that have a place. An object of which nothing stayed is marked. When a map for Linux cannot
+    be read that far, each is marked as unknown: this is evidence and ends no build."""
+    taken = linked_objects(map_text, macos, work, plan)
+    if macos:
+        numbers = set(re.findall(r"^0x\S+[ \t]+0x\S+[ \t]+\[ *(\d+)\] ", map_text.partition("# Symbols:")[2].partition("# Dead Stripped Symbols:")[0], re.M))
+        require(numbers, "the map names no symbol")
+        lines = [m.group(0) for m in re.finditer(r"^\[ *(\d+)\] .*$", map_text.partition("# Sections:")[0], re.M) if m.group(1) in numbers]
+    else:
+        placed = re.findall(r"^ \.(?:text|rodata|data|bss)\S*\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(/\S+\.a\(\S+\))$", map_text.partition("Linker script and memory map")[2], re.M)
+        lines = [file for address, size, file in placed if int(address, 16) and int(size, 16)]
+    stayed = linked_objects("\n".join(lines), macos, work, plan) if lines else None
+    return "".join("%s\t%s\t%s\n" % (o + ("unknown" if stayed is None else "" if o in stayed else "stripped",)) for o in sorted(taken))
 
 
 def check_absent(map_text, macos, work, plan):

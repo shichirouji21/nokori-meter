@@ -79,10 +79,10 @@ class Faults(World):
         self.enter()
         good = self.good()
         for part, control in (("extract_differences", "one part less of the runtime system's extract"), ("program_differences", "no row of publicsuffixlist in the archive")):
-            faults = [f for f in controls.notice_faults() if f[0] == control]
+            faults = [f for f in controls.notice_faults("linux-x64") if f[0] == control]
             scratch = os.path.join(self.dir, part)
             os.mkdir(scratch)
-            with self.subTest(part), mock.patch.object(controls, "notice_faults", lambda: faults), mock.patch.object(notices, part, lambda *_a: []):
+            with self.subTest(part), mock.patch.object(controls, "notice_faults", lambda _target: faults), mock.patch.object(notices, part, lambda *_a: []):
                 # Another part may refuse as well, but then for another reason.
                 self.assertRegex(self.refused("control %r was " % control, controls.run_notice_faults, self.tree, scratch, good), "was accepted|was refused for another reason")
 
@@ -212,36 +212,60 @@ class Table(unittest.TestCase):
                 self.assertTrue(any(words in w for w in notices.row_differences(self.ROWS, text)))
 
 
+class Absent(unittest.TestCase):
+    """A work whose terms are in no archive is looked for in the finished program, by a text or a table of its own."""
+
+    def test_each_is_refused_when_the_program_has_it(self):
+        with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout):
+            expected = notices.expect(package.upstream(sources.Sources, fetched, tree + "/licenses/sources"), "linux-x64", "1.0.1", b"x")
+            rows = {r.component for r in expected.rows}
+            good = b"program " + expected.suffix_table + b" end"
+            self.assertEqual(notices.program_differences(good, expected, rows), [])
+            for name, absent in mapping.ABSENT.items():
+                for witness in absent.witnesses:
+                    with self.subTest(name, witness=witness):
+                        self.assertGreaterEqual(len(witness), 7)
+                        self.assertEqual(notices.program_differences(good + witness, expected, rows), ["the program has %s inside (%s), and no archive has its terms" % (name, absent.what)])
+
+    def test_a_routine_that_the_linker_may_take_and_strip_is_only_looked_for_there(self):
+        self.assertEqual({n for n, a in mapping.ABSENT.items() if not a.objects}, {"macfuse-procfs"})
+        self.assertTrue(all(a.witnesses for a in mapping.ABSENT.values()))
+
+
 class WithoutText(unittest.TestCase):
-    """A work whose origin states no licence has a row that says so and points to the text of who distributes it."""
+    """A work whose origin states no licence, or another one than its distributor. Its row has the words that the owner
+    decided on, and points to the text of who distributes it."""
 
     ROW = "no licence stated by the origin; distributed by crypton under BSD-3-Clause"
+    # By hand, from the four decisions: the words, whose text it is, and the archives whose program has the routine.
+    DECIDED = {"aes-tutorial": (ROW, "haskell/crypton-1.0.6", {"linux-x64", "linux-arm64", "macos-arm64"}, "Laurent Haan"), "intel-gfmul": (ROW, "haskell/crypton-1.0.6", {"linux-x64"}, "323640"),
+               "itoa-0.4": ("its origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause", "ghc/bytestring-0.12.2.0", {"linux-x64", "linux-arm64", "macos-arm64"}, "Released under GPLv3")}
 
-    def rows(self, target, works):
-        made = [c for c in inventory.components(target, [], ()) if c.name in works]
-        return {c.name: (c.licence, c.place) for c in made}
+    def test_each_has_the_words_of_its_decision(self):
+        self.assertEqual({w.name: (w.licence, w.place) for w in mapping.WORKS if w.place}, {n: d[:2] for n, d in self.DECIDED.items()})
+        self.assertFalse([w.name for w in mapping.WORKS if bool(w.texts) == bool(w.place)])
 
-    def test_each_has_the_words_of_the_decision_and_the_text_of_crypton(self):
-        self.assertEqual({w.name for w in mapping.WORKS if w.place}, {"aes-tutorial", "intel-gfmul"})
-        self.assertEqual({(w.licence, w.place, bool(w.texts)) for w in mapping.WORKS if w.place}, {(self.ROW, "haskell/crypton-1.0.6", False)})
-        self.assertTrue(all(w.texts for w in mapping.WORKS if not w.place))
-
-    def test_a_row_is_in_the_archives_whose_program_has_the_routine(self):
-        both = ("aes-tutorial", "intel-gfmul")
-        for target, wanted in (("linux-x64", both), ("linux-arm64", both[:1]), ("macos-arm64", both[:1])):
-            self.assertEqual(self.rows(target, both), {n: (self.ROW, "haskell/crypton-1.0.6") for n in wanted})
-            text = re.sub(r"\s+", " ", package.notice("1.0.1", target))
-            self.assertEqual(("323640" in text, "Laurent Haan" in text), (len(wanted) == 2, True))
-            self.assertEqual("323640" in str(verify.required(target)), len(wanted) == 2)
-            for said in ("complied", "in order", "defect", "allowed"):
-                self.assertNotIn(said, package.unlicensed(target))
+    def test_each_is_in_the_archives_whose_program_has_the_routine(self):
+        for target in ("linux-x64", "linux-arm64", "macos-arm64"):
+            text, words = re.sub(r"\s+", " ", package.notice("1.0.1", target)), str(verify.required(target))
+            rows = {c.name: (c.licence, c.place) for c in inventory.components(target, [], ())}
+            faults = [name for name, _how, _reason in controls.notice_faults(target)]
+            for name, (licence, place, targets, said) in self.DECIDED.items():
+                with self.subTest(target=target, name=name):
+                    there = target in targets
+                    self.assertEqual(rows.get(name), (licence, place) if there else None)
+                    self.assertEqual((said in text, "no row of %s in the archive" % name in faults), (there, there))
+                    if name != "aes-tutorial":
+                        self.assertEqual(said in words, there)
+            for said in ("complied", "in order", "defect", "allowed", "violat", "infring", "permitted"):
+                self.assertNotIn(said, package.origins(target))
 
     def test_the_verifier_reads_the_rows_and_the_target_by_itself(self):
         with tempfile.TemporaryDirectory() as d, upstream.world(d) as (fetched, tree, checkout):
             held = os.path.join(tree, "licenses")
             for target, there in (("linux-x64", True), ("linux-arm64", False)):
                 expected = notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), target, "1.0.1", b"x")
-                self.assertEqual([r.component for r in expected.rows if r.licence == self.ROW], ["aes-tutorial"] + ["intel-gfmul"] * there)
+                self.assertEqual([r.component for r in expected.rows if r.component in self.DECIDED], ["aes-tutorial"] + ["intel-gfmul"] * there + ["itoa-0.4"])
             for place in ("", "haskell/other-1.0"):
                 with mock.patch.object(mapping, "WORKS", tuple(w._replace(place=place) if w.place else w for w in mapping.WORKS)), self.assertRaises(Refused):
                     notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), "linux-x64", "1.0.1", b"x")

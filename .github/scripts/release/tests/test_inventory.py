@@ -92,7 +92,7 @@ class Absent(unittest.TestCase):
         return inventory.absent_objects(text, macos, D, self.plan(macos))
 
     def test_each_is_seen_in_the_maps_of_both_linkers(self):
-        self.assertEqual(set(self.OBJECTS), set(mapping.ABSENT))
+        self.assertEqual(set(self.OBJECTS), {n for n, a in mapping.ABSENT.items() if a.objects})
         for name, o in self.OBJECTS.items():
             for text, macos in self.maps(self.FINE[0], o):
                 with self.subTest(name, macos=macos):
@@ -103,8 +103,24 @@ class Absent(unittest.TestCase):
 
     def test_the_objects_are_listed_with_their_component(self):
         for text, macos in self.maps(("text", "Validate.o"), ("crypton", "Box.o"), ("crypton-x509", "Box.o")):
-            found = inventory.linked_objects(text, macos, D, self.plan(macos))
-            self.assertEqual(inventory.observed_table(found), "crypton\tBox.o\ncrypton-x509\tBox.o\ntext\tValidate.o\n")
+            table = lambda more: inventory.objects_table(text + more, macos, D, self.plan(macos))
+            wanted = "crypton\tBox.o\t%s\ncrypton-x509\tBox.o\t%s\ntext\tValidate.o\t%s\n"
+            # Something of the first and the third object stayed, and nothing of the second.
+            if macos:
+                self.assertEqual(table("# Symbols:\n# Address\tSize    \tFile  Name\n0x100000000\t0x00000010\t[  1] _f\n0x100000010\t0x00000010\t[  3] _g\n# Dead Stripped Symbols:\n<<dead>>\t0x00000010\t[  2] _h\n"), wanted % ("stripped", "", ""))
+            else:
+                first, second, third = ("%s(%s)" % (self.path(n, False), o) for n, o in (("text", "Validate.o"), ("crypton", "Box.o"), ("crypton-x509", "Box.o")))
+                # As GNU ld writes it: a long name has the rest on the next line; a section without a place or a size did not stay.
+                placed = " .text          0x0000000000401b60      0x5c5 %s\n .rodata.str1.1\n                0x0000000000501000       0x1c %s\n" % (first, third)
+                gone = " .text          0x0000000000000000      0x120 %s\n .data          0x0000000000601000        0x0 %s\n .comment       0x0000000000000010       0x2b %s\n" % ((second,) * 3)
+                self.assertEqual(table(placed + gone), wanted % ("stripped", "", ""))
+                self.assertEqual(table(gone), wanted % (("unknown",) * 3))
+                self.assertEqual(table(""), wanted % (("unknown",) * 3))
+
+    def test_a_map_for_macos_without_its_symbols_gives_no_list(self):
+        text, macos = self.maps(("text", "Validate.o"))[0]
+        with self.assertRaises(Refused):
+            inventory.objects_table(text, macos, D, self.plan(macos))
 
     def test_their_neighbours_are_fine(self):
         for text, macos in self.maps(*self.FINE):
