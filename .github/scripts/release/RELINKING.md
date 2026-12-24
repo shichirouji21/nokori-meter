@@ -60,3 +60,6 @@ docker run --rm -v "$PWD:/relink" -w /relink @ALPINE_IMAGE@ sh -euc '
 
 `out/nokori` is the relinked program. Put it in the place of `libexec/nokori-meter/nokori` in your copy of the archive;
 nothing checks or refuses a changed program. On macOS the build signs it ad hoc, which needs no account or key.
+
+On macOS the build leaves its working directory, `/private/tmp/nokori-meter-build`, for you to look at. Another build
+does not start while it is there, so remove it first.

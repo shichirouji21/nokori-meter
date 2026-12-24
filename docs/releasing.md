@@ -142,7 +142,7 @@ By hand and with a version, a command installs this release or the check has fai
 
 A program that mise chose instead of this release is not run.
 
-mise 2026.12.16 holds a release back for 24 hours by default. It does not report this value when nothing is set, so `pins.py` has it, with its source. A value that mise does report counts instead. When mise names another limit in a refusal, the check fails.
+mise 2026.12.16 holds a release back for 24 hours by default. It does not report this value when nothing is set, so `pins.py` has it, with its source. That number is the default that mise documents, not a measurement of what it does. A value that mise reports counts instead, and when mise names another limit in a refusal, the check fails.
 
 `verdict` ends in one of four ways:
 
@@ -267,7 +267,7 @@ This looks again at what was not good, and only at that. It only reads:
 python3 .github/scripts/release/publish.py settle --record "$RECORD"
 ```
 
-GitHub may need some time for the latest release. If the line is still there after some minutes, show the output of `status` to the owner and wait for the decision. A commit that came to `main` during the publication does not go away. The owner has to know whose it was, and the line stays.
+GitHub may need some time for the latest release. If the line is still there after some minutes, show the output of `status` to the owner and wait for the decision. When a commit came to `main` during the publication, the line stays, and the owner has to know whose commit it was.
 
 ### When the scripts were corrected
 
