@@ -208,7 +208,8 @@ When GitHub answers that it refuses a write (a status from 400 to 499, except 40
 
 | What happened | What to do |
 | --- | --- |
-| A runner was lost, or a download host did not answer, and the log says so | Keep the log. With the owner's authorization use `rerun`, then `wait` and `keep`. It runs all jobs again, because archives of different attempts are not collected together. |
+| A runner was lost, or a download host did not answer, and the log says so | Keep the log. With the owner's authorization use `rerun`, then `wait` and `keep`. It runs all jobs again, because archives of different attempts are not collected together. See first whether the host answers again. |
+| A build or `collect` ends with `no address served` and a checksum | Each build and `collect` fetch the sources of the notices from raw.githubusercontent.com, hackage.haskell.org and downloads.haskell.org. `curl ended with` and a number means that the host did not answer: this is the case above. `it answered with other content` is not a failed download. Leave the draft unpublished and show the owner the address and the checksum. |
 | GitHub limits requests (403 or 429, "rate limit") | Wait until the time that `gh api rate_limit` gives. If `status` shows no open write, use the same command again. |
 | A test or a check failed | Do not run it again to get a pass. Leave the draft unpublished and report the failure with its evidence. |
 | `attach` stopped part of the way | `status` lists what the draft holds. Do not send files again and do not delete any. The workflow does not complete a draft that has some of the files; the owner decides how to go on. |

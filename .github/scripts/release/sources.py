@@ -11,6 +11,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import json
 import lzma
 import os
 import re
@@ -20,7 +21,7 @@ import zlib
 
 import lock
 import pins
-from common import Refused, fetch, require, sha256_bytes
+from common import Refused, fetch, read_text, require, sha256_bytes
 
 LIBFFI = "libffi-tarballs/libffi-3.4.6.tar.gz"
 
@@ -31,8 +32,16 @@ def git_blob(data):
 
 
 def fetch_all(into):
+    """Puts every source of the notices into a directory. A refusal says whether its address did not answer or answered
+    with something else, because only the first is a reason to try again later."""
+    ledger = os.path.join(into, "acquisitions.jsonl")
     for source in pins.NOTICE_SOURCES.values():
-        fetch((source.url,), source.sha256, os.path.join(into, source.file), os.path.join(into, "acquisitions.jsonl"))
+        try:
+            fetch((source.url,), source.sha256, os.path.join(into, source.file), ledger)
+        except Refused as e:
+            tried = [t for t in map(json.loads, read_text(ledger).splitlines()) if t["url"] == source.url] if os.path.exists(ledger) else []
+            how = ["curl ended with %d" % t["curl"] if t["curl"] else "it answered with other content, %s" % t["sha256"] for t in tried]
+            raise Refused("%s. %s: %s" % (e, source.url, "; ".join(how) or "not tried"))
 
 
 def plain(data):

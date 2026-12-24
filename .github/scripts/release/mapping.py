@@ -50,7 +50,7 @@ WORKS = (
     Work("lens", "in containers-0.7", "BSD2", "all", "alterF of Data.IntMap in GHC's library containers, from the package lens", {"LICENSE": "hackage/indexed-traversable-0.1.4:LICENSE"},
          "the text of lens 5.2.3 (lens-5.2.3.tar.gz on Hackage, SHA-256 df1e8ca8dd89d884994e0c80761a972088326fa43ed5d47c01b14abb710b994d), byte for byte; indexed-traversable was split off from it", "hackage/indexed-traversable-0.1.4:indexed-traversable.cabal"),
     Work("filepath-1.4.2.2", "1.4.2.2", "BSD3", "all", "an older filepath inside GHC's library template-haskell (vendored-filepath/)", {"LICENSE": "filepath:LICENSE"}, cabal="filepath:filepath.cabal"),
-    Work("musl-strndup", "in ghc-9.10.3", "MIT", "all", "one function in GHC's runtime system (rts/RtsUtils.c), from the C library musl", {"COPYRIGHT": "musl:COPYRIGHT"}),
+    Work("musl-strndup", "in ghc-9.10.3", "MIT", "all", "one function in GHC's runtime system (rts/RtsUtils.c), from the C library musl", {"COPYRIGHT": "musl-COPYRIGHT"}),
     Work("bspack", "in memory-0.18.0", "BSD3", "all", "Data.ByteArray.Pack in the package memory, by Nicolas Di Prima", {"LICENSE": "bspack:LICENSE"}, cabal="bspack:bspack.cabal"),
     Work("blaze-builder-enumerator", "in streaming-commons-0.2.3.1", "BSD3", "all", "Data.Streaming.ByteString.Builder in the package streaming-commons", {"LICENSE": "blaze-builder-enumerator:LICENSE"}, cabal="blaze-builder-enumerator:blaze-builder-enumerator.cabal"),
     Work("th-desugar", "in th-abstraction-0.7.2.0", "BSD3", "all", "a part of Language.Haskell.TH.Datatype in the package th-abstraction", {"LICENSE": "th-desugar:LICENSE"}, cabal="th-desugar:th-desugar.cabal"),
@@ -65,7 +65,7 @@ WORKS = (
     Work("llvm-elf-relocations", "in ghc-9.10.3", "NCSA", "linux", "the numbers of ELF relocations in GHC's runtime system", {"LICENSE": "ghc:rts/linker/ELFRelocs/LICENSE-LLVM.TXT"}),
     Work("libffi", "3.4.6", "MIT", "linux", "the foreign function library that GHC's Linux distributions link into the runtime system", {"LICENSE": "libffi:LICENSE"}),
     Work("dlmalloc", "in libffi-3.4.6", "public domain", "linux", "the memory allocator in libffi, by Doug Lea", {"LICENSE": "libffi:src/dlmalloc.c:2-5"}),
-    Work("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "linux", "the C library, as Alpine builds it", {"COPYRIGHT": "musl:COPYRIGHT"}),
+    Work("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "linux", "the C library, as Alpine builds it", {"COPYRIGHT": "musl-COPYRIGHT"}),
     Work("gcc-runtime", pins.ALPINE_REVIEWED["gcc"], "GPL-3.0-or-later WITH GCC-exception-3.1", "linux", "the C compiler's runtime library",
          {"COPYING.RUNTIME": "GCC-exception-3.1", "COPYING3": "gmp:COPYINGv3"}),
 )

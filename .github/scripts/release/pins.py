@@ -96,9 +96,10 @@ NOTICE_SOURCES = {
     # GHC's source; the checksum is that of upstream's SHA256SUMS
     "ghc": NoticeSource("ghc-9.10.3-src.tar.xz", _GHC + "ghc-9.10.3-src.tar.xz",
         "d266864b9e0b7b741abe8c9d6a790d7c01c21cf43a1419839119255878ebc59a", None),
-    # musl, as Alpine's package builds it
-    "musl": NoticeSource("musl-1.2.5.tar.gz", "https://musl.libc.org/releases/musl-1.2.5.tar.gz",
-        "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4", None),
+    # musl at the commit of its tag v1.2.5, a mirror. The file was compared byte for byte with the one in the release archive musl-1.2.5.tar.gz
+    # (SHA-256 a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4) of musl.libc.org, a server that does not always answer
+    "musl-COPYRIGHT": NoticeSource("musl-COPYRIGHT", _RAW + "ifduyue/musl/0784374d561435f7c787a555aeab8ede699ed298/COPYRIGHT",
+        "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af", "c1628e9ac84f927fe791124ec172fb61c760bb9b"),
     # packages that others copied code from, on Hackage
     "singletons": NoticeSource("singletons-2.0.1.tar.gz", "https://hackage.haskell.org/package/singletons-2.0.1/singletons-2.0.1.tar.gz",
         "fd149d3da367eebe81728a7a61389f18bb18b3cddd611b7aed6c0b265110ba41", None),

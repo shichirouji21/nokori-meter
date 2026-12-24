@@ -1,3 +1,4 @@
+import functools
 import gzip
 import hashlib
 import lzma
@@ -8,13 +9,14 @@ import unittest
 import urllib.parse
 from unittest import mock
 
+import common
 import inventory
 import lock
 import mapping
 import pins
 import sources
 import upstream
-from common import Refused, sha256_bytes
+from common import Refused, sha256_bytes, write_text
 
 
 class Members(unittest.TestCase):
@@ -107,10 +109,46 @@ class Identity(unittest.TestCase):
         self.refused("is not the file of its commit", "text")
 
 
+class Fetching(unittest.TestCase):
+    """A refusal says whether an address did not answer, which is a reason to try again, or gave something else."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.into, self.bin = d.name + "/into", d.name + "/bin"
+        os.mkdir(self.bin)
+        self.source = pins.NoticeSource("text", "https://example.invalid/text", sha256_bytes(b"right"), None)
+
+    def fetch(self, script):
+        write_text(self.bin + "/curl", "#!/bin/sh\n%s\n" % script)
+        os.chmod(self.bin + "/curl", 0o755)
+        with mock.patch.object(pins, "NOTICE_SOURCES", {"text": self.source}), mock.patch.dict(os.environ, PATH=self.bin + ":/usr/bin:/bin"), \
+                mock.patch.object(sources, "fetch", functools.partial(common.fetch, sleep=lambda _s: None)):
+            sources.fetch_all(self.into)
+
+    def refused(self, script):
+        with self.assertRaises(Refused) as e:
+            self.fetch(script)
+        return str(e.exception)
+
+    # curl's last arguments are: -o FILE ADDRESS
+    ANSWER = 'while [ "$1" != -o ]; do shift; done; printf %%s %s > "$2"'
+
+    def test_no_answer_is_told_from_other_content(self):
+        self.assertTrue(self.refused("exit 28").endswith("https://example.invalid/text: curl ended with 28; curl ended with 28; curl ended with 28"))
+        self.assertTrue(self.refused(self.ANSWER % "wrong").endswith("; it answered with other content, " + sha256_bytes(b"wrong")))
+
+    def test_a_good_answer_is_kept_and_not_asked_for_again(self):
+        self.fetch(self.ANSWER % "right")
+        self.fetch("exit 1")
+        with open(self.into + "/text", "rb") as f:
+            self.assertEqual(f.read(), b"right")
+
+
 class Pins(unittest.TestCase):
     def test_from_where_the_texts_of_others_come(self):
         # A host is added on purpose: every build and the collecting job depend on each of them.
-        self.assertEqual({urllib.parse.urlsplit(s.url).hostname for s in pins.NOTICE_SOURCES.values()}, {"downloads.haskell.org", "hackage.haskell.org", "raw.githubusercontent.com", "musl.libc.org"})
+        self.assertEqual({urllib.parse.urlsplit(s.url).hostname for s in pins.NOTICE_SOURCES.values()}, {"downloads.haskell.org", "hackage.haskell.org", "raw.githubusercontent.com"})
 
     def test_each_is_pinned_whole(self):
         for key, s in pins.NOTICE_SOURCES.items():
