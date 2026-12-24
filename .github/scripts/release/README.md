@@ -73,6 +73,8 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 
 Every program runs in an environment made from nothing, without a network, and with nokori's Keychain access switched off. On Linux the archive runs in Alpine 3.23, Debian 10 and Ubuntu 16.04. Which certificates the program uses is seen without a server: with usable ones it says `network_error`, since there is no network, and with unusable ones `tls_trust_unavailable`.
 
+Not every guard has a test among the script tests. Those of `verify.py` that need a real program or a whole archive (its system and CPU, libraries, signature, modes, the checksums of the sources and of the build record) are seen refusing by the planted faults, in every build. One guard is seen by neither: the number of the certificates, which only the checksum of the whole file holds.
+
 "No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
 
 The build also leaves the list of all objects that the linker took from libraries, `observed-objects.tsv`. It shows whether a certain file of a package is in the program. That the linker took an object does not mean that its code stayed. The list marks an object of which nothing stayed, by what the linker's map says that it kept.
