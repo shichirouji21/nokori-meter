@@ -16,6 +16,7 @@ def one(name):
     sys.path[:0] = [HERE, os.path.join(HERE, "tests")]
     result = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromName(name))
     print(json.dumps([result.testsRun, len(result.failures), len(result.errors), len(result.skipped)]))
+    return 0 if result.wasSuccessful() else 1
 
 
 def main():

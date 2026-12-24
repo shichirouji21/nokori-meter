@@ -65,37 +65,57 @@ class Apple(unittest.TestCase):
 class Absent(unittest.TestCase):
     """Works whose terms are in no archive. A map that names one of their objects ends the packaging, in both forms."""
 
-    OBJECTS = {"simdutf": "libHStext-2.1.3-c55a.a(simdutf.o)", "mime-table": "libHSmime-types-0.1.2.2-LJ5.a(Mime.o)", "c2hs-loader": "libHSunix-2.8.7.0-1f.a(DynamicLinker.o)", "prim-ref": "libHSprimitive-0.9.1.0-x.a(PrimVar.o)",
-               "blowfish": "libHScrypton-1.0.6-x.a(Box.o)", "des": "libHScrypton-1.0.6-x.a(TripleDES.o)", "twofish": "libHScrypton-1.0.6-x.a(Twofish.o)"}
-    FINE = ("libHStext-2.1.3-c55a.a(Validate.o)", "libHScrypton-1.0.6-x.a(Primitive.o)", "libHScrypton-x509-1.7.7-x.a(Box.o)", "libHSprimitive-0.9.1.0-x.a(MutVar.o)", "libHSunix-2.8.7.0-1f.a(Files.o)")
+    # Where the libraries are, as in the maps of real builds. For macOS cabal takes the vowels out of a package's name, so
+    # the name of a file says nothing there; cabal's plan does.
+    GHCS = D + "/ghc/lib/ghc-9.10.3/lib/x-ghc-9.10.3/%s/libHS%s.a"
+    STORE = D + "/cabal/store/ghc-9.10.3-fe9c/%s/lib/libHS%s.a"
+    UNITS = {"crypton": ("1.0.6", "cryptn-1.0.6-006e2e60", "crypton-1.0.6-" + "0a" * 32), "crypton-x509": ("1.7.7", "cryptn-x509-1.7.7-e9c15e07", "crypton-x509-1.7.7-" + "0b" * 32),
+             "primitive": ("0.9.1.0", "prmtv-0.9.1.0-48f6446c", "primitive-0.9.1.0-" + "0c" * 32), "mime-types": ("0.1.2.2", "mm-typs-0.1.2.2-1d2c3b4a", "mime-types-0.1.2.2-" + "0d" * 32)}
+    LIBRARIES = {"text": "text-2.1.3-c55a", "unix": "unix-2.8.7.0-f012"}
+    OBJECTS = {"simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o")}
+    FINE = (("text", "Validate.o"), ("crypton", "Primitive.o"), ("crypton-x509", "Box.o"), ("primitive", "MutVar.o"), ("unix", "Files.o"))
+
+    def path(self, name, macos):
+        unit = self.LIBRARIES.get(name) or self.UNITS[name][1 if macos else 2]
+        return (self.GHCS if name in self.LIBRARIES else self.STORE) % (unit, unit)
+
+    def plan(self, macos):
+        return {"install-plan": [{"id": u[1 if macos else 2], "pkg-name": n, "pkg-version": u[0]} for n, u in self.UNITS.items()]}
 
     def maps(self, *objects):
         """The same objects in the maps of the two linkers, one with and one without Apple's number before the member."""
-        paths = [D + "/ghc/lib/" + o for o in objects]
-        return ((apple(*paths), True), (apple(*(p.replace(".a(", ".a[12](") for p in paths)), True), (gnu(paths, [p.split("(")[0] for p in paths]), False))
+        mac, linux = ([(self.path(n, macos), o) for n, o in objects] for macos in (True, False))
+        return ((apple(*("%s(%s)" % x for x in mac)), True), (apple(*("%s[12](%s)" % x for x in mac)), True), (gnu(["%s(%s)" % x for x in linux], [f for f, _o in linux]), False))
+
+    def found(self, text, macos):
+        return inventory.absent_objects(text, macos, D, self.plan(macos))
 
     def test_each_is_seen_in_the_maps_of_both_linkers(self):
         self.assertEqual(set(self.OBJECTS), set(mapping.ABSENT))
         for name, o in self.OBJECTS.items():
             for text, macos in self.maps(self.FINE[0], o):
                 with self.subTest(name, macos=macos):
-                    self.assertEqual(inventory.absent_objects(text, macos), {name})
+                    self.assertEqual(self.found(text, macos), {name})
                     with self.assertRaises(Refused) as e:
-                        inventory.check_absent(text, macos)
+                        inventory.check_absent(text, macos, D, self.plan(macos))
                     self.assertIn("linked, and its terms are in no archive: " + name, str(e.exception))
 
     def test_their_neighbours_are_fine(self):
         for text, macos in self.maps(*self.FINE):
-            inventory.check_absent(text, macos)
+            inventory.check_absent(text, macos, D, self.plan(macos))
+
+    def test_each_is_looked_for_in_something_that_the_program_is_built_from(self):
+        parts = {p.name for p in lock.read_lock() if p.use == "program"} | {n.rsplit("-", 1)[0] for n in pins.GHC_LIBRARIES}
+        self.assertEqual({a.component for a in mapping.ABSENT.values()} - parts, set())
 
     def test_a_library_that_was_only_offered_was_not_taken(self):
-        text = gnu([D + "/ghc/lib/" + self.FINE[0]], [D + "/ghc/lib/libHSmime-types-0.1.2.2-LJ5.a"])
-        self.assertEqual(inventory.absent_objects(text, False), set())
+        text = gnu(["%s(Validate.o)" % self.path("text", False)], [self.path("mime-types", False)])
+        self.assertEqual(self.found(text, False), set())
 
     def test_a_map_without_members_answers_nothing(self):
         for text, macos in ((apple(STUB), True), ("", True), ("", False), (gnu([], ["/x.o"]), False)):
             with self.subTest(text[:20]), self.assertRaises(Refused):
-                inventory.check_absent(text, macos)
+                inventory.check_absent(text, macos, D, self.plan(macos))
 
 
 class Targets(unittest.TestCase):

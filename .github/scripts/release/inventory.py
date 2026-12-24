@@ -79,9 +79,14 @@ def owner(file, macos, work, units):
     require(False, "nothing owns the linked file %s" % file)
 
 
+def units_of(plan):
+    """What cabal's plan says of each unit: {id: name-version}. The id is also the name of the unit's directory."""
+    return {u["id"]: "%s-%s" % (u["pkg-name"], u["pkg-version"]) for u in plan["install-plan"]}
+
+
 def observe(map_text, macos, work, plan):
     """The owners of everything in the map: {(kind, name)}."""
-    units = {u["id"]: "%s-%s" % (u["pkg-name"], u["pkg-version"]) for u in plan["install-plan"]}
+    units = units_of(plan)
     return {owner(f, macos, work, units) for f in linked_files(map_text, macos)}
 
 
@@ -102,20 +107,23 @@ def check_observed(observed, target, hackage, ghc):
     require(needed <= kinds, "the map shows nothing of: %s" % ", ".join(sorted(needed - kinds)))
 
 
-def absent_objects(map_text, macos):
-    """The works of mapping.ABSENT that the linker did take: {name}."""
+def absent_objects(map_text, macos, work, plan):
+    """The works of mapping.ABSENT that the linker did take: {name}. Whose an object is comes from its library's owner and
+    not from the name of the file, because for macOS cabal shortens that name (libHScryptn-1.0.6-006e2e60.a)."""
     if macos:
-        members = re.findall(r"^\[ *\d+\] (\S.*?\.a)(?:\[\d+\])?(\([^()]*\))$", map_text, re.M)
+        members = re.findall(r"^\[ *\d+\] (\S.*?\.a)(?:\[\d+\])?\(([^()]*)\)$", map_text, re.M)
     else:
         # The section before the memory map says which members were taken, and for whom.
-        members = re.findall(r"^(/\S+\.a)(\(\S+\))", map_text, re.M)
+        members = re.findall(r"^(/\S+\.a)\((\S+)\)", map_text, re.M)
     require(members, "the map names no member of an archive")
-    taken = {os.path.basename(archive) + member for archive, member in members}
-    return {name for name, absent in mapping.ABSENT.items() if any(re.fullmatch(absent.objects, m) for m in taken)}
+    units = units_of(plan)
+    owners = {library: re.sub(r"-\d+(\.\d+)*$", "", owner(library, macos, work, units)[1]) for library in {m[0] for m in members}}
+    taken = {(owners[library], member) for library, member in members}
+    return {name for name, absent in mapping.ABSENT.items() if any(whose == absent.component and re.fullmatch(absent.objects, member) for whose, member in taken)}
 
 
-def check_absent(map_text, macos):
-    found = sorted(absent_objects(map_text, macos))
+def check_absent(map_text, macos, work, plan):
+    found = sorted(absent_objects(map_text, macos, work, plan))
     require(not found, "linked, and its terms are in no archive: %s" % "; ".join("%s, %s" % (n, mapping.ABSENT[n].what) for n in found))
 
 

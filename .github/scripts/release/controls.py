@@ -150,7 +150,7 @@ def planted(target):
         ("release scripts of something else", lambda t: shutil.copy(os.path.join(t, lic + "sources/nokori-meter-source.tar.gz"), os.path.join(t, lic + "sources/release-scripts.tar.gz")), "the release scripts are not those of"),
         ("no source of GMP", remove(lic + "sources/" + pins.GMP_SOURCE), "missing from the archive: licenses/sources/" + pins.GMP_SOURCE),
         ("another source of GMP", at(lic + "sources/" + pins.GMP_SOURCE, append(b"x")), "the source of GMP is not the pinned one"),
-        ("no relinking instructions", remove(lic + "RELINKING.md"), "missing from the archive: licenses/RELINKING.md"),
+        ("no relinking instructions", remove(lic + "RELINKING.md"), "required, and not there: licenses/RELINKING.md"),
         ("no source of a package", remove(package), "missing from the archive: " + package),
         ("another source of a package", at(package, append(b"x")), "the source tls-2.1.8.tar.gz is not the locked one"),
         ("another source of nokori", lambda t: shutil.copy(os.path.join(t, lic + "sources/release-scripts.tar.gz"), os.path.join(t, lic + "sources/nokori-meter-source.tar.gz")), "the source of nokori is not that of"),

@@ -93,16 +93,16 @@ ASKS = {
 # Works found in a linked library but not in the program, so that no archive has their texts: the terms of some are not
 # stated. Every build looks for `objects` in the linker's map, and the check of an archive looks for `witnesses` in the
 # program. A hit ends either; then the terms have to be found, or the owner has to be asked.
-Absent = collections.namedtuple("Absent", "what objects witnesses")
+Absent = collections.namedtuple("Absent", "what component objects witnesses")
 ABSENT = {
-    "simdutf": Absent("a C++ library in GHC's text, which GHC's own build leaves out", r"libHStext-[^/]*\.a\((simdutf|Simd)\S*\.o\)", (b"simdutf",)),
-    "mime-table": Absent("the table in mime-types, made from lists of Apache and nginx", r"libHSmime-types-[^/]*\.a\(Mime\.o\)", (b"Network.Mime", b"application/vnd.lotus-1-2-3")),
+    "simdutf": Absent("a C++ library in GHC's text, which GHC's own build leaves out", "text", r"(simdutf|Simd)\S*\.o", (b"simdutf",)),
+    "mime-table": Absent("the table in mime-types, made from lists of Apache and nginx", "mime-types", r"Mime\.o", (b"Network.Mime", b"application/vnd.lotus-1-2-3")),
     "blowfish": Absent("Crypto.Cipher.Blowfish in crypton, after BlowfishAux.hs by Doug Hoyte, of which its author says that it is under BSD, without a text",
-                       r"libHScrypton-1[^/]*\.a\((Blowfish|Box)\.o\)", (b"Crypto.Cipher.Blowfish",)),
-    "des": Absent("Crypto.Cipher.DES in crypton, by Ian Lynagh, from the package Crypto, which says that it is under BSD", r"libHScrypton-1[^/]*\.a\((DES|TripleDES)\.o\)", (b"Crypto.Cipher.DES", b"Crypto.Cipher.TripleDES")),
-    "twofish": Absent("Crypto.Cipher.Twofish in crypton, after a file of Go's library for cryptography", r"libHScrypton-1[^/]*\.a\(Twofish\.o\)", (b"Crypto.Cipher.Twofish",)),
-    "prim-ref": Absent("Data.Primitive.PrimVar in primitive, after a library of Edward Kmett that is not published under that name", r"libHSprimitive-[^/]*\.a\(PrimVar\.o\)", (b"Data.Primitive.PrimVar",)),
-    "c2hs-loader": Absent("System.Posix.DynamicLinker in GHC's unix, derived from a module of c2hs", r"libHSunix-[^/]*\.a\((DynamicLinker|Prim|Module)\.o\)", (b"System.Posix.DynamicLinker",)),
+                       "crypton", r"(Blowfish|Box)\.o", (b"Crypto.Cipher.Blowfish",)),
+    "des": Absent("Crypto.Cipher.DES in crypton, by Ian Lynagh, from the package Crypto, which says that it is under BSD", "crypton", r"(DES|TripleDES)\.o", (b"Crypto.Cipher.DES", b"Crypto.Cipher.TripleDES")),
+    "twofish": Absent("Crypto.Cipher.Twofish in crypton, after a file of Go's library for cryptography", "crypton", r"Twofish\.o", (b"Crypto.Cipher.Twofish",)),
+    "prim-ref": Absent("Data.Primitive.PrimVar in primitive, after a library of Edward Kmett that is not published under that name", "primitive", r"PrimVar\.o", (b"Data.Primitive.PrimVar",)),
+    "c2hs-loader": Absent("System.Posix.DynamicLinker in GHC's unix, derived from a module of c2hs", "unix", r"(DynamicLinker|Prim|Module)\.o", (b"System.Posix.DynamicLinker",)),
 }
 
 # Files that hold a holder's statement and need no extract: name, where it applies, pattern of the path, and why.

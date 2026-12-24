@@ -242,13 +242,13 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     plan = json.loads(read_text(os.path.join(out, "plan.json")))
     built = json.loads(read_text(os.path.join(out, "build-info.json")))
     macos = target.startswith("macos-")
-    observed = {}
+    observed, work = {}, build.WORK[target.split("-")[0]]
     for part in ("nokori", "launcher"):
         with open(os.path.join(out, part + ".map"), encoding="utf-8", errors="replace") as f:
             link_map = f.read()
-        observed[part] = inventory.observe(link_map, macos, build.WORK[target.split("-")[0]], plan)
+        observed[part] = inventory.observe(link_map, macos, work, plan)
         if part == "nokori":
-            inventory.check_absent(link_map, macos)
+            inventory.check_absent(link_map, macos, work, plan)
         write_text(os.path.join(out, "observed-%s.tsv" % part), inventory.observed_table(observed[part]))
     inventory.check_observed(observed["nokori"], target, hackage, pins.GHC_LIBRARIES)
     inventory.check_launcher(observed["launcher"], target)
