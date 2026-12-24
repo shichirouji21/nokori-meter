@@ -141,7 +141,7 @@ def planted(target):
         ("one licence text of GMP less", remove(lic + "gmp/COPYING.LESSERv3"), "gmp/COPYING.LESSERv3 is not there"),
         ("one generator's licence less", remove(lic + "haskell/alex-3.5.4.2/LICENSE"), "haskell/alex-3.5.4.2/LICENSE is not there"),
         ("no notices from a source", remove(lic + "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"), "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt does not name"),
-        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "licenses/NOTICE.md does not have the words"),
+        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "licenses/NOTICE.md does not have the words ['GMP is under the LGPL', 'RELINKING.md'"),
         ("a text that nobody expects", lambda t: write_text(os.path.join(t, lic + "works/xxHash/MORE"), "x"), "works/xxHash/MORE is there, and no component has it"),
         ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "COMPONENTS.tsv has no gmp 6.3.0"),
         ("another licence listed", row(lambda l: [re.sub(r"LGPL-3\.0\S*", "MIT", x) for x in l]), "COMPONENTS.tsv says 'MIT or GPL-2.0-or-later' of gmp 6.3.0 for the licence"),
@@ -219,6 +219,30 @@ def notice_faults(target):
             with open(path, "wb") as f:
                 f.write(after)
         return in_archive(change)
+
+    def only_made_again(place, content):
+        """Another content that the notice check has to accept, so that only making the notices again can see it."""
+        def run(good, tree):
+            put(place, content)(good, tree)
+            good.made_again(tree)
+        return run
+
+    def one_line_less(path):
+        """Without a line of an extract that names no holder and begins a comment of PATH: what is left still stands there."""
+        def change(good, data):
+            begin = data.index(notices.MARK.encode() + path.encode() + b"\n")
+            while data[begin:].startswith(notices.MARK.encode()):
+                begin = data.index(b"\n", begin) + 1
+            end = data.index(b"\n", begin) + 1
+            require(notices.statements(data[begin:end]) is None, "the first line of the comment in %s names a holder" % path)
+            return data[:begin] + data[end:]
+        return change
+
+    def lines_lost(name, path):
+        """The code that writes does not see the holders in one file of a component."""
+        def lose(files):
+            return dict(files, **{path: inventory.HOLDER.sub("x", files[path].decode("utf-8", "replace")).encode("utf-8")})
+        return by_producer(name, lose)
 
     gone = lambda place: in_archive(lambda good, tree: os.remove(os.path.join(tree, lic, place)))
     lines = lambda keep: lambda good, data: b"".join(l for l in data.splitlines(True) if keep(l))
@@ -320,10 +344,14 @@ def notice_faults(target):
     return faults + [
         ("another word about the tutorial's AES", put("COMPONENTS.tsv", lambda good, data: data.replace(b"no licence stated by the origin; ", b"", 1)), "for the licence; its source gives 'no licence stated by the origin"),
         ("no source of the suffix list", gone(listed), listed + " is not there"),
-        ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)), "licenses/NOTICE.md does not have the words"),
+        ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)), "licenses/NOTICE.md does not have the words [\"contains Mozilla's Public Suffix List"),
         ("no licence of the suffix list", gone("works/public-suffix-list/LICENSE"), "works/public-suffix-list/LICENSE is not there"),
         ("one part less of the runtime system's extract", put("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", extract_less), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt does not name"),
         ("made-up words in an extract", put("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", lambda good, data: data.replace(b"The GHC Team", b"The GHC Crew", 1)), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt has words that do not stand in"),
+        ("a file's holders not seen, by the code that writes", lines_lost("rts", "Capability.c"), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt does not name 1 files of its source that name a holder: Capability.c"),
+        ("other words about what a component is", only_made_again("COMPONENTS.tsv", lambda good, data: data.replace(b"\tarithmetic on large numbers", b"\tarithmetic", 1)), "not what the verified sources give: licenses/COMPONENTS.tsv"),
+        ("a sentence more in the notice", only_made_again("NOTICE.md", lambda good, data: data + b"\nNothing else is asked of you.\n"), "not what the verified sources give: licenses/NOTICE.md"),
+        ("one line less in an extract", only_made_again("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", one_line_less("Capability.c")), "not what the verified sources give: licenses/ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt"),
         ("one file type not searched, by the code that writes", by_producer("rts", lambda files: {f: d for f, d in files.items() if not f.endswith(".cmm")}), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt does not name"),
         ("an upstream source changed under its pin", evidence("publicsuffixlist-LICENSE", lambda d: d + b"\n"), "the source publicsuffixlist-LICENSE is not the pinned one"),
         ("GHC's source changed under its pin", evidence("ghc", lambda d: d[:-1] + b"\1"), "the source ghc is not the pinned one"),

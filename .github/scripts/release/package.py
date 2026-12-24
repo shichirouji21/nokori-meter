@@ -228,8 +228,8 @@ def notice(version, target):
 
 The program contains code of other projects. `COMPONENTS.tsv` lists them with the licence that the source of each
 declares, and says which directory here has the texts. Where a text says something else than the declaration, the last
-column says what. A file `NOTICES-IN-SOURCE.txt` holds the comments of a source that name a copyright holder or a
-dedication to the public domain, below the names of the files that they are in. It was made by a search and may miss
+column says what. A file `NOTICES-IN-SOURCE.txt` holds the comments and lines of a source that name a copyright holder
+or a dedication to the public domain, below the names of the files that they are in. It was made by a search and may miss
 one; the source is the authority.
 
 The sources of the Haskell packages are in `sources/packages/`. That directory also has the packages that only serve to

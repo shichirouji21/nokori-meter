@@ -29,7 +29,7 @@ class Signals(unittest.TestCase):
                      "-- The code in this module has been ripped from containers-0.5.5.1", "-- Adapted from http://hackage.haskell.org/package/utf8-string", "{- as it is a derivative of execvp: -}",
                      "-- All of the code from @A@ through @b@ is taken from\n-- the @th-desugar@ library", "-- | Original code is pulled from the Get module from cereal", "/* This code was\n * written by Colin Plumb in 1993 */",
                      "-- This module is copy of DES module from Crypto package.", "-- Based on the Golang referance implementation", "-- this is a copy-paste from bytestring", "-- with credit to Conal Elliott",
-                     "-- see https://github.com/imneme/bounded-rands/blob/3d71f53/bounded32.cpp#L234", "// inspired by: http://www.example.org/~someone/cpp/number.html //", "// Inspired by SomeFS /proc implementation", "-- based on: http://example.org/algorithm.html", "-- as described in this stack-overflow article"):
+                     "-- see https://github.com/imneme/bounded-rands/blob/3d71f53/bounded32.cpp#L234", "// inspired by: http://www.example.org/~someone/cpp/number.html //", "// Inspired by SomeFS /proc implementation", "/* initial implementation by\n *   Someone Example <someone@example.org>\n */", "-- The below implementation is by Someone Example", "-- based on: http://example.org/algorithm.html", "-- as described in this stack-overflow article"):
             with self.subTest(text):
                 self.assertIn("from", seen(text + "\nx = 1\n"))
         for text in ("-- | Insert a value taken by the lock", "-- a copy of the array is made", "-- products derived from this software without", "x = \"copied from y\"", "-- raises StackOverflow"):
@@ -71,6 +71,15 @@ class Signals(unittest.TestCase):
         self.assertIn("a library is compiled from tests", str(e.exception))
 
 
+    def test_what_a_library_compiles_is_searched_in_a_directory_of_any_name(self):
+        cabal = "library\n  hs-source-dirs: src\n  exposed-modules: Test.QuickCheck\n    Test.QuickCheck.Test\n  include-dirs: cbits/doc\n"
+        text = b"-- Algorithm taken from https://example.org/x\n"
+        c = b"/* taken from X */\n"
+        files = {"src/Test/QuickCheck/Test.hs": text, "src/Test/Other.hs": text, "tests/Test/QuickCheck/Test.hs": text, "cbits/bench/b.c": c, "cbits/doc/a.h": c}
+        self.assertEqual({p for p, signal in scan.leads(files, OWN, cabal) if signal == "from"}, {"src/Test/QuickCheck/Test.hs", "cbits/doc/a.h"})
+        self.assertEqual({p for p, signal in scan.leads(files, OWN) if signal == "from"}, set())
+
+
 class Parts(unittest.TestCase):
     CABAL = """name: x
 flag bench
@@ -99,6 +108,12 @@ library inner
 
     def test_only_libraries_and_what_they_import(self):
         self.assertEqual(scan.library_parts(self.CABAL), (["common-src", "inner-src", "other", "src"], ["cbits/a.c", "cbits/b.c"]))
+
+    def test_what_they_compile(self):
+        more = "library\n  hs-source-dirs: src, ./bench/x\n  exposed-modules: A.B, C\n  other-modules:\n    D.E\n  includes: h/n.h\n  include-dirs: inc\n  c-sources: ./cbits/a.c\ntest-suite t\n  other-modules: T\n"
+        there = ["src/A/B.hs", "src/C.hsc", "bench/x/D/E.x", "h/n.h", "inc/sub/k.h", "cbits/a.c"]
+        self.assertEqual(scan.compiled(more, there + ["src/T.hs", "src/A.hs", "A/B.hs", "src/C.txt", "h/m.h", "cbits/b.c", "cbits/a.h"]), set(there))
+        self.assertEqual(scan.compiled("library\n  exposed-modules: A\n", ["A.hs", "src/A.hs"]), {"A.hs"})
 
 
 class Answers(unittest.TestCase):
@@ -217,6 +232,12 @@ class ReadByAPerson(unittest.TestCase):
 
 
 class Mapping(unittest.TestCase):
+    def test_no_work_has_its_text_from_another_component(self):
+        """The same words in the source of somebody else are not the text that came with the work."""
+        for w in mapping.WORKS:
+            for address in w.texts.values():
+                self.assertIn(address.split(":")[0], set(pins.NOTICE_SOURCES) | {"libffi"}, w.name)
+
     def test_every_work_is_the_answer_to_a_lead_or_comes_from_the_c_compiler(self):
         named = {a.answer.partition(":")[2] for a in scan.parse_dispositions(read_text(scan.DISPOSITIONS))[1] if a.answer.startswith("work:")}
         self.assertEqual({w.name for w in mapping.WORKS} - named, {"libffi", "musl", "gcc-runtime"})  # as a whole, by the linker's map

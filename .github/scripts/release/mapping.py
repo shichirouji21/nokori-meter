@@ -4,6 +4,7 @@ after reading the sources. Data only: the code that writes the notices and the c
 A text is named by an address (sources.py). An engineering reading of the licences, not legal advice."""
 
 import collections
+import struct
 
 import pins
 
@@ -47,8 +48,7 @@ WORKS = (
     Work("xxHash", "0.8.3", "BSD-2-Clause", "all", "the hash function of GHC's runtime system (rts/xxhash.h) and of the package hashable", {"LICENSE": "ghc:rts/xxhash.h:1-34"}),
     Work("md5-plumb", "1993", "public domain", "all", "the MD5 code in ghc-internal (cbits/md5.c), by Colin Plumb", {"LICENSE": "ghc:libraries/ghc-internal/cbits/md5.c:1-16"}),
     Work("singletons", "in ghc-9.10.3", "BSD3", "all", "class declarations in ghc-internal, copied from the package singletons", {"LICENSE": "singletons:LICENSE"}, cabal="singletons:singletons.cabal"),
-    Work("lens", "in containers-0.7", "BSD2", "all", "alterF of Data.IntMap in GHC's library containers, from the package lens", {"LICENSE": "hackage/indexed-traversable-0.1.4:LICENSE"},
-         "the text of lens 5.2.3 (lens-5.2.3.tar.gz on Hackage, SHA-256 df1e8ca8dd89d884994e0c80761a972088326fa43ed5d47c01b14abb710b994d), byte for byte; indexed-traversable was split off from it", "hackage/indexed-traversable-0.1.4:indexed-traversable.cabal"),
+    Work("lens", "in containers-0.7", "BSD2", "all", "alterF of Data.IntMap in GHC's library containers, from the package lens", {"LICENSE": "lens:LICENSE"}, "the text of lens 5.2.3", "lens:lens.cabal"),
     Work("filepath-1.4.2.2", "1.4.2.2", "BSD3", "all", "an older filepath inside GHC's library template-haskell (vendored-filepath/)", {"LICENSE": "filepath:LICENSE"}, cabal="filepath:filepath.cabal"),
     Work("musl-strndup", "in ghc-9.10.3", "MIT", "all", "one function in GHC's runtime system (rts/RtsUtils.c), from the C library musl", {"COPYRIGHT": "musl-COPYRIGHT"}),
     Work("bspack", "in memory-0.18.0", "BSD3", "all", "Data.ByteArray.Pack in the package memory, by Nicolas Di Prima", {"LICENSE": "bspack:LICENSE"}, cabal="bspack:bspack.cabal"),
@@ -61,19 +61,20 @@ WORKS = (
     Work("blaze-textual", "in bytestring-0.12.2.0", "BSD3", "all", "the encoding of large numbers in Data.ByteString.Builder.ASCII of GHC's library bytestring, by MailRank", {"LICENSE": "blaze-textual:LICENSE"}, cabal="blaze-textual:blaze-textual.cabal"),
     Work("bsd-execvp", "in ghc-9.10.3", "BSD-4-Clause-UC", "all", "a derivative of BSD's execvp in GHC's library unix (cbits/execvpe.c)", {"LICENSE": "ghc:libraries/unix/cbits/execvpe.c:32-67"},
          "the University of California withdrew the advertising clause in 1999"),
-    Work("cc0", "1.0", "CC0-1.0", "all", "the text that Argon2, BLAKE2 and PBKDF2 in the package crypton refer to", {"LICENSE": "CC0-1.0"}),
+    Work("cc0", "1.0", "CC0-1.0", "all", "the text that Argon2, BLAKE2 and PBKDF2 in the package crypton refer to", {"LICENSE": "CC0-1.0"}, "the copy in the repository of BLAKE2"),
     Work("llvm-elf-relocations", "in ghc-9.10.3", "NCSA", "linux", "the numbers of ELF relocations in GHC's runtime system", {"LICENSE": "ghc:rts/linker/ELFRelocs/LICENSE-LLVM.TXT"}),
     Work("libffi", "3.4.6", "MIT", "linux", "the foreign function library that GHC's Linux distributions link into the runtime system", {"LICENSE": "libffi:LICENSE"}),
     Work("dlmalloc", "in libffi-3.4.6", "public domain", "linux", "the memory allocator in libffi, by Doug Lea", {"LICENSE": "libffi:src/dlmalloc.c:2-5"}),
     Work("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "linux", "the C library, as Alpine builds it", {"COPYRIGHT": "musl-COPYRIGHT"}),
     Work("gcc-runtime", pins.ALPINE_REVIEWED["gcc"], "GPL-3.0-or-later WITH GCC-exception-3.1", "linux", "the C compiler's runtime library",
-         {"COPYING.RUNTIME": "GCC-exception-3.1", "COPYING3": "gmp:COPYINGv3"}),
+         {"COPYING.RUNTIME": "GCC-exception-3.1", "COPYING3": "GCC-COPYING3"}),
 )
 
 # The fixed parts. GMP has two licences to choose from; its README and AUTHORS name its people.
 GMP_LICENCE = "LGPL-3.0-or-later or GPL-2.0-or-later"
 GMP_TEXTS = ("COPYING", "COPYING.LESSERv3", "COPYINGv2", "COPYINGv3", "README", "AUTHORS")
 CERTIFICATES_TEXT = "MPL-2.0"
+CERTIFICATES_REMARK = "the file names the licence by its address and brings no text; this is the copy in the repository of the Public Suffix List"
 
 # The source of the public suffix list goes into every archive, outside the directory of the locked packages.
 SUFFIX_LIST = ("public-suffix-list/effective_tld_names.dat", "effective_tld_names.dat")
@@ -126,21 +127,27 @@ ABSENT = {
     "twofish": Absent("Crypto.Cipher.Twofish in crypton, after a file of Go's library for cryptography", "crypton", r"Twofish\.o", (b"Crypto.Cipher.Twofish",)),
     "whirlpool": Absent("Whirlpool in crypton, by Paulo S.L.M. Barreto and Vincent Rijmen, whose file grants nothing", "crypton", r"crypton_whirlpool\.o", (bytes.fromhex("d83078c0186018182646af05238c2323"),)),
     "bcrypt-pbkdf": Absent("Crypto.KDF.BCryptPBKDF in crypton, by its own words a port of OpenBSD's function", "crypton", r"BCryptPBKDF\.o", (b"Crypto.KDF.BCryptPBKDF",)),
+    "rc4": Absent("RC4 in crypton, whose first implementation is by Peter White, as its files say", "crypton", r"(RC4|crypton_rc4)\.o", (b"Crypto.Cipher.RC4",)),
+    "acklam-invnorm": Absent("the inverse of the normal distribution in QuickCheck (Test.QuickCheck.Test), after Peter Acklam's algorithm, whose page asks for credit", "QuickCheck", r"Test\.o",
+                             (b"Test.QuickCheck.Test", struct.pack("<d", -3.969683028665376e+01))),
     "prim-ref": Absent("Data.Primitive.PrimVar in primitive, after a library of Edward Kmett that is not published under that name", "primitive", r"PrimVar\.o", (b"Data.Primitive.PrimVar",)),
     "macfuse-procfs": Absent("the report of a process's memory for macOS in GHC's runtime system (rts/ReportMemoryMap.c), inspired by a file of MacFUSE that is under the GPL", "rts", None, (b"%8zuK %c%c%c/%c%c%c",)),
     "c2hs-loader": Absent("System.Posix.DynamicLinker in GHC's unix, derived from a module of c2hs", "unix", r"(DynamicLinker|Prim|Module)\.o", (b"System.Posix.DynamicLinker",)),
 }
 
-# Files that hold a holder's statement and need no extract: name, where it applies, pattern of the path, and why.
-Exclusion = collections.namedtuple("Exclusion", "name on path why")
+# Files that hold a holder's statement and need no extract: name, where it applies, pattern of the path, and why. The rules
+# with `by_name` go by the name of a directory at the top of a package, or by a file's ending. A name proves nothing: the
+# check does not apply them to a file that a library of the package compiles (scan.compiled).
+Exclusion = collections.namedtuple("Exclusion", "name on path why by_name")
+Exclusion.__new__.__defaults__ = (False,)
 EXCLUDED = (
     Exclusion("licence files", "all", r"(?i)(licen[cs]e|copying|notice)[^/]*", "shipped whole, beside the extract"),
     Exclusion("texts of works", "ghc-internal", r"tools/ucd2haskell/LICENSE", "shipped whole for the work unicode-data-ghc"),
     Exclusion("texts of works", "rts", r"linker/ELFRelocs/LICENSE-LLVM\.TXT", "shipped whole for the work llvm-elf-relocations"),
     Exclusion("absent works", "text", r"simdutf/.*", "simdutf in ABSENT, which every build and check look for"),
     Exclusion("Cabal files", "hackage", r"[^/]+\.cabal", "shipped beside the archive, in sources/packages/"),
-    Exclusion("documentation", "all", r"(?i)(.*/)?(docs?|images)/.*|(.*/)?[^/]*\.(md|markdown|rst|txt|html|png|svg)", "not in the program"),
-    Exclusion("tests and examples", "all", r"(?i)(.*/)?(tests?|testsuite|bench|benchmarks?|benchlib|examples?|fuzz|compat-tests|src-test|util)/.*", "not in the program"),
+    Exclusion("documentation", "all", r"(?i)(docs?|images)/.*|(.*/)?[^/]*\.(md|markdown|rst|txt|html|png|svg)", "not in the program", True),
+    Exclusion("tests and examples", "all", r"(?i)(tests?|testsuite|bench|benchmarks?|benchlib|examples?|fuzz|compat-tests|src-test|util)/.*", "not in the program", True),
     Exclusion("build system", "all", r"(.*/)?(configure|configure\.ac|aclocal\.m4|config\.(guess|sub|rpath)|install-sh|Makefile|Setup\.l?hs|[^/]*\.m4|[^/]*\.mk)", "does not enter the program"),
     Exclusion("compressed files", "all", r".*\.(gz|xz|bz2|zip)", "a cache of a benchmark, and GHC's copy of GMP's source; the build takes that GMP out of the library and links its own"),
     Exclusion("time zone tables", "tzdata", r"tzdata/[^/]+\.tab", "the work time-zone-database"),

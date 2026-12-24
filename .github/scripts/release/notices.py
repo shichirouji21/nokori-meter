@@ -7,8 +7,9 @@ even through another, and a test keeps it so. What both read is data: the lock, 
   licence texts   for a package or a library the files that its own Cabal file names, and those of mapping.py; for a work
                   the text at its address. A source that is missing or another one is a refusal, never a skipped check
   components      a row for each package, library, work and fixed part, with the licence that its own source declares
-  extracts        every file of a source that names a holder stands in NOTICES-IN-SOURCE.txt or falls under a rule of
-                  EXCLUDED in mapping.py, and every extract stands in the file that it names
+  extracts        every line of a source that names a holder stands in NOTICES-IN-SOURCE.txt under its file, or the file falls
+                  under a rule of EXCLUDED in mapping.py; every extract stands in the file that it names, and this module
+                  finds a holder there as well
   suffix list     the shipped source gives the table that is compiled into the program
 
 `differences` returns everything that is wrong, not only the first thing."""
@@ -31,9 +32,10 @@ EXTRACT = "NOTICES-IN-SOURCE.txt"
 MARK = "@@ "
 HEADER = "component\tversion\tlicence\twhat it is\ttext\tremark"
 
-# A statement of a holder, or a dedication, in any file. Words like "the copyright holder" in the body of a licence name nobody.
-STATEMENT = re.compile(rb"(?:(?i:copyright)|\([cC]\)|\xc2\xa9|(?<![\x80-\xff])\xa9)[ \t:]*(?:\([cC]\)|\xc2\xa9)?[ \t:,]*(?:\d{4}\b|by [A-Z]|(?:[Tt]he )?[A-Z][a-z]+[ ,.]+(?:[A-Z(<]|\d{4}|et al))"
-                       rb"|(?i:(?:in|into|to)[ \t\r\n*#/;-]+the[ \t\r\n*#/;-]+public[ \t\r\n*#/;-]+domain|public domain by|creative[ \t]?commons|\bCC0\b|no copyright is claimed)")
+# A statement of a holder, or a dedication, in any file. It takes too much rather than too little ("the copyright holder" in
+# the body of a licence, a list with an item (c)): when this reading is the narrower one, what the writer loses is not missed.
+STATEMENT = re.compile(rb"(?i:copyright|public[ \t\r\n*#/;-]+domain|creative[ \t]?commons|\bCC0\b)|\([cC]\)[ \t]*[0-9A-Za-z]|\xc2\xa9"
+                       rb"|(?<![\x80-\xff])\xa9[ \t]*(?:\d{4}\b|(?:by )?[A-Z][a-z]+ )")
 
 # Words with which terms begin. Where a file has them, its extract has them too.
 TERMS = re.compile(r"Redistribution and use in source and binary|Permission is hereby granted|Permission to use, copy,? modify|Redistributions? of source code must retain", re.I)
@@ -106,7 +108,7 @@ def expect(sources, target, version, own_licence, packages=None, libraries=None,
     add(PRODUCT, {"LICENSE": own_licence}, Row(PRODUCT, version, "MIT", PRODUCT, ""))
     gmp = sources.tree("gmp")
     add("gmp", {f: gmp[f] for f in mapping.GMP_TEXTS}, Row("gmp", pins.GMP_VERSION, mapping.GMP_LICENCE, "gmp", ""))
-    add("mozilla-ca-certificates", {"LICENSE": sources.text(mapping.CERTIFICATES_TEXT)}, Row("mozilla-ca-certificates", pins.CA_DATE, "MPL-2.0", "mozilla-ca-certificates", ""))
+    add("mozilla-ca-certificates", {"LICENSE": sources.text(mapping.CERTIFICATES_TEXT)}, Row("mozilla-ca-certificates", pins.CA_DATE, "MPL-2.0", "mozilla-ca-certificates", mapping.CERTIFICATES_REMARK))
     for p in scan.packages_inside(packages):
         key, place = "hackage/%s-%s" % (p.name, p.version), "haskell/%s-%s" % (p.name, p.version)
         files = sources.tree(key)
@@ -181,14 +183,26 @@ def program_differences(program, expected, held_rows):
 
 # ------------------------------------------------------------------ the comparison
 
-def excluded(origin, name, path):
-    """The rule under which a file needs no extract, or None."""
-    return next((e.name for e in mapping.EXCLUDED if e.on in ("all", origin, name) and re.fullmatch(e.path, path)), None)
+def excluded(origin, name, path, compiled=()):
+    """The rule under which a file needs no extract, or None. `compiled` is what a library of the package compiles."""
+    return next((e.name for e in mapping.EXCLUDED if e.on in ("all", origin, name) and not (e.by_name and path in compiled) and re.fullmatch(e.path, path)), None)
+
+
+def statements(data):
+    """The lines of a file that name a holder, or None when nothing in it does. A statement may go over two lines."""
+    if not STATEMENT.search(data):
+        return None
+    return [line.decode("utf-8", "replace").strip() for line in data.replace(b"\r\n", b"\n").split(b"\n") if STATEMENT.search(line)]
 
 
 def stated(expected):
-    """{place: files that name a holder and need an extract}."""
-    return {place: {f for f, data in files.items() if STATEMENT.search(data) and not excluded(origin, name, f)} for place, (origin, name, files) in expected.trees.items()}
+    """{place: {file that needs an extract: its lines that name a holder}}."""
+    found = {}
+    for place, (origin, name, files) in expected.trees.items():
+        cabal = next(data for f, data in files.items() if re.fullmatch(re.escape(name) + r"\.cabal(\.in)?", f))
+        compiled = scan.compiled(cabal.decode("utf-8", "replace"), files)
+        found[place] = {f: said for f, said in ((f, statements(data)) for f, data in files.items() if not excluded(origin, name, f, compiled)) if said is not None}
+    return found
 
 
 def parse_extract(text):
@@ -206,7 +220,7 @@ def parse_extract(text):
 
 
 def extract_differences(place, files, needed, text):
-    wrong, named, terms = [], set(), {}
+    wrong, named, terms, held = [], set(), {}, {}
     smooth = lambda t: t.replace("\r\n", "\n")
     begun = lambda t: {re.sub(r"\W+", " ", m).lower() for m in TERMS.findall(re.sub(r"[\s*#/;-]+", " ", t))}
     for paths, comment in parse_extract(text) if text else []:
@@ -215,12 +229,19 @@ def extract_differences(place, files, needed, text):
         for path in paths:
             named.add(path)
             terms.setdefault(path, set()).update(begun(comment))
+            held[path] = held.get(path, "") + comment + "\n"
             if path not in files or comment not in smooth(files[path].decode("utf-8", "replace")):
                 wrong.append("%s/%s has words that do not stand in %s" % (place, EXTRACT, path))
-    missing = sorted(needed - named)
+    missing = sorted(set(needed) - named)
     if missing:
         wrong.append("%s/%s does not name %d files of its source that name a holder: %s" % (place, EXTRACT, len(missing), ", ".join(missing[:4])))
-    for path in sorted(needed & named):
+    for path in sorted(named - set(needed)):
+        if path in files and statements(files[path]) is None:
+            wrong.append("%s/%s names %s, in which this check finds no holder: it reads less than the code that writes" % (place, EXTRACT, path))
+    for path in sorted(set(needed) & named):
+        lost = [line for line in needed[path] if line not in held[path]]
+        if lost:
+            wrong.append("%s/%s lacks %d lines that name a holder in %s: %s" % (place, EXTRACT, len(lost), path, lost[0][:100]))
         if begun(files[path].decode("utf-8", "replace")) - terms[path]:
             wrong.append("%s/%s lacks the terms that stand in %s" % (place, EXTRACT, path))
     return wrong

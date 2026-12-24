@@ -104,10 +104,9 @@ def check_sources(tree, checkout, source_sha, tooling_sha, version):
 
 
 # What has to be there whatever the other checks say, and words that it has to have. Written down from the licences and not
-# computed, so that something that is missing from what all of them read is missed here. A word belongs to one obligation.
+# computed, so that something that is missing from what all of them read is missed here. A word belongs to one obligation; what a
+# row says is asked for with the name of its component, because another row may say the same.
 REQUIRED = {
-    "COMPONENTS.tsv": ("no licence stated by the origin; distributed by crypton under BSD-3-Clause", "a tutorial on progressive-coding.com",
-                       "its origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause", "inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"),
     "works/openexr-half/LICENSE": ("Copyright (c) 2002, Industrial Light & Magic, a division of Lucas", "Neither the name of Industrial Light & Magic"), "works/saarinen-keccak/LICENSE": ("Markku-Juhani O. Saarinen", "Permission is hereby granted, free of charge"),
     "works/cai-utf8/LICENSE": ("Yibo Cai", "Permission is hereby granted, free of charge"), "works/chacha-merged/LICENSE": ("D. J. Bernstein", "Public domain"),
     "NOTICE.md": ("GMP is under the LGPL", "RELINKING.md", "http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes",
@@ -115,7 +114,9 @@ REQUIRED = {
                   "sources/public-suffix-list/effective_tld_names.dat", "a0b418c12ff3c9878f21bff92bb174c239a9cfe3", "does not limit your rights in it", "Mozilla's list of root certificates",
                   "it names its licence and the file of Mozilla that it was made from", "ghc-9.10.3-src.tar.xz"),
     "RELINKING.md": ("LGPL, version 3 or later", "gmp-6.3.0.tar.xz", "build.py build", "libexec/nokori-meter/nokori"),
-    "COMPONENTS.tsv": ("gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later", "mozilla-ca-certificates\t2026-12-03\tMPL-2.0", "publicsuffixlist\t0.1\tBSD3", "public-suffix-list\tas in http-client-0.7.19\tMPL-2.0"),
+    "COMPONENTS.tsv": ("gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later", "mozilla-ca-certificates\t2026-12-03\tMPL-2.0", "this is the copy in the repository of the Public Suffix List", "publicsuffixlist\t0.1\tBSD3", "public-suffix-list\tas in http-client-0.7.19\tMPL-2.0",
+                       "aes-tutorial\tin crypton-1.0.6\tno licence stated by the origin; distributed by crypton under BSD-3-Clause", "a tutorial on progressive-coding.com",
+                       "itoa-0.4\tin bytestring-0.12.2.0\tits origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause", "inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"),
     "sources/public-suffix-list/effective_tld_names.dat": ("subject to the terms of the Mozilla Public", "===BEGIN ICANN DOMAINS==="),
     "nokori-meter/LICENSE": ("MIT License", "shichirouji21"),
     "gmp/COPYING.LESSERv3": ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007", "Combined Works"),
@@ -143,7 +144,8 @@ REQUIRED_ON_LINUX = {
 
 
 # Words for the archive of one target only.
-REQUIRED_FOR = {"linux-x64": {"COMPONENTS.tsv": ("figure 5 of Intel's paper 323640",), "NOTICE.md": ("Intel's paper 323640", "grants no licence")}}
+REQUIRED_FOR = {"linux-x64": {"COMPONENTS.tsv": ("intel-gfmul\tin crypton-1.0.6\tno licence stated by the origin; distributed by crypton under BSD-3-Clause", "figure 5 of Intel's paper 323640"),
+                               "NOTICE.md": ("Intel's paper 323640", "grants no licence")}}
 
 
 def required(target):
@@ -184,6 +186,7 @@ class Notices:
     def __init__(self, tree, target, version, checkout, fetched):
         base = os.path.join(tree, "licenses/sources")
         self.target, self.fetched, self.base = target, fetched, base
+        check_layout(tree)
         check_shipped_sources(tree)
         evidence = package.upstream(sources.Sources, fetched, base)
         self.evidence, self.leads = evidence, scan.check(evidence, checkout)

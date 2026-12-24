@@ -1,7 +1,7 @@
 """Every input of the portable build from outside this repository, by checksum or digest.
 
 The Haskell packages are in packages.lock.tsv. Alpine's packages are the exception: Alpine keeps only the current
-build of a package, so build.py records what it installed, and inventory.py refuses versions that were not read."""
+build of a package, so build.py records what it installed, and refuses versions of musl and GCC that were not read."""
 
 import collections
 
@@ -71,6 +71,8 @@ NOTICE_SOURCES = {
     # GCC 15.2.0, a mirror
     "GCC-exception-3.1": NoticeSource("GCC-exception-3.1", _RAW + "gcc-mirror/gcc/5115c7e447fc07457443df874bf57840e8316d5f/COPYING.RUNTIME",
         "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74", "e1b3c69c179dfaff5744ea4bf853e6b0d90c9ef9"),
+    "GCC-COPYING3": NoticeSource("GCC-COPYING3", _RAW + "gcc-mirror/gcc/5115c7e447fc07457443df874bf57840e8316d5f/COPYING3",
+        "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903", "94a9ed024d3859793618152ea559a168bbcbb5e2"),
     # the time zone database, release 2025a
     "tz-LICENSE": NoticeSource("tz-LICENSE", _RAW + "eggert/tz/a8e2fcd87bc5f83fec0a76652095e8d7881b0763/LICENSE",
         "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf", "8ba4399c622d3a1a3175865c39c3469e82539795"),
@@ -103,6 +105,8 @@ NOTICE_SOURCES = {
     # packages that others copied code from, on Hackage
     "singletons": NoticeSource("singletons-2.0.1.tar.gz", "https://hackage.haskell.org/package/singletons-2.0.1/singletons-2.0.1.tar.gz",
         "fd149d3da367eebe81728a7a61389f18bb18b3cddd611b7aed6c0b265110ba41", None),
+    "lens": NoticeSource("lens-5.2.3.tar.gz", "https://hackage.haskell.org/package/lens-5.2.3/lens-5.2.3.tar.gz",
+        "df1e8ca8dd89d884994e0c80761a972088326fa43ed5d47c01b14abb710b994d", None),
     "filepath": NoticeSource("filepath-1.4.2.2.tar.gz", "https://hackage.haskell.org/package/filepath-1.4.2.2/filepath-1.4.2.2.tar.gz",
         "bdd64be4dcdb0f712651a73833351c6ee0768e367786fc63e3510bf53e952667", None),
     "bspack": NoticeSource("bspack-0.0.4.tar.gz", "https://hackage.haskell.org/package/bspack-0.0.4/bspack-0.0.4.tar.gz",

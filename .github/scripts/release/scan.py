@@ -42,8 +42,11 @@ FOREIGN = ("text", "from", "names", "holder")
 ANSWERS = ("work", "component", "own", "terms", "aside", "absent")
 
 CODE = re.compile(r"\.(hs|hsc|lhs|x|y|ly|hs-boot|c|cc|cpp|h|hh|hpp|S|s|asm|cmm|js|inc|table|def|pp|template|hsinc|m4|awk|pl|py|sh)$")
+MODULE = re.compile(r"\.(hs|lhs|hsc|x|y|ly|chs|hs-boot|lhs-boot)$")
+C_FIELDS = ("c-sources", "cxx-sources", "asm-sources", "cmm-sources", "js-sources")
 COMPILED_C = re.compile(r"\.(c|cc|cpp|S|s|asm|cmm|js)$")
-# Not part of a library. The scan refuses when a library's own Cabal file names such a directory.
+# Not part of a library, unless its Cabal file says that the library compiles the file (see `compiled`): QuickCheck has its
+# modules in src/Test/QuickCheck/. The scan refuses when a library's own Cabal file names such a directory.
 ASIDE = re.compile(r"(^|/)(tests?|testsuite|bench|benchmarks?|examples?|docs?|fuzz|compat-tests|test-data)(/|$)", re.I)
 GMP_ASIDE = re.compile(r"(demos|tune|cxx|mini-gmp)/")
 CALLED_LICENCE = re.compile(r"(.*[-_.])?(licen[cs]es?|copying|notice|copyright|unlicense)([-_.].*)?", re.I)
@@ -65,7 +68,7 @@ FROM = re.compile(r"\b((taken|copied|adapted|adopted|borrowed|stolen|lifted|port
                   r"|\bcop(y|ies) of (the |a )?[\w@'\"<.-]+ (module|package|library|code|function|implementation)\b|\bcopy[- ]?(and[- ])?paste|\bcredits? (to|goes)\b|stackoverflow\.com|stack-overflow"
                   r"|https?://[^\s]*/(blob|raw|src)/[^\s]*\.(c|cc|cpp|h|hpp|go|py|rs|js|java|hs)\b"
                   r"|original(ly)? (author|code|source|implementation|written|developed)\b|(is|are|was|were|code|originally|algorithm|module|implementation|author:?) (written|contributed) by\b"
-                  r"|courtesy of\b|\binspired (by|from|on)\b|\bbased (up)?on:? (the )?<?https?:)", re.I)
+                  r"|courtesy of\b|\bimplementation (is |was )?by\b|\binspired (by|from|on)\b|\bbased (up)?on:? (the )?<?https?:)", re.I)
 NAMES = re.compile(r"(\bSPDX-License|\bGNU (Lesser |Library )?General Public|\bL?GPL\b|\bApache License|\bMozilla Public|\bMPL[- ]?[12]|\bMIT[- ](style )?licen[cs]e|\bBSD[- ]?(style|[234][- ]clause|licen[cs]e)"
                    r"|\bpublic[- ]domain|\bCC0\b|creative ?commons|\bISC licen[cs]e|\bUnicode(,)? (Inc|licen[cs]e|terms)|\bBoost Software|Permission is hereby granted|Permission to use, copy|Redistribution and use in source)", re.I)
 HOLDER = re.compile(r"(?:copyright|\(c\)|©)[^\n]*", re.I)
@@ -91,9 +94,9 @@ def words(text):
     return {w for w in re.findall(r"[a-z]{4,}", text.lower())} - COMMON_WORDS
 
 
-def library_parts(cabal):
-    """(directories, C sources) of a package's libraries: who depends on a package gets nothing else of it. A common
-    part counts when a library imports it."""
+def library_fields(cabal):
+    """{field: words} of a package's libraries together: who depends on a package gets nothing else of it. A common part
+    counts when a library imports it, and every branch of a condition counts."""
     parts, part, field = {}, "library", None
     for line in cabal.splitlines():
         found = re.match(r"(?i)(library|executable|test-suite|benchmark|common|foreign-library|flag|source-repository|custom-setup)\b[ \t]*(\S*)", line)
@@ -109,7 +112,7 @@ def library_parts(cabal):
         found = re.match(r"\s*([\w-]+)\s*:\s*(.*)$", line)
         field, rest = (found.group(1).lower(), found.group(2)) if found else (field, line.strip())
         parts.setdefault(part, {}).setdefault(field, []).extend(v for v in re.split(r"[,\s]+", rest) if v)
-    dirs, sources, waiting, seen = set(), set(), ["library"], set()
+    found, waiting, seen = {}, ["library"], set()
     while waiting:
         name = waiting.pop()
         if name in seen:
@@ -117,11 +120,31 @@ def library_parts(cabal):
         seen.add(name)
         held = parts.get(name, {})
         waiting += ["common " + v.lower() for v in held.get("import", [])]
-        for f in ("hs-source-dirs", "hs-source-dir"):
-            dirs |= {re.sub(r"^\./", "", d.strip("/")) or "." for d in held.get(f, [])}
-        for f in ("c-sources", "cxx-sources", "asm-sources", "cmm-sources", "js-sources"):
-            sources |= set(held.get(f, []))
-    return sorted(dirs), sorted(sources)
+        for f, words_of in held.items():
+            found.setdefault(f, []).extend(words_of)
+    return found
+
+
+def places(fields, *names):
+    return {re.sub(r"^\./", "", d.strip("/")) or "." for f in names for d in fields.get(f, [])}
+
+
+def library_parts(cabal):
+    """(directories, C sources) of a package's libraries."""
+    fields = library_fields(cabal)
+    return sorted(places(fields, "hs-source-dirs", "hs-source-dir")), sorted({s for f in C_FIELDS for s in fields.get(f, [])})
+
+
+def compiled(cabal, files):
+    """The files that a library of this package compiles, by its Cabal file: its modules in its directories, its C sources
+    and what lies where it looks for headers. The name of a directory says nothing about that."""
+    fields = library_fields(cabal)
+    below = lambda d, path: path if d == "." else d + "/" + path
+    modules = {m.strip(",").replace(".", "/") for f in ("exposed-modules", "other-modules") for m in fields.get(f, [])}
+    wanted = {below(d, m) for d in places(fields, "hs-source-dirs", "hs-source-dir") or {"."} for m in modules}
+    named = {re.sub(r"^\./", "", s) for f in C_FIELDS + ("includes", "install-includes") for s in fields.get(f, [])}
+    headers = tuple(d + "/" for d in places(fields, "include-dirs") if d != ".")
+    return {p for p in files if MODULE.sub("", p) in wanted and MODULE.search(p) or p in named or headers and p.startswith(headers)}
 
 
 def leads(files, own, cabal=None, signals=SIGNALS, aside=None):
@@ -139,9 +162,9 @@ def leads(files, own, cabal=None, signals=SIGNALS, aside=None):
             require(not ASIDE.search(d), "a library is compiled from %s, which the scan sets aside" % d)
         for d in dirs if len(dirs) > 1 else ():
             say(d + "/", "dirs", ", ".join(dirs))
-    in_c = collections.Counter()
+    in_c, inside = collections.Counter(), compiled(cabal, files) if cabal is not None else ()
     for path, data in sorted(files.items()):
-        if ASIDE.search(path) or aside and aside.match(path):
+        if path not in inside and (ASIDE.search(path) or aside and aside.match(path)):
             continue
         if "/" in path and CALLED_LICENCE.fullmatch(os.path.basename(path)):
             say(path, "text", "called like a licence")

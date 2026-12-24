@@ -114,8 +114,12 @@ def world(directory, ghc=None, client=None, answers=ANSWERS):
     # Those without a text of their own point to the one package that is here.
     works += tuple(w._replace(place="haskell/http-client-0.7.19") for w in mapping.WORKS if w.place)
     os.makedirs(os.path.join(tree, "libexec/nokori-meter"))
+    for path in (verify.LAUNCHER, verify.BUNDLE, "licenses/BUILD-INFO.json", "licenses/sources/nokori-meter-source.tar.gz", "licenses/sources/release-scripts.tar.gz"):
+        write_text(os.path.join(tree, path), "a stand-in")
     with open(os.path.join(tree, verify.PROGRAM), "wb") as f:
         f.write(b"program " + TABLE.replace("\\NUL", "\0").encode().replace(b"\0", b"\xc0\x80") + b" end")
+    for path in (verify.LAUNCHER, verify.PROGRAM):
+        os.chmod(os.path.join(tree, path), 0o755)
     with mock.patch.multiple(pins, NOTICE_SOURCES=pinned, GHC_LIBRARIES=libraries, GMP_SHA256=sha256_bytes(gmp)), mock.patch.multiple(mapping, WORKS=works, READS={"rts": "the text is the compiler's"}), \
             mock.patch.object(lock, "read_lock", lambda *_a: packages), mock.patch.object(scan, "DISPOSITIONS", os.path.join(directory, "dispositions.tsv")), \
             mock.patch.multiple(verify, REQUIRED={k: verify.REQUIRED[k] for k in ONLY}, REQUIRED_ON_LINUX={}):

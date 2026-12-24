@@ -216,16 +216,15 @@ def extracted(origin, name, path):
 
 
 def notices_in_source(origin, name, files):
-    """The comments of a source that name a holder or a dedication, each once, with the files they are in."""
+    """The comments of a source that name a holder or a dedication, each once, with the files they are in; and the lines that
+    do so and stand in none of them."""
     found = collections.OrderedDict()
     for path in sorted(files):
         if not extracted(origin, name, path):
             continue
         text = files[path].decode("utf-8", "replace").replace("\r\n", "\n")
         said = [c.group(0) for c in (FIELD if ".cabal" in path else COMMENT).finditer(text) if HOLDER.search(c.group(0))]
-        if not said:
-            # A statement outside of a comment: the lines themselves.
-            said = [line for line in text.split("\n") if HOLDER.search(line)]
+        said += [line for line in text.split("\n") if HOLDER.search(line) and not any(line.strip() in c for c in said)]
         for comment in said:
             comment = comment.strip("\n")
             require(not re.search("(?m)^" + MARK, comment), "a comment in %s of %s has a line that begins like the name of a file" % (path, name))
@@ -242,7 +241,7 @@ def components(target, packages, libraries):
     """Every component whose notice the archive of this target must have; without a licence where the source declares it."""
     found = [Component(PRODUCT, None, "MIT", "this program", PRODUCT, "")]
     found.append(Component("gmp", pins.GMP_VERSION, mapping.GMP_LICENCE, "arithmetic on large numbers, linked statically; see RELINKING.md", "gmp", ""))
-    found.append(Component("mozilla-ca-certificates", pins.CA_DATE, "MPL-2.0", "share/nokori-meter/ca-bundle.crt, unchanged from %s" % pins.CA_URLS[0], "mozilla-ca-certificates", ""))
+    found.append(Component("mozilla-ca-certificates", pins.CA_DATE, "MPL-2.0", "share/nokori-meter/ca-bundle.crt, unchanged from %s" % pins.CA_URLS[0], "mozilla-ca-certificates", mapping.CERTIFICATES_REMARK))
     remark = lambda name: mapping.READS.get(name, "")
     found += [Component(p.name, p.version, None, "a Haskell package from Hackage", "haskell/%s-%s" % (p.name, p.version), remark(p.name)) for p in packages if p.use == "program"]
     found += [Component(p.name, p.version, None, "a generator whose templates are in the parser of toml-parser", "haskell/%s-%s" % (p.name, p.version), remark(p.name)) for p in packages if p.name in mapping.GENERATORS]

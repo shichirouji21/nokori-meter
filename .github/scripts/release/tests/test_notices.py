@@ -13,6 +13,7 @@ import inventory
 import mapping
 import notices
 import package
+import scan
 import sources
 import upstream
 import verify
@@ -157,19 +158,38 @@ class Works(World):
 class Extracts(World):
     def test_which_files_name_a_holder(self):
         for text in ("/* (c) The GHC Team, 1998-2008 */", "(c) Lennart Augustsson\n", "-- Copyright   : (c) 2009, 2010 Bryan", "Copyright 2012 Ed", "copyright: 2003", "\u00a9 1991-2023 Unicode", "released into the\n * public domain",
-                     "Public domain by Andrew M.", "no copyright is claimed", "Creative Commons", "CC0 1.0", "(C) Ross Paterson 2010", "Copyright (c) Koz Ross 2021"):
+                     "Public domain by Andrew M.", "no copyright is claimed", "Creative Commons", "CC0 1.0", "(C) Ross Paterson 2010", "Copyright (c) Koz Ross 2021",
+                     # an earlier form of this reading did not see these, and the extracts had files with nothing else
+                     "(c) wren romano 2016", "Copyright   :  Bas van Dijk 2013", "(c) University of Durham, Ben Medlock 2001", "-- (c) GHC Developers", "the copyright holders", "\u00a9 someone"):
             with self.subTest(text):
                 self.assertTrue(notices.STATEMENT.search(text.encode("utf-8")))
                 self.assertTrue(inventory.HOLDER.search(text), "the code that writes does not see it")
-        for text in ("the above copyright notice, this list", "copyright holders and contributors", "f(c) + 1", "memcpy(c)", "case (c) of", "COPYRIGHT OWNER OR"):
+        for text in ("f(c) + 1", "memcpy(c)", "the domain is public", "caution"):
             with self.subTest(text):
                 self.assertFalse(notices.STATEMENT.search(text.encode("utf-8")))
+        # A file in Latin-1, which the code that writes would lose, and a table of numbers with the same byte.
+        self.assertTrue(notices.STATEMENT.search(b"# \xa9 1999 Someone"))
+        self.assertFalse(notices.STATEMENT.search(b"\x00\x00\xa9\x05\x60\x10"))
+
+    def test_the_lines_of_a_file_that_name_a_holder(self):
+        self.assertEqual(notices.statements(b"int a;\r\n  /* (c) A 2001 */\r\nint b;\n// Copyright B\n"), ["/* (c) A 2001 */", "// Copyright B"])
+        self.assertEqual(notices.statements(b" * is in the public\n * domain\n"), [])  # it names the file, and no single line
+        self.assertIsNone(notices.statements(b"int a;\n"))
+
+    def needed(self, files):
+        return {f: said for f, said in ((f, notices.statements(d)) for f, d in files.items()) if said is not None}
+
+    def test_a_holder_outside_of_the_comments_is_written_as_well(self):
+        files = {"a.c": b"/* Copyright 2001 A */\nconst char x[] = \"a 1.4 Copyright 2001 A and B\";\nint y; /* (c) 2003 C */\n"}
+        text = inventory.notices_in_source("hackage", "x", files)
+        self.assertEqual([c for _f, c in notices.parse_extract(text)], ["/* Copyright 2001 A */", "/* (c) 2003 C */", "const char x[] = \"a 1.4 Copyright 2001 A and B\";", "int y; /* (c) 2003 C */"])
+        self.assertEqual(notices.extract_differences("p", files, self.needed(files), text), [])
 
     def test_an_extract_is_read_back_as_it_was_written(self):
         files = {"a.c": b"/* Copyright 2001 A */\nint a;\n", "b/c.hs": b"-- Copyright 2001 B\n-- == Heading\n\nx = 1\n", "d.c": b"/* Copyright 2001 A */\n", "e.sh": b"echo Copyright 2001 E\n", "f.c": b"int f;\n"}
         text = inventory.notices_in_source("hackage", "x", files)
         self.assertEqual(notices.parse_extract(text), [(["a.c", "d.c"], "/* Copyright 2001 A */"), (["b/c.hs"], "-- Copyright 2001 B\n-- == Heading"), (["e.sh"], "echo Copyright 2001 E")])
-        self.assertEqual(notices.extract_differences("p", files, {"a.c", "b/c.hs", "d.c", "e.sh"}, text), [])
+        self.assertEqual(notices.extract_differences("p", files, self.needed(files), text), [])
         self.refused("begins like the name of a file", inventory.notices_in_source, "hackage", "x", {"a.c": b"/* Copyright 2001 A\n@@ x */"})
 
     def test_what_is_wrong_with_an_extract(self):
@@ -177,7 +197,17 @@ class Extracts(World):
         for text, words in (("@@ a.c\n/* Copyright 2001 A\n", "lacks the terms that stand in a.c"), ("@@ a.c\n/* Copyright 2001 X\n", "do not stand in a.c"), ("@@ c.c\nx\n", "do not stand in c.c"), ("@@ a.c\n", "without words"),
                             ("words\n", "without a file"), ("", "does not name 2 files of its source that name a holder: a.c, b.c")):
             with self.subTest(words):
-                self.assertTrue(any(words in w for w in notices.extract_differences("p", files, {"a.c", "b.c"}, text)))
+                self.assertTrue(any(words in w for w in notices.extract_differences("p", files, self.needed(files), text)))
+
+    def test_one_of_two_holders_in_a_file_is_missed(self):
+        files = {"a.c": b"/* Copyright 2001 A */\nint a;\n/* (c) B 2002 */\n"}
+        self.assertEqual(notices.extract_differences("p", files, self.needed(files), "@@ a.c\n/* Copyright 2001 A */\n"), ["p/NOTICES-IN-SOURCE.txt lacks 1 lines that name a holder in a.c: /* (c) B 2002 */"])
+
+    def test_a_file_in_which_only_the_code_that_writes_finds_a_holder_is_refused(self):
+        files, text = {"a.c": b"/* made by A */\n", "b.c": b"/* (c) B 2002 */\n"}, "@@ a.c\n/* made by A */\n"
+        self.assertEqual(notices.extract_differences("p", files, {}, text), ["p/NOTICES-IN-SOURCE.txt names a.c, in which this check finds no holder: it reads less than the code that writes"])
+        # More than what is needed, but with a holder: a file under a rule of EXCLUDED may stand there.
+        self.assertEqual(notices.extract_differences("p", files, {}, "@@ b.c\n/* (c) B 2002 */\n"), [])
 
     def test_a_rule_excludes_what_it_says_and_nothing_beside_it(self):
         excluded = lambda *a: notices.excluded(*a)
@@ -187,8 +217,39 @@ class Extracts(World):
         self.assertIsNone(excluded("ghc", "x", "src/LICENSE"))
         self.assertEqual(excluded("hackage", "tzdata", "tzdata/zone.tab"), "time zone tables")
         self.assertIsNone(excluded("hackage", "other", "tzdata/zone.tab"))
-        for path in ("src/Data/Tests.hs", "cbits/readme.c", "RtsProbes.d", "docs.hs", "latest/x.c"):
+        for path in ("src/Data/Tests.hs", "cbits/readme.c", "RtsProbes.d", "docs.hs", "latest/x.c", "src/Test/QuickCheck/Arbitrary.hs", "Network/TLS/Util/ASN1.hs", "src/Prettyprinter/Render/Util/Panic.hs", "src/doc/x.c"):
             self.assertIsNone(excluded("ghc", "x", path), path)
+        # At the top of a package the name of a directory counts, but not against what a library compiles.
+        for path, rule in (("tests/X.hs", "tests and examples"), ("util/X.hs", "tests and examples"), ("docs/x.c", "documentation")):
+            self.assertEqual((excluded("ghc", "x", path), excluded("ghc", "x", path, {path})), (rule, None))
+        self.assertEqual(excluded("ghc", "x", "include/Makefile", {"include/Makefile"}), "build system")
+
+    def test_a_holder_in_what_a_library_compiles_is_needed_wherever_it_lies(self):
+        client = dict(upstream.CLIENT, **{"util/Network/Small.hs": "-- (c) Somebody Else 2003\nmodule Network.Small where\n", "util/Tool.hs": "-- (c) A Tool 2004\nmodule Tool where\n",
+                                          "http-client.cabal": upstream.cabal("http-client", "0.7.19", "MIT", library="  hs-source-dirs: ., publicsuffixlist, util\n  other-modules: Network.Small\n")})
+        answers = upstream.ANSWERS.replace("lead\thackage/http-client-0.7.19\tpublicsuffixlist/\t", "lead\thackage/http-client-0.7.19\tutil/**\t3\tterms\ta directory with two files by others\nlead\thackage/http-client-0.7.19\tpublicsuffixlist/\t")
+        self.enter(client=client, answers=answers)
+        said = self.refused("haskell/http-client-0.7.19/NOTICES-IN-SOURCE.txt does not name 1 files", lambda: self.good().check(self.tree))
+        self.assertIn("util/Network/Small.hs", said)
+        self.assertNotIn("util/Tool.hs", said)
+
+
+class Leads(World):
+    """The check of an archive searches the sources again and needs an answer for each lead."""
+
+    def test_the_whole_search_belongs_to_the_check(self):
+        self.enter()
+        self.assertEqual(sum(map(len, self.good().leads.values())), 6)
+        held = read_text(scan.DISPOSITIONS)
+        for old, new, words in (("lead\tghc/rts-1.0.2\tAdjustor.c\t1\tterms\tby Someone\n", "", "ghc/rts-1.0.2: Adjustor.c (holder) has no answer"),
+                                ("input\tghc\t", "input\tghc\t%s\ninput\tother\t" % ("0" * 64), "not read for works of others in this form (dispositions.tsv): ghc"),
+                                ("lead\tghc/rts-1.0.2\tAdjustor.c", "lead\tghc/rts-1.0.2\tGone.c\t0\twork:decaf\tby reading\nlead\tghc/rts-1.0.2\tAdjustor.c", "answers for files that are not there: ghc/rts-1.0.2: Gone.c")):
+            with self.subTest(words):
+                self.assertEqual(held.count(old), 1)
+                write_text(scan.DISPOSITIONS, held.replace(old, new))
+                self.refused(words, self.good)
+        write_text(scan.DISPOSITIONS, held)
+        self.good()
 
 
 class SuffixList(unittest.TestCase):
@@ -229,6 +290,7 @@ class Absent(unittest.TestCase):
 
     def test_a_routine_that_the_linker_may_take_and_strip_is_only_looked_for_there(self):
         self.assertEqual({n for n, a in mapping.ABSENT.items() if not a.objects}, {"macfuse-procfs"})
+        self.assertEqual(len(mapping.ABSENT["acklam-invnorm"].witnesses[1]), 8)  # the first number of the algorithm, as a program has it
         self.assertTrue(all(a.witnesses for a in mapping.ABSENT.values()))
 
 

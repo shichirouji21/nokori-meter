@@ -69,12 +69,12 @@ class Absent(unittest.TestCase):
     # the name of a file says nothing there; cabal's plan does.
     GHCS = D + "/ghc/lib/ghc-9.10.3/lib/x-ghc-9.10.3/%s/libHS%s.a"
     STORE = D + "/cabal/store/ghc-9.10.3-fe9c/%s/lib/libHS%s.a"
-    UNITS = {"crypton": ("1.0.6", "cryptn-1.0.6-006e2e60", "crypton-1.0.6-" + "0a" * 32), "crypton-x509": ("1.7.7", "cryptn-x509-1.7.7-e9c15e07", "crypton-x509-1.7.7-" + "0b" * 32),
+    UNITS = {"QuickCheck": ("2.15.0.1", "QckChck-2.15.0.1-3c0f1a2b", "QuickCheck-2.15.0.1-" + "0e" * 32), "crypton": ("1.0.6", "cryptn-1.0.6-006e2e60", "crypton-1.0.6-" + "0a" * 32), "crypton-x509": ("1.7.7", "cryptn-x509-1.7.7-e9c15e07", "crypton-x509-1.7.7-" + "0b" * 32),
              "primitive": ("0.9.1.0", "prmtv-0.9.1.0-48f6446c", "primitive-0.9.1.0-" + "0c" * 32), "mime-types": ("0.1.2.2", "mm-typs-0.1.2.2-1d2c3b4a", "mime-types-0.1.2.2-" + "0d" * 32)}
     LIBRARIES = {"text": "text-2.1.3-c55a", "unix": "unix-2.8.7.0-f012"}
-    OBJECTS = {"simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o"), "whirlpool": ("crypton", "crypton_whirlpool.o"),
+    OBJECTS = {"rc4": ("crypton", "crypton_rc4.o"), "acklam-invnorm": ("QuickCheck", "Test.o"), "simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o"), "whirlpool": ("crypton", "crypton_whirlpool.o"),
                "bcrypt-pbkdf": ("crypton", "BCryptPBKDF.o")}
-    FINE = (("text", "Validate.o"), ("crypton", "Primitive.o"), ("crypton-x509", "Box.o"), ("primitive", "MutVar.o"), ("unix", "Files.o"))
+    FINE = (("text", "Validate.o"), ("crypton", "Primitive.o"), ("crypton-x509", "Box.o"), ("primitive", "MutVar.o"), ("QuickCheck", "Arbitrary.o"), ("unix", "Files.o"))
 
     def path(self, name, macos):
         unit = self.LIBRARIES.get(name) or self.UNITS[name][1 if macos else 2]
