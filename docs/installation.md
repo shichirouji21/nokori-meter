@@ -20,6 +20,8 @@ mise picks the archive for your machine and checks the download against the chec
 
 By default mise offers a release to a command without a version only 24 hours after its publication (seen with mise 2026.12.16). On the first day of a release this command can therefore install the one before it, without saying so. To get the new one at once, or to stay on it, name the version.
 
+On a Mac with an Intel processor, mise finds no archive in v1.0.1 and later. Once it offers such a release, the command above ends with `No matching asset found for platform macos-x64` and installs nothing. The command with `@1.0.1` ends the same way. With `@1.0.0` mise installs that release, which gets no corrections. This was seen with mise 2026.12.16.
+
 ### mise, a fixed version
 
 ```bash
