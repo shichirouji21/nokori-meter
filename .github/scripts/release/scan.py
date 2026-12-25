@@ -37,6 +37,7 @@ CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DISPOSITIONS = os.path.join(HERE, "dispositions.tsv")
 # This repository's own compiled sources.
 OWN = ("src", "app", "cbits", ".github/scripts/release/launcher.c")
+LAUNCHER = OWN[-1]
 SIGNALS = ("dirs", "text", "c", "data", "made", "from", "names", "holder")
 FOREIGN = ("text", "from", "names", "holder")
 ANSWERS = ("work", "component", "own", "terms", "aside", "absent")
@@ -270,7 +271,10 @@ def inputs(packages, checkout):
 
 
 def check_recorded(checkout=CHECKOUT, text=None, packages=None):
-    """Needs no sources: the answers were written for exactly these inputs."""
+    """Needs no sources: the answers were written for exactly these inputs, and the launcher that build.py compiles is the
+    one of the released source. It lies beside the scripts, and yet it is a part of the program and not a script."""
+    require(sha256_file(os.path.join(CHECKOUT, LAUNCHER)) == sha256_file(os.path.join(checkout, LAUNCHER)),
+            "these scripts have another launcher.c than the source; for a tagged source it cannot be corrected (docs/releasing.md)")
     read, _answers = parse_dispositions(read_text(DISPOSITIONS) if text is None else text)
     now = inputs(lock.read_lock() if packages is None else packages, checkout)
     other = sorted(k for k in set(read) | set(now) if read.get(k) != now.get(k))

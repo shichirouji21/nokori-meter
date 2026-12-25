@@ -14,7 +14,7 @@
 # No run makes a tag or a release, publishes, replaces or deletes anything. Only the jobs `draft` and `attach` can
 # write; they run the reviewed scripts and nothing of an archive, a tag's checkout or a pull request.
 name: Portable Release Assets
-# publish.py knows its runs by the last part: it stands for one dispatch with its inputs, and preflight.py checks that.
+# publish.py knows its runs by the last part: it stands for one dispatch with its inputs, and decide.py checks that.
 run-name: "${{ github.event_name == 'pull_request' && format('candidate {0}', github.event.pull_request.head.sha) || format('{0} {1} {2}', inputs.action, inputs.release_tag, inputs.request) }}"
 
 on:

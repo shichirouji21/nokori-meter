@@ -22,6 +22,9 @@ class Versions(unittest.TestCase):
         self.copy = os.path.join(d.name, "copy")
         shutil.copytree(self.ROOT, self.copy, ignore=shutil.ignore_patterns(".git", "dist-newstyle", "result*", "scripts"))
         self.version = preflight.package.declared_version(self.copy)
+        notes = ".github/scripts/release/README.md"
+        os.makedirs(os.path.dirname(os.path.join(self.copy, notes)))
+        shutil.copy(os.path.join(self.ROOT, notes), os.path.join(self.copy, notes))
 
     def edit(self, name, change):
         path = os.path.join(self.copy, name)
@@ -38,6 +41,8 @@ class Versions(unittest.TestCase):
     def test_one_stale_place_is_found_and_named(self):
         old = lambda text: text.replace(self.version, "0.9.9", 1)
         places = dict({name: old for name in preflight.EXPECTATIONS}, **{
+            "docs/releasing.md": lambda t: t.replace("--repo shichirouji21/nokori-meter --tag v" + self.version, "--repo shichirouji21/nokori-meter --tag v0.9.9"),
+            ".github/scripts/release/README.md": lambda t: t.replace("--tag v" + self.version, "--tag v0.9.9", 1),
             "README.md": old, "docs/installation.md": lambda t: t.replace("version=" + self.version, "version=0.9.9"), "CHANGELOG.md": lambda t: t.replace("## " + self.version, "## 0.9.9"),
             "nix/package.nix": lambda t: t.replace("inherit version src;", 'version = "%s"; inherit src;' % self.version), "src/Nokori/Version.hs": lambda t: t.replace("showVersion Paths.version", '"%s"' % self.version),
             "src/Nokori/Provider/Codex.hs": lambda t: t + '\n-- nokori-meter/%s\n' % self.version, "test/Test/Process.hs": lambda t: t + '\n-- nokori %s\n' % self.version,
@@ -51,6 +56,18 @@ class Versions(unittest.TestCase):
                     preflight.check_versions(self.copy, self.version)
                 with open(os.path.join(self.copy, name), "w", encoding="utf-8") as f:
                     f.write(held)
+
+
+    def test_each_command_of_the_procedure_counts_and_not_its_history(self):
+        for old in ("$HOME/nokori-meter-release-v%s", "refs/tags/v%s", "--tag v%s \\"):
+            with self.subTest(old):
+                self.edit("docs/releasing.md", lambda t: t.replace(old % self.version, old % "0.9.9", 1))
+                with self.assertRaises(Refused) as e:
+                    preflight.check_versions(self.copy, self.version)
+                self.assertIn("the commands in docs/releasing.md are for the version 0.9.9, " + self.version, str(e.exception))
+                self.edit("docs/releasing.md", lambda t: t.replace("0.9.9", self.version))
+        self.edit("docs/releasing.md", lambda t: t + "\nUntil v0.1.0 this was another page.\n")
+        preflight.check_versions(self.copy, self.version)
 
 
 class Building(unittest.TestCase):

@@ -22,9 +22,10 @@ in the release archives, and has no archive for Intel Macs any more.
 - A second search through the sources found more works of others whose texts
   were missing, among them Decaf, Bjoern Hoehrmann's UTF-8 decoder and the
   time zone database. `licenses/COMPONENTS.tsv` lists them all.
-- The archives now name three routines of `crypton` and `bytestring` that
-  follow origins which state no licence or another one; `licenses/NOTICE.md`
-  says what is known.
+- The archives now name routines that follow an origin which states no
+  licence or another one: two in every archive, in `crypton` and in
+  `bytestring`, and one more of `crypton` in the archive for Linux on x86-64.
+  `licenses/NOTICE.md` says what is known.
 
 ### Changed
 

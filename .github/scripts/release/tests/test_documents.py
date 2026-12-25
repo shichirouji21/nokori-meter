@@ -45,7 +45,18 @@ def unpasteable(text):
     return [m.group(0) for b in blocks for m in re.finditer(r"\$\w+:[a-zA-Z&]|^\s*\w+=\S*\s+#.*$", b, re.M)]
 
 
+# Wordings that count four targets, or give macOS a second CPU. A page may say what was: these forms say what is.
+FOUR = re.compile(r"\b(on|for) (both|each|either) (CPU|processor|architecture)s?|macOS and Linux on (both|each|either)|\bfour (archives|targets|platforms|builds)|macOS \((Apple Silicon|ARM64) and (Intel|x86-64)\)", re.I)
+
+
 class Documents(unittest.TestCase):
+    def test_no_page_counts_four_targets(self):
+        for old in ("a locked set of sources, for macOS and Linux on both CPUs.", "the four archives", "on each processor", "archives for macOS (Apple Silicon and Intel)"):
+            self.assertRegex(old, FOUR)
+        for page in PAGES + [os.path.join(ROOT, ".github/scripts/release", n) for n in ("README.md", "RELINKING.md")]:
+            now = read_text(page).split("\n## 1.0.0\n")[0]  # in the changelog, what follows is history
+            self.assertEqual([m.group(0) for m in FOUR.finditer(now)], [], page)
+
     def test_the_pages_are_there(self):
         names = {os.path.relpath(p, ROOT) for p in PAGES}
         self.assertLessEqual({"README.md", "docs/installation.md", "docs/releasing.md", "docs/output-contract.md"}, names)

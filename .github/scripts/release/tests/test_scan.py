@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import build
 import lock
 import mapping
 import package
@@ -184,6 +185,16 @@ class Recorded(unittest.TestCase):
             with open(os.path.join(d, "cbits/new.c"), "w") as f:
                 f.write("int x;\n")
             self.refused("own/cbits/new.c", checkout=d)
+            # The launcher is compiled from beside the scripts. A source with another one is not described by such a build,
+            # whether somebody has read the new one or not.
+            self.assertEqual(os.path.join(scan.CHECKOUT, scan.LAUNCHER), os.path.join(build.HERE, "launcher.c"))
+            with open(os.path.join(d, scan.LAUNCHER), "a") as f:
+                f.write("/* another */\n")
+            now = "".join("input\t%s\t%s\n" % i for i in scan.inputs(lock.read_lock(), d).items()) + "lead\tghc\tx\t1\town\tread it\n"
+            for text in (None, now):
+                self.refused("these scripts have another launcher.c than the source", checkout=d, text=text)
+            with mock.patch.object(scan, "CHECKOUT", d):
+                scan.check_recorded(d, text=now)
 
 
 class ReadByAPerson(unittest.TestCase):

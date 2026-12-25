@@ -214,8 +214,8 @@ When GitHub answers that it refuses a write (a status from 400 to 499, except 40
 | A test or a check failed | Do not run it again to get a pass. Leave the draft unpublished and report the failure with its evidence. |
 | `attach` stopped part of the way | `status` lists what the draft holds. Do not send files again and do not delete any. The workflow does not complete a draft that has some of the files; the owner decides how to go on. |
 | The tag, the draft or `main` changed meanwhile | Stop. Somebody else is at work. |
-| The workflow or its scripts are wrong | Correct them on `main` by a reviewed pull request with a green run. The tag stays, and the new commit of `main` has the scripts. The correction needs a new rehearsal of the steps it changes. Then [tell the record](#when-the-scripts-were-corrected) and go on with `build`. |
-| The tagged source is wrong | The tag stays where it is and the draft stays unpublished. The owner decides on a new version. |
+| The workflow or its scripts are wrong | Correct them on `main` by a reviewed pull request with a green run. The tag stays, and the new commit of `main` has the scripts. The correction needs a new rehearsal of the steps it changes. Then [tell the record](#when-the-scripts-were-corrected) and go on with `build`. `launcher.c` lies beside the scripts and is not one of them: for it, the next row applies. |
+| The tagged source or its `launcher.c` is wrong | It cannot be corrected for this tag. The build takes the program's source from the tag, and it refuses scripts from a commit that changed `src/`, `app/`, `cbits/` or `launcher.c`. The tag stays where it is and the draft stays unpublished. The owner decides on a new version. |
 | The release is given up | Leave the tag and the draft, and tell the owner. The README and the installation guide name this version, so `main` needs a correction. |
 
 ### After the publication
@@ -272,7 +272,7 @@ GitHub may need some time for the latest release. If the line is still there aft
 
 ### When the scripts were corrected
 
-A record names the commit whose scripts are used, at first the released one. Another commit counts only when it was reviewed, has a green run of `Portable Release Assets` for its pull request, is on `main`, follows from the released commit, and has the owner's agreement. Before the publication it also has to be the tip of `main`; afterwards `main` may be further on.
+A record names the commit whose scripts are used, at first the released one. Another commit counts only when it was reviewed, has a green run of `Portable Release Assets` for its pull request, is on `main`, follows from the released commit, and has the owner's agreement. Before the publication it also has to be the tip of `main`, and to leave `src/`, `app/`, `cbits/` and `launcher.c` as they are in the tag; afterwards `main` may be further on.
 
 In a clean clone at that commit:
 

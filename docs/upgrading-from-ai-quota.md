@@ -22,7 +22,7 @@ Configuration lives in `~/.config/nokori-meter/`, the cache in `~/.cache/nokori-
 
 ## Behavior
 
-- The `claude -p /usage` fallback (and its terminal capture), the fallback to a usage snapshot in `~/.claude.json`, and `claude --version` are gone; the usage request identifies itself as `nokori-meter/1.0.0`.
+- The `claude -p /usage` fallback (and its terminal capture), the fallback to a usage snapshot in `~/.claude.json`, and `claude --version` are gone; the usage request identifies itself as `nokori-meter` with its version.
 - The run has a real deadline of 20 seconds (plus the time to stop programs) instead of the nominal 15 seconds.
 - Proxy settings from the environment are no longer used.
 - The Nix package no longer puts `gh` on the program's `PATH`; install `gh` yourself, as you do `codex` and `claude`.

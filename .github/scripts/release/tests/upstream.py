@@ -16,7 +16,7 @@ import pins
 import scan
 import sources
 import verify
-from common import sha256_bytes, write_text
+from common import read_text, sha256_bytes, write_text
 
 COMPILER = b"The Glasgow Haskell Compiler License\n\nCopyright 2002, The University Court of the University of Glasgow.\nRedistributions of source code must retain this.\n"
 TERMS = " Redistribution and use in source and binary forms are permitted.\n"
@@ -109,7 +109,7 @@ def world(directory, ghc=None, client=None, answers=ANSWERS):
     write_text(os.path.join(checkout, "src/Main.hs"), "main = pure ()\n")
     write_text(os.path.join(checkout, "app/Main.hs"), "main = pure ()\n")
     write_text(os.path.join(checkout, "cbits/x.c"), "int own;\n")
-    write_text(os.path.join(checkout, scan.OWN[-1]), "int main;\n")
+    write_text(os.path.join(checkout, scan.LAUNCHER), read_text(os.path.join(scan.CHECKOUT, scan.LAUNCHER)))  # the one that is compiled
     works = tuple(w for w in mapping.WORKS if w.name in ("publicsuffixlist", "public-suffix-list", "decaf"))
     # Those without a text of their own point to the one package that is here.
     works += tuple(w._replace(place="haskell/http-client-0.7.19") for w in mapping.WORKS if w.place)

@@ -201,7 +201,7 @@ INPUTS = ("action", "release_tag", "expected_source_sha", "expected_tooling_sha"
 
 def request_of(once, inputs):
     """A short value that stands for one dispatch with exactly these inputs. GitHub shows no inputs of a run, and may
-    cut a long name; this value is in the name, and preflight.py refuses a run whose inputs do not give it."""
+    cut a long name; this value is in the name, and decide.py refuses a run whose inputs do not give it."""
     require(re.fullmatch(r"[0-9a-f]{8}", once), "not a number for one use: %r" % once)
     return "%s-%s" % (once, sha256_bytes(json.dumps([once] + [inputs[k] for k in INPUTS]).encode("utf-8"))[:16])
 

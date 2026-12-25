@@ -109,7 +109,7 @@ def check_sources(tree, checkout, source_sha, tooling_sha, version):
 REQUIRED = {
     "works/openexr-half/LICENSE": ("Copyright (c) 2002, Industrial Light & Magic, a division of Lucas", "Neither the name of Industrial Light & Magic"), "works/saarinen-keccak/LICENSE": ("Markku-Juhani O. Saarinen", "Permission is hereby granted, free of charge"),
     "works/cai-utf8/LICENSE": ("Yibo Cai", "Permission is hereby granted, free of charge"), "works/chacha-merged/LICENSE": ("D. J. Bernstein", "Public domain"),
-    "NOTICE.md": ("GMP is under the LGPL", "RELINKING.md", "http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes",
+    "NOTICE.md": ("except for the parser generators alex, happy and happy-lib", "to which happy's applies", "GMP is under the LGPL", "RELINKING.md", "http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes",
                   '"inspired by: http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"', "Written by Luk\u00e1s Chmela", "Released under GPLv3", "https://github.com/meiersi/system-io-write", "bytestring distributes the file under its own licence", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0", "from the unmodified list on 2015-04-29",
                   "sources/public-suffix-list/effective_tld_names.dat", "a0b418c12ff3c9878f21bff92bb174c239a9cfe3", "does not limit your rights in it", "Mozilla's list of root certificates",
                   "it names its licence and the file of Mozilla that it was made from", "ghc-9.10.3-src.tar.xz"),

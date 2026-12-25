@@ -232,9 +232,12 @@ column says what. A file `NOTICES-IN-SOURCE.txt` holds the comments and lines of
 or a dedication to the public domain, below the names of the files that they are in. It was made by a search and may miss
 one; the source is the authority.
 
-The sources of the Haskell packages are in `sources/packages/`. That directory also has the packages that only serve to
-build or test nokori: each is unchanged and has its own licence inside, and nothing of them is in the program. The
-libraries that come with GHC %s, and its runtime system, were read in GHC's source, which is not in this archive:
+The sources of the Haskell packages are in `sources/packages/`, each unchanged. That directory also has the packages that
+only serve to build or test nokori. Nothing of them is in the program, except for the parser generators
+%s: their templates are in the parser of toml-parser, and `COMPONENTS.tsv` lists them. Each of these
+packages has its licence inside, except for happy-lib, to which happy's applies (`haskell/happy-lib-2.2/LICENSE`).
+
+The libraries that come with GHC %s, and its runtime system, were read in GHC's source, which is not in this archive:
 %s
 (SHA-256 %s).
 
@@ -261,7 +264,7 @@ is publicsuffixlist by Myles C. Maxfield, `works/publicsuffixlist/LICENSE`.
 `../share/nokori-meter/ca-bundle.crt` is Mozilla's list of root certificates as curl extracts it, unchanged, under the
 Mozilla Public License 2.0 (`mozilla-ca-certificates/LICENSE`). There is no other source of it here, because the file is
 text that can be read and changed as it is, and it names its licence and the file of Mozilla that it was made from.
-""" % (COMMAND, version, target, PRODUCT, pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, origins(target))
+""" % (COMMAND, version, target, PRODUCT, "%s and %s" % (", ".join(mapping.GENERATORS[:-1]), mapping.GENERATORS[-1]), pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, origins(target))
 
 
 def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downloads, out, source_archive):

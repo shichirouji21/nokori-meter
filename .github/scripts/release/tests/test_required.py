@@ -41,7 +41,8 @@ EVERYWHERE = {
     "nokori's own licence": [("nokori-meter/LICENSE", "MIT License"), ("nokori-meter/LICENSE", "shichirouji21")],
     "GHC's libraries have their own licences": [("ghc/%s/LICENSE" % n, w) for n, w in (("bytestring-0.12.2.0", "Don Stewart"), ("bytestring-0.12.2.0", "Duncan Coutts"), ("text-2.1.3", "Tom Harper"),
                                                 ("filepath-1.5.4.0", "Neil Mitchell"), ("parsec-3.1.18.0", "Daan Leijen"), ("rts-1.0.2", "The Glasgow Haskell Compiler License"))],
-    "the generators whose templates are inside": [("haskell/%s/LICENSE" % n, "Simon Marlow") for n in ("alex-3.5.4.2", "happy-2.2", "happy-lib-2.2")],
+    "the generators whose templates are inside": [("haskell/%s/LICENSE" % n, "Simon Marlow") for n in ("alex-3.5.4.2", "happy-2.2", "happy-lib-2.2")]
+        + [("NOTICE.md", w) for w in ("except for the parser generators alex, happy and happy-lib", "to which happy's applies")],
     "holders who are named in the sources only": [(p + "/NOTICES-IN-SOURCE.txt", w) for p, words in (
         ("ghc/rts-1.0.2", ("(c) The GHC Team, 1998-2008", "Lennart Augustsson", "Galois Connections")), ("ghc/bytestring-0.12.2.0", ("Koz Ross 2021", "Lawrence Wu")),
         ("haskell/crypton-1.0.6", ("Google Inc.", "Cryptography Research, Inc.", "The Android Open Source Project", "Samuel Neves", "Public domain by Andrew M.")),

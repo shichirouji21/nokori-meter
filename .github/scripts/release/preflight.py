@@ -33,6 +33,10 @@ def changelog_section(text, version):
     return notes + "\n"
 
 
+# Pages whose commands name the version of the release. What their text says about older ones is history and stays.
+COMMANDS = ("docs/releasing.md", ".github/scripts/release/README.md")
+
+
 def check_versions(checkout, version):
     """Every place that names the version of this release names this one."""
     file = lambda name: read_text(os.path.join(checkout, name))
@@ -50,6 +54,10 @@ def check_versions(checkout, version):
     require(named <= {version}, "the guide names other versions as well: %s" % ", ".join(sorted(named)))
     pinned = "\n".join(documented.commands(guide, documented.PINNED[1]))
     require(re.fullmatch(r"mise use -g github:%s@%s\n?" % (re.escape(documented.REPOSITORY), shown), pinned), "the guide's fixed version is another one: %s" % pinned)
+    for name in COMMANDS:
+        text = file(name)
+        found = re.findall(r"\bv(\d+\.\d+\.\d+)", "\n".join(re.findall(r"^[ ]*```bash\n(.*?)^[ ]*```$", text, re.M | re.S))) + re.findall(r"refs/tags/v(\d+\.\d+\.\d+)", text)
+        require(found and set(found) == {version}, "the commands in %s are for the version %s" % (name, ", ".join(sorted(set(found))) or "of nobody"))
     unpinned = "\n".join(documented.commands(readme, documented.UNPINNED[1]))
     require(re.fullmatch(r"mise use -g github:%s\n?" % re.escape(documented.REPOSITORY), unpinned), "the README's mise command is another one: %s" % unpinned)
     check_expectations(checkout, version)

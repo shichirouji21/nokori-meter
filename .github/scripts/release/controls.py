@@ -141,7 +141,7 @@ def planted(target):
         ("one licence text of GMP less", remove(lic + "gmp/COPYING.LESSERv3"), "gmp/COPYING.LESSERv3 is not there"),
         ("one generator's licence less", remove(lic + "haskell/alex-3.5.4.2/LICENSE"), "haskell/alex-3.5.4.2/LICENSE is not there"),
         ("no notices from a source", remove(lic + "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"), "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt does not name"),
-        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "licenses/NOTICE.md does not have the words ['GMP is under the LGPL', 'RELINKING.md'"),
+        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "licenses/NOTICE.md does not have the words ['except for the parser generators"),
         ("a text that nobody expects", lambda t: write_text(os.path.join(t, lic + "works/xxHash/MORE"), "x"), "works/xxHash/MORE is there, and no component has it"),
         ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "COMPONENTS.tsv has no gmp 6.3.0"),
         ("another licence listed", row(lambda l: [re.sub(r"LGPL-3\.0\S*", "MIT", x) for x in l]), "COMPONENTS.tsv says 'MIT or GPL-2.0-or-later' of gmp 6.3.0 for the licence"),
