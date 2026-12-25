@@ -92,6 +92,13 @@ NOTICE_SOURCES = {
     # OpenBSD's copy of D. J. Bernstein's chacha-merged.c, with his dedication at its head
     "chacha-merged": NoticeSource("chacha_private.h", _RAW + "openbsd/src/00e7bee78fd7b36a39ff83f814794bce4d1ee084/sys/crypto/chacha_private.h",
         "fd0e627d27513adb18a1461ca54722ccd84893450e376ec451c7ff1c261b33d0", "8c926ea4b0c324c82eda06cb3dc3f0b0d1f2feb8"),
+    # Ulf Adams's reference implementation of Ryu, which offers a choice of two licences; the head of a file has the copyright line
+    "ryu-Apache-2.0": NoticeSource("ryu-LICENSE-Apache2", _RAW + "ulfjack/ryu/4c0618b0e44f7ef027ebae05d2cc7812048f7c8f/LICENSE-Apache2",
+        "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4", "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"),
+    "ryu-BSL-1.0": NoticeSource("ryu-LICENSE-Boost", _RAW + "ulfjack/ryu/4c0618b0e44f7ef027ebae05d2cc7812048f7c8f/LICENSE-Boost",
+        "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566", "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2"),
+    "ryu-d2s": NoticeSource("ryu-d2s.c", _RAW + "ulfjack/ryu/4c0618b0e44f7ef027ebae05d2cc7812048f7c8f/ryu/d2s.c",
+        "d24323c7eb77d63f1e52c415212b50060b776f0883525d907d04954fcd48cf64", "41de8756cd4a08578ec75f4b26576f8748ed17d6"),
     # the commit that the package random names
     "bounded-rands": NoticeSource("bounded32.cpp", _RAW + "imneme/bounded-rands/3d71f53c975b1e5b29f2f3b05a74e26dab9c3d84/bounded32.cpp",
         "897b832940d1f0d986696b555fd2cf5cf90ede5d6661a3aef2dceba7d3a8f8e4", "765cb3d6944ec932b7945967a1e3e2e8e742165e"),

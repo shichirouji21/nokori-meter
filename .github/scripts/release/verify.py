@@ -109,14 +109,15 @@ def check_sources(tree, checkout, source_sha, tooling_sha, version):
 REQUIRED = {
     "works/openexr-half/LICENSE": ("Copyright (c) 2002, Industrial Light & Magic, a division of Lucas", "Neither the name of Industrial Light & Magic"), "works/saarinen-keccak/LICENSE": ("Markku-Juhani O. Saarinen", "Permission is hereby granted, free of charge"),
     "works/cai-utf8/LICENSE": ("Yibo Cai", "Permission is hereby granted, free of charge"), "works/chacha-merged/LICENSE": ("D. J. Bernstein", "Public domain"),
-    "NOTICE.md": ("except for the parser generators alex, happy and happy-lib", "to which happy's applies", "GMP is under the LGPL", "RELINKING.md", "http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes",
+    "NOTICE.md": ("except for the parser generators alex, happy and happy-lib", "to which happy's applies", "GMP is under the LGPL", "RELINKING.md", "http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes", "This implementation closely follows the C11 implementation presented in", "Correct and Efficient Work-Stealing for Weak Memory Models", "https://doi.org/10.1145/2442516.2442524",
+                  "Copyright \u00a9 2013 ACM", "states no software licence", "GHC distributes the file under its own licence",
                   '"inspired by: http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"', "Written by Luk\u00e1s Chmela", "Released under GPLv3", "https://github.com/meiersi/system-io-write", "bytestring distributes the file under its own licence", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0", "from the unmodified list on 2015-04-29",
                   "sources/public-suffix-list/effective_tld_names.dat", "a0b418c12ff3c9878f21bff92bb174c239a9cfe3", "does not limit your rights in it", "Mozilla's list of root certificates",
                   "it names its licence and the file of Mozilla that it was made from", "ghc-9.10.3-src.tar.xz"),
     "RELINKING.md": ("LGPL, version 3 or later", "gmp-6.3.0.tar.xz", "build.py build", "libexec/nokori-meter/nokori"),
     "COMPONENTS.tsv": ("gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later", "mozilla-ca-certificates\t2026-12-03\tMPL-2.0", "this is the copy in the repository of the Public Suffix List", "publicsuffixlist\t0.1\tBSD3", "public-suffix-list\tas in http-client-0.7.19\tMPL-2.0",
                        "aes-tutorial\tin crypton-1.0.6\tno licence stated by the origin; distributed by crypton under BSD-3-Clause", "a tutorial on progressive-coding.com",
-                       "itoa-0.4\tin bytestring-0.12.2.0\tits origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause", "inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"),
+                       "deque-ppopp13\tin ghc-9.10.3\tno software licence stated by the origin, which says Copyright 2013 ACM; distributed by GHC under BSD-3-Clause", "itoa-0.4\tin bytestring-0.12.2.0\tits origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause", "inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"),
     "sources/public-suffix-list/effective_tld_names.dat": ("subject to the terms of the Mozilla Public", "===BEGIN ICANN DOMAINS==="),
     "nokori-meter/LICENSE": ("MIT License", "shichirouji21"),
     "gmp/COPYING.LESSERv3": ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007", "Combined Works"),
@@ -138,14 +139,19 @@ REQUIRED = {
     "haskell/streaming-commons-0.2.3.1/NOTICES-IN-SOURCE.txt": ("hoehrmann.de",), "haskell/hashable-1.5.1.0/NOTICES-IN-SOURCE.txt": ("Yann Collet",),
 }
 REQUIRED_ON_LINUX = {
+    "COMPONENTS.tsv": ("ryu\tin bytestring-0.12.2.0\tApache-2.0 or BSL-1.0",), "NOTICE.md": ("the reference implementation by Ulf Adams, https://github.com/ulfjack/ryu", "The tables are in this program. The modules are not."),
+    "works/ryu/COPYRIGHT": ("Copyright 2018 Ulf Adams",), "works/ryu/LICENSE-Apache2": ("Apache License", "Version 2.0, January 2004"), "works/ryu/LICENSE-Boost": ("Boost Software License - Version 1.0",),
     "works/musl/COPYRIGHT": ("Rich Felker", "MIT license"), "works/libffi/LICENSE": ("libffi", "Anthony Green"), "works/dlmalloc/LICENSE": ("Doug Lea",), "works/llvm-elf-relocations/LICENSE": ("University of Illinois",),
     "works/gcc-runtime/COPYING.RUNTIME": ("GCC RUNTIME LIBRARY EXCEPTION",), "works/gcc-runtime/COPYING3": ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"),
 }
 
 
 # Words for the archive of one target only.
-REQUIRED_FOR = {"linux-x64": {"COMPONENTS.tsv": ("intel-gfmul\tin crypton-1.0.6\tno licence stated by the origin; distributed by crypton under BSD-3-Clause", "figure 5 of Intel's paper 323640"),
-                               "NOTICE.md": ("Intel's paper 323640", "grants no licence")}}
+REQUIRED_FOR = {"linux-x64": {"COMPONENTS.tsv": ("intel-gfmul\tin crypton-1.0.6\tno licence stated by the origin; distributed by crypton under BSD-3-Clause", "figure 5 of Intel's paper 323640",
+                                                  "popcount-article\tin text-2.1.3\tits origin says: CC BY-SA 3.0; distributed by text under BSD-2-Clause"),
+                               "NOTICE.md": ("Intel's paper 323640", "grants no licence", "Taken from https://en.wikipedia.org/wiki/Hamming_weight", "oldid=1007903004", "Wikipedia gave its text of that time under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/", "text distributes the file under its own licence")},
+                "macos-arm64": {"COMPONENTS.tsv": ("mach-clock\tin hourglass-0.2.12\tits origin says: CC BY-SA 3.0; distributed by hourglass under BSD3",),
+                                "NOTICE.md": ("user jbenet, https://stackoverflow.com/a/6725161", "Stack Overflow gives the answer under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/", "hourglass distributes the file under its own licence")}}
 
 
 def required(target):

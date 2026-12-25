@@ -35,6 +35,9 @@ EVERYWHERE = {
     "where the texts of GHC's libraries were read": [("NOTICE.md", "ghc-9.10.3-src.tar.xz")],
     "what is known about the portable AES": [("COMPONENTS.tsv", "aes-tutorial\t" + CRYPTON), ("COMPONENTS.tsv", "a tutorial on progressive-coding.com")]
         + [("NOTICE.md", w) for w in ("http://www.progressive-coding.com/tutorial.php?id=0", "names no licence", "crypton distributes")],
+    "what is known about the work-stealing queue": [("COMPONENTS.tsv", "deque-ppopp13\tin ghc-9.10.3\tno software licence stated by the origin, which says Copyright 2013 ACM; distributed by GHC under BSD-3-Clause")]
+        + [("NOTICE.md", w) for w in ("This implementation closely follows the C11 implementation presented in", "Correct and Efficient Work-Stealing for Weak Memory Models", "https://doi.org/10.1145/2442516.2442524",
+                                      "Copyright \u00a9 2013 ACM", "states no software licence", "GHC distributes the file under its own licence")],
     "what is known about itoa.c": [("COMPONENTS.tsv", "itoa-0.4\t" + BYTESTRING), ("COMPONENTS.tsv", "inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html")]
         + [("NOTICE.md", w) for w in ('"inspired by: http://www.jb.man.ac.uk/~slowe/cpp/itoa.html"', "Written by Luk\u00e1s Chmela", "Released under GPLv3", "https://github.com/meiersi/system-io-write",
                                       "bytestring distributes the file under its own licence")],
@@ -58,18 +61,27 @@ EVERYWHERE = {
         ("bsd-execvp/LICENSE", "Regents of the University of California"), ("cc0/LICENSE", "CC0 1.0 Universal"))],
 }
 LINUX = {
+    "what is known about the tables after Ryu's reference code": [("COMPONENTS.tsv", "ryu\tin bytestring-0.12.2.0\tApache-2.0 or BSL-1.0"), ("NOTICE.md", "the reference implementation by Ulf Adams, https://github.com/ulfjack/ryu"),
+                                                                  ("NOTICE.md", "The tables are in this program. The modules are not.")],
+    "both licences that Ryu's reference code offers, and its holder": [("works/ryu/" + f, w) for f, w in (
+        ("COPYRIGHT", "Copyright 2018 Ulf Adams"), ("LICENSE-Apache2", "Apache License"), ("LICENSE-Apache2", "Version 2.0, January 2004"), ("LICENSE-Boost", "Boost Software License - Version 1.0"))],
     "the C library, and what GHC and the C compiler add on Linux": [("works/" + f, w) for f, w in (
         ("musl/COPYRIGHT", "Rich Felker"), ("musl/COPYRIGHT", "MIT license"), ("libffi/LICENSE", "libffi"), ("libffi/LICENSE", "Anthony Green"), ("dlmalloc/LICENSE", "Doug Lea"),
         ("llvm-elf-relocations/LICENSE", "University of Illinois"), ("gcc-runtime/COPYING.RUNTIME", "GCC RUNTIME LIBRARY EXCEPTION"),
         ("gcc-runtime/COPYING3", "GNU GENERAL PUBLIC LICENSE"), ("gcc-runtime/COPYING3", "Version 3, 29 June 2007"))],
 }
-X64 = {"what is known about gfmul_pclmuldq": [("COMPONENTS.tsv", "intel-gfmul\t" + CRYPTON), ("COMPONENTS.tsv", "figure 5 of Intel's paper 323640"), ("NOTICE.md", "Intel's paper 323640"), ("NOTICE.md", "grants no licence")]}
+X64 = {"what is known about gfmul_pclmuldq": [("COMPONENTS.tsv", "intel-gfmul\t" + CRYPTON), ("COMPONENTS.tsv", "figure 5 of Intel's paper 323640"), ("NOTICE.md", "Intel's paper 323640"), ("NOTICE.md", "grants no licence")],
+       "what is known about popcount16": [("COMPONENTS.tsv", "popcount-article\tin text-2.1.3\tits origin says: CC BY-SA 3.0; distributed by text under BSD-2-Clause")]
+           + [("NOTICE.md", w) for w in ("Taken from https://en.wikipedia.org/wiki/Hamming_weight", "oldid=1007903004", "Wikipedia gave its text of that time under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/",
+                                         "text distributes the file under its own licence")]}
+MAC = {"what is known about the clock of macOS": [("COMPONENTS.tsv", "mach-clock\tin hourglass-0.2.12\tits origin says: CC BY-SA 3.0; distributed by hourglass under BSD3")]
+           + [("NOTICE.md", w) for w in ("user jbenet, https://stackoverflow.com/a/6725161", "Stack Overflow gives the answer under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/", "hourglass distributes the file under its own licence")]}
 
 smooth = lambda text: re.sub(r"\s+", " ", text)
 
 
 def obligations(target):
-    return dict(EVERYWHERE, **(LINUX if target != "macos-arm64" else {}), **(X64 if target == "linux-x64" else {}))
+    return dict(EVERYWHERE, **(LINUX if target != "macos-arm64" else {}), **(X64 if target == "linux-x64" else {}), **(MAC if target == "macos-arm64" else {}))
 
 
 class Required(unittest.TestCase):

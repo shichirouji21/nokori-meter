@@ -282,14 +282,19 @@ class Absent(unittest.TestCase):
             rows = {r.component for r in expected.rows}
             good = b"program " + expected.suffix_table + b" end"
             self.assertEqual(notices.program_differences(good, expected, rows), [])
-            for name, absent in mapping.ABSENT.items():
+            mac = notices.expect(package.upstream(sources.Sources, fetched, tree + "/licenses/sources"), "macos-arm64", "1.0.1", b"x")
+            self.assertEqual((set(mapping.ABSENT) - set(expected.absent), set(mapping.ABSENT) - set(mac.absent)), ({"ryu"}, set()))
+            for witness in mapping.ABSENT["ryu"].witnesses:  # the row is in the archives for Linux; in a program for macOS nothing would say it
+                self.assertEqual(notices.program_differences(good + witness, expected, rows), [])
+                self.assertIn("the program has ryu inside", notices.program_differences(good + witness, mac, rows)[0])
+            for name, absent in expected.absent.items():
                 for witness in absent.witnesses:
                     with self.subTest(name, witness=witness):
                         self.assertGreaterEqual(len(witness), 7)
                         self.assertEqual(notices.program_differences(good + witness, expected, rows), ["the program has %s inside (%s), and no archive has its terms" % (name, absent.what)])
 
     def test_a_routine_that_the_linker_may_take_and_strip_is_only_looked_for_there(self):
-        self.assertEqual({n for n, a in mapping.ABSENT.items() if not a.objects}, {"macfuse-procfs"})
+        self.assertEqual({n for n, a in mapping.ABSENT.items() if not a.objects}, {"macfuse-procfs", "ryu"})
         self.assertEqual(len(mapping.ABSENT["acklam-invnorm"].witnesses[1]), 8)  # the first number of the algorithm, as a program has it
         self.assertTrue(all(a.witnesses for a in mapping.ABSENT.values()))
 
@@ -299,8 +304,11 @@ class WithoutText(unittest.TestCase):
     decided on, and points to the text of who distributes it."""
 
     ROW = "no licence stated by the origin; distributed by crypton under BSD-3-Clause"
-    # By hand, from the four decisions: the words, whose text it is, and the archives whose program has the routine.
+    # By hand, from the decisions: the words, whose text it is, and the archives whose program has the routine.
     DECIDED = {"aes-tutorial": (ROW, "haskell/crypton-1.0.6", {"linux-x64", "linux-arm64", "macos-arm64"}, "Laurent Haan"), "intel-gfmul": (ROW, "haskell/crypton-1.0.6", {"linux-x64"}, "323640"),
+               "deque-ppopp13": ("no software licence stated by the origin, which says Copyright 2013 ACM; distributed by GHC under BSD-3-Clause", "ghc/rts-1.0.2", {"linux-x64", "linux-arm64", "macos-arm64"}, "Copyright \u00a9 2013 ACM"),
+               "mach-clock": ("its origin says: CC BY-SA 3.0; distributed by hourglass under BSD3", "haskell/hourglass-0.2.12", {"macos-arm64"}, "https://stackoverflow.com/a/6725161"),
+               "popcount-article": ("its origin says: CC BY-SA 3.0; distributed by text under BSD-2-Clause", "ghc/text-2.1.3", {"linux-x64"}, "https://en.wikipedia.org/wiki/Hamming_weight"),
                "itoa-0.4": ("its origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause", "ghc/bytestring-0.12.2.0", {"linux-x64", "linux-arm64", "macos-arm64"}, "Released under GPLv3")}
 
     def test_each_has_the_words_of_its_decision(self):
@@ -327,7 +335,7 @@ class WithoutText(unittest.TestCase):
             held = os.path.join(tree, "licenses")
             for target, there in (("linux-x64", True), ("linux-arm64", False)):
                 expected = notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), target, "1.0.1", b"x")
-                self.assertEqual([r.component for r in expected.rows if r.component in self.DECIDED], ["aes-tutorial"] + ["intel-gfmul"] * there + ["itoa-0.4"])
+                self.assertEqual([r.component for r in expected.rows if r.component in self.DECIDED], ["aes-tutorial"] + ["intel-gfmul"] * there + ["itoa-0.4", "deque-ppopp13"] + ["popcount-article"] * there)
             for place in ("", "haskell/other-1.0"):
                 with mock.patch.object(mapping, "WORKS", tuple(w._replace(place=place) if w.place else w for w in mapping.WORKS)), self.assertRaises(Refused):
                     notices.expect(package.upstream(sources.Sources, fetched, held + "/sources"), "linux-x64", "1.0.1", b"x")

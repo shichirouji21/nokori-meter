@@ -17,6 +17,9 @@ Work.__new__.__defaults__ = ("", None, None)
 # Words that the owner decided on. They say what is known, and neither that it is enough nor that it is not.
 NO_LICENCE = "no licence stated by the origin; distributed by crypton under BSD-3-Clause"
 ITOA_LICENCE = "its origin says: Released under GPLv3; distributed by bytestring under BSD-3-Clause"
+DEQUE_LICENCE = "no software licence stated by the origin, which says Copyright 2013 ACM; distributed by GHC under BSD-3-Clause"
+CLOCK_LICENCE = "its origin says: CC BY-SA 3.0; distributed by hourglass under BSD3"
+POPCOUNT_LICENCE = "its origin says: CC BY-SA 3.0; distributed by text under BSD-2-Clause"
 _NOT_NAMED = "the package does not name this origin; a comparison showed the same statements in the same order"
 
 WORKS = (
@@ -39,6 +42,12 @@ WORKS = (
          "only in programs for x86-64; NOTICE.md says what is known", place="haskell/crypton-1.0.6"),
     Work("itoa-0.4", "in bytestring-0.12.2.0", ITOA_LICENCE, "all", "the writing of whole numbers in GHC's library bytestring (cbits/itoa.c), inspired by http://www.jb.man.ac.uk/~slowe/cpp/itoa.html", {},
          "the page as archived on 2010-03-12; NOTICE.md says what is known", place="ghc/bytestring-0.12.2.0"),
+    Work("deque-ppopp13", "in ghc-9.10.3", DEQUE_LICENCE, "all", "the work-stealing queue in GHC's runtime system (rts/WSDeque.c), after the C11 code in a paper by N.M. L\u00ea, A. Pop, A. Cohen and F.Z. Nardelli", {},
+         "PPoPP 2013, https://doi.org/10.1145/2442516.2442524; NOTICE.md says what is known", place="ghc/rts-1.0.2"),
+    Work("mach-clock", "in hourglass-0.2.12", CLOCK_LICENCE, "macos", "the clock for macOS in the package hourglass (cbits/unix.c), as in an answer by jbenet on Stack Overflow", {},
+         "https://stackoverflow.com/a/6725161; NOTICE.md says what is known", place="haskell/hourglass-0.2.12"),
+    Work("popcount-article", "in text-2.1.3", POPCOUNT_LICENCE, "linux-x64", "popcount16 in GHC's library text (cbits/measure_off.c), as in the article Hamming weight of Wikipedia", {},
+         "only in programs for x86-64; NOTICE.md says what is known", place="ghc/text-2.1.3"),
     Work("hoehrmann-utf8", "second form", "MIT", "all", "the two tables of Bjoern Hoehrmann's UTF-8 decoder in GHC's library text (Data.Text.Internal.Encoding.Utf8), and the decoder in the package streaming-commons (cbits/text-helper.c)",
          {"LICENSE": "hoehrmann-LICENSE"}, "Apache Flink's copy of the licence section of http://bjoern.hoehrmann.de/utf-8/decoder/dfa/; the code of the second form there carries a line for 2008-2010, which NOTICES-IN-SOURCE.txt of streaming-commons has"),
     Work("time-zone-database", "2025a", "public domain", "all", "IANA's time zones, as tables in the package tzdata", {"LICENSE": "tz-LICENSE"}),
@@ -63,6 +72,9 @@ WORKS = (
          "the University of California withdrew the advertising clause in 1999"),
     Work("cc0", "1.0", "CC0-1.0", "all", "the text that Argon2, BLAKE2 and PBKDF2 in the package crypton refer to", {"LICENSE": "CC0-1.0"}, "the copy in the repository of BLAKE2"),
     Work("llvm-elf-relocations", "in ghc-9.10.3", "NCSA", "linux", "the numbers of ELF relocations in GHC's runtime system", {"LICENSE": "ghc:rts/linker/ELFRelocs/LICENSE-LLVM.TXT"}),
+    Work("ryu", "in bytestring-0.12.2.0", "Apache-2.0 or BSL-1.0", "linux", "four tables of powers of five in GHC's library bytestring (cbits/aligned-static-hs-data.c), as in Ulf Adams's reference implementation of the algorithm Ryu",
+         {"LICENSE-Apache2": "ryu-Apache-2.0", "LICENSE-Boost": "ryu-BSL-1.0", "COPYRIGHT": "ryu-d2s::1-16"},
+         "only these tables are in the program, and not the modules that use them; the package names the paper and not this implementation, and a comparison showed the same values; see NOTICE.md"),
     Work("libffi", "3.4.6", "MIT", "linux", "the foreign function library that GHC's Linux distributions link into the runtime system", {"LICENSE": "libffi:LICENSE"}),
     Work("dlmalloc", "in libffi-3.4.6", "public domain", "linux", "the memory allocator in libffi, by Doug Lea", {"LICENSE": "libffi:src/dlmalloc.c:2-5"}),
     Work("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "linux", "the C library, as Alpine builds it", {"COPYRIGHT": "musl-COPYRIGHT"}),
@@ -105,9 +117,11 @@ READS = {
 ASKS = {
     "BSD3": "the copyright line and the terms", "BSD-3-Clause": "the copyright line and the terms", "BSD2": "the copyright line and the terms", "BSD-2-Clause": "the copyright line and the terms",
     "BSD-4-Clause-UC": "the copyright line and the terms", "MIT": "the copyright line and the terms", "ISC": "the copyright line and the terms", "NCSA": "the copyright line and the terms",
+    "Apache-2.0 or BSL-1.0": "the texts of both licences and the copyright line",
     "Unicode-3.0": "the copyright line and the terms", "Zlib": "nothing for a program; the text is there all the same", "Apache-2.0": "the licence, and the NOTICE file where there is one",
     NO_LICENCE: "not known: the origin grants nothing in writing; the terms of the package that distributes it are there",
-    ITOA_LICENCE: "not judged here; the owner decided to say what is known",
+    ITOA_LICENCE: "not judged here; the owner decided to say what is known", DEQUE_LICENCE: "not judged here; the owner decided to say what is known",
+    CLOCK_LICENCE: "not judged here; the owner decided to say what is known", POPCOUNT_LICENCE: "not judged here; the owner decided to say what is known",
     "public domain": "nothing; the statement is there", "CC0-1.0": "nothing; the text is there",
     "MPL-2.0": "the licence, where the source is, and no limit on anybody's rights in it: NOTICE.md and the source itself",
     "LGPL-3.0-or-later or GPL-2.0-or-later": "the licences, the source, and a way to relink: RELINKING.md", "GPL-3.0-or-later WITH GCC-exception-3.1": "nothing for a program that a compiler made; both texts are there",
@@ -117,7 +131,10 @@ ASKS = {
 # stated. Every build looks for `objects` in the linker's map, and the check of an archive looks for `witnesses` in the
 # program. A hit ends either; then the terms have to be found, or the owner has to be asked. Without `objects` the linker may
 # take the object: it holds other code as well, or the linker strips the routine afterwards. Then only the program can tell.
-Absent = collections.namedtuple("Absent", "what component objects witnesses")
+# `on` is the system of the programs that do not have it. A work with a row for one system has an entry here for the other.
+# `symbols` are looked for in the whole map, where the name of an object does not tell modules apart (there are many Internal.o).
+Absent = collections.namedtuple("Absent", "what component objects witnesses on symbols")
+Absent.__new__.__defaults__ = ("all", None)
 ABSENT = {
     "simdutf": Absent("a C++ library in GHC's text, which GHC's own build leaves out", "text", r"(simdutf|Simd)\S*\.o", (b"simdutf",)),
     "mime-table": Absent("the table in mime-types, made from lists of Apache and nginx", "mime-types", r"Mime\.o", (b"Network.Mime", b"application/vnd.lotus-1-2-3")),
@@ -130,6 +147,12 @@ ABSENT = {
     "rc4": Absent("RC4 in crypton, whose first implementation is by Peter White, as its files say", "crypton", r"(RC4|crypton_rc4)\.o", (b"Crypto.Cipher.RC4",)),
     "acklam-invnorm": Absent("the inverse of the normal distribution in QuickCheck (Test.QuickCheck.Test), after Peter Acklam's algorithm, whose page asks for credit", "QuickCheck", r"Test\.o",
                              (b"Test.QuickCheck.Test", struct.pack("<d", -3.969683028665376e+01))),
+    "ryu-modules": Absent("the modules after Ulf Adams's reference implementation of Ryu in GHC's bytestring, of which NOTICE.md says that they are not in the program", "bytestring",
+                          r"(RealFloat|D2S|F2S|TableGenerator)\.o", (b"Data.ByteString.Builder.RealFloat",), "all", r"DataziByteStringziBuilderziRealFloat"),
+    "ryu": Absent("the tables of Ulf Adams's reference implementation of Ryu in GHC's bytestring", "bytestring", None,
+                  (struct.pack("<2Q", 0x0800000000000001, 0x0666666666666667), struct.pack("<2Q", 0x999999999999999a, 0x1999999999999999)), "macos"),
+    "king-graph": Absent("Data.Graph in GHC's containers, with functions as in the thesis of David King, whose author keeps the rights", "containers", r"Graph\.o", (b"Data.Graph",)),
+    "tiger": Absent("the hash function Tiger in crypton, whose C writes its rounds as other implementations do", "crypton", r"(crypton_tiger|Tiger)\.o", (b"Crypto.Hash.Tiger",)),
     "prim-ref": Absent("Data.Primitive.PrimVar in primitive, after a library of Edward Kmett that is not published under that name", "primitive", r"PrimVar\.o", (b"Data.Primitive.PrimVar",)),
     "macfuse-procfs": Absent("the report of a process's memory for macOS in GHC's runtime system (rts/ReportMemoryMap.c), inspired by a file of MacFUSE that is under the GPL", "rts", None, (b"%8zuK %c%c%c/%c%c%c",)),
     "c2hs-loader": Absent("System.Posix.DynamicLinker in GHC's unix, derived from a module of c2hs", "unix", r"(DynamicLinker|Prim|Module)\.o", (b"System.Posix.DynamicLinker",)),

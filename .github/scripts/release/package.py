@@ -205,6 +205,13 @@ The package crypton, from which nokori has its cryptography, contains code that 
 %s
 crypton distributes %s under its own licence, BSD-3-Clause, which is `haskell/crypton-1.0.6/LICENSE`.
 
+GHC's runtime system has a work-stealing queue, `rts/WSDeque.c`. The file says: "This implementation closely follows the
+C11 implementation presented in" the paper "Correct and Efficient Work-Stealing for Weak Memory Models" by N.M. L\u00ea,
+A. Pop, A. Cohen and F.Z. Nardelli (PPoPP 2013, https://doi.org/10.1145/2442516.2442524). A comparison shows the
+statements of the paper's figure in the same order, and five of its comments. The paper says "Copyright \u00a9 2013 ACM".
+It has ACM's words on copies "for personal or classroom use" and states no software licence. GHC distributes the file
+under its own licence, BSD-3-Clause, which is `ghc/rts-1.0.2/LICENSE`.
+
 ## Code whose origin names another licence
 
 GHC's library bytestring has the file `cbits/itoa.c`, which writes whole numbers. Its head says
@@ -213,10 +220,40 @@ GHC's library bytestring has the file `cbits/itoa.c`, which writes whole numbers
 words "Written by Luk\u00e1s Chmela" and "Released under GPLv3." An earlier repository of the author of bytestring's builder,
 https://github.com/meiersi/system-io-write, has the same notice in its `cbits/itoa.c`. bytestring distributes the file
 under its own licence, BSD-3-Clause, which is `ghc/bytestring-0.12.2.0/LICENSE`.
-""" % ("two origins that state no licence" if intel else "an origin that states no licence",
+%s""" % ("two origins that state no licence" if intel else "an origin that states no licence",
        """- Its function `gfmul_pclmuldq` (`cbits/aes/x86ni.c`) follows figure 5 of Intel's paper 323640, "Intel Carry-Less
   Multiplication Instruction and its Usage for Computing the GCM Mode". The paper grants no licence.
-""" if intel else "", "both" if intel else "it")
+""" if intel else "", "both" if intel else "it", """
+The package hourglass reads the clock of macOS in `cbits/unix.c`. The file names
+http://stackoverflow.com/questions/5167269. A comparison shows that its code for macOS is that of an answer there by the
+user jbenet, https://stackoverflow.com/a/6725161. Stack Overflow gives the answer under CC BY-SA 3.0,
+https://creativecommons.org/licenses/by-sa/3.0/. hourglass distributes the file under its own licence, BSD3, which is
+`haskell/hourglass-0.2.12/LICENSE`.
+""" if target.startswith("macos-") else """
+GHC's library text counts bits with the function `popcount16` in `cbits/measure_off.c`. The file says "Taken from
+https://en.wikipedia.org/wiki/Hamming_weight". A comparison shows three of its statements, with their comments, word for
+word in that article by the authors of Wikipedia, https://en.wikipedia.org/w/index.php?title=Hamming_weight&oldid=1007903004.
+Wikipedia gave its text of that time under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/. text distributes
+the file under its own licence, BSD-2-Clause, which is `ghc/text-2.1.3/LICENSE`.
+""" if intel else "")
+
+
+def reference_code(target):
+    """What is known about code that follows a published implementation which its package does not name, where a row alone
+    does not say it. Each archive speaks of what its own program has."""
+    return "" if not target.startswith("linux-") else """
+## Code whose package names a paper and not the implementation
+
+GHC's library bytestring writes floating-point numbers with the algorithm Ryu. Its modules for that
+(`Data.ByteString.Builder.RealFloat` and those below it) name Lawrence Wu and the paper on the algorithm. A comparison
+shows names, constants and comments of the reference implementation by Ulf Adams, https://github.com/ulfjack/ryu, in
+them, and its values in four tables of powers of five in `cbits/aligned-static-hs-data.c`. The tables are in this
+program. The modules are not.
+
+The files of the reference implementation begin with "Copyright 2018 Ulf Adams". They say that their contents "may be
+used under the terms of the Apache License, Version 2.0" or, alternatively, "may be used under the terms of the Boost
+Software License, Version 1.0". Both texts are in `works/ryu/`, with the head of one of the files.
+"""
 
 
 def notice(version, target):
@@ -264,7 +301,7 @@ is publicsuffixlist by Myles C. Maxfield, `works/publicsuffixlist/LICENSE`.
 `../share/nokori-meter/ca-bundle.crt` is Mozilla's list of root certificates as curl extracts it, unchanged, under the
 Mozilla Public License 2.0 (`mozilla-ca-certificates/LICENSE`). There is no other source of it here, because the file is
 text that can be read and changed as it is, and it names its licence and the file of Mozilla that it was made from.
-""" % (COMMAND, version, target, PRODUCT, "%s and %s" % (", ".join(mapping.GENERATORS[:-1]), mapping.GENERATORS[-1]), pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, origins(target))
+""" % (COMMAND, version, target, PRODUCT, "%s and %s" % (", ".join(mapping.GENERATORS[:-1]), mapping.GENERATORS[-1]), pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, origins(target) + reference_code(target))
 
 
 def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downloads, out, source_archive):

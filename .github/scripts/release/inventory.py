@@ -122,9 +122,13 @@ def linked_objects(map_text, macos, work, plan):
 
 
 def absent_objects(map_text, macos, work, plan):
-    """The works of mapping.ABSENT that the linker did take: {name}."""
+    """The works of mapping.ABSENT that the linker did take: {name}. GNU's linker says for which symbol it took an object, and
+    Apple's lists the symbols of each, so a module is seen by its name even where its object's is not enough."""
     taken = linked_objects(map_text, macos, work, plan)
-    return {name for name, absent in mapping.ABSENT.items() if absent.objects and any(whose == absent.component and re.fullmatch(absent.objects, member) for whose, member in taken)}
+    here = {name: a for name, a in mapping.ABSENT.items() if a.on in ("all", "macos" if macos else "linux")}
+    if any(a.symbols for a in here.values()):
+        require(re.search(r"\w+zi\w+_(info|closure)\b", map_text), "the map names no symbol of a Haskell module, so it does not say which are there")
+    return {name for name, a in here.items() if a.objects and any(whose == a.component and re.fullmatch(a.objects, member) for whose, member in taken) or a.symbols and re.search(a.symbols, map_text)}
 
 
 def objects_table(map_text, macos, work, plan):

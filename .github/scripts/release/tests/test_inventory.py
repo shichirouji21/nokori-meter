@@ -71,10 +71,12 @@ class Absent(unittest.TestCase):
     STORE = D + "/cabal/store/ghc-9.10.3-fe9c/%s/lib/libHS%s.a"
     UNITS = {"QuickCheck": ("2.15.0.1", "QckChck-2.15.0.1-3c0f1a2b", "QuickCheck-2.15.0.1-" + "0e" * 32), "crypton": ("1.0.6", "cryptn-1.0.6-006e2e60", "crypton-1.0.6-" + "0a" * 32), "crypton-x509": ("1.7.7", "cryptn-x509-1.7.7-e9c15e07", "crypton-x509-1.7.7-" + "0b" * 32),
              "primitive": ("0.9.1.0", "prmtv-0.9.1.0-48f6446c", "primitive-0.9.1.0-" + "0c" * 32), "mime-types": ("0.1.2.2", "mm-typs-0.1.2.2-1d2c3b4a", "mime-types-0.1.2.2-" + "0d" * 32)}
-    LIBRARIES = {"text": "text-2.1.3-c55a", "unix": "unix-2.8.7.0-f012"}
-    OBJECTS = {"rc4": ("crypton", "crypton_rc4.o"), "acklam-invnorm": ("QuickCheck", "Test.o"), "simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o"), "whirlpool": ("crypton", "crypton_whirlpool.o"),
+    LIBRARIES = {"containers": "containers-0.7-ab12", "bytestring": "bytestring-0.12.2.0-cd34", "text": "text-2.1.3-c55a", "unix": "unix-2.8.7.0-f012"}
+    OBJECTS = {"king-graph": ("containers", "Graph.o"), "tiger": ("crypton", "crypton_tiger.o"), "ryu-modules": ("bytestring", "D2S.o"), "rc4": ("crypton", "crypton_rc4.o"), "acklam-invnorm": ("QuickCheck", "Test.o"), "simdutf": ("text", "simdutf.o"), "mime-table": ("mime-types", "Mime.o"), "c2hs-loader": ("unix", "DynamicLinker.o"), "prim-ref": ("primitive", "PrimVar.o"), "blowfish": ("crypton", "Box.o"), "des": ("crypton", "TripleDES.o"), "twofish": ("crypton", "Twofish.o"), "whirlpool": ("crypton", "crypton_whirlpool.o"),
                "bcrypt-pbkdf": ("crypton", "BCryptPBKDF.o")}
     FINE = (("text", "Validate.o"), ("crypton", "Primitive.o"), ("crypton-x509", "Box.o"), ("primitive", "MutVar.o"), ("QuickCheck", "Arbitrary.o"), ("unix", "Files.o"))
+
+    SYMBOL = "  (ghczmprim_GHCziTypes_True_closure)\n"  # each real map names symbols of modules, in a form of its linker
 
     def path(self, name, macos):
         unit = self.LIBRARIES.get(name) or self.UNITS[name][1 if macos else 2]
@@ -86,6 +88,9 @@ class Absent(unittest.TestCase):
     def maps(self, *objects):
         """The same objects in the maps of the two linkers, one with and one without Apple's number before the member."""
         mac, linux = ([(self.path(n, macos), o) for n, o in objects] for macos in (True, False))
+        return tuple((text + self.SYMBOL, macos) for text, macos in self.members(mac, linux))
+
+    def members(self, mac, linux):
         return ((apple(*("%s(%s)" % x for x in mac)), True), (apple(*("%s[12](%s)" % x for x in mac)), True), (gnu(["%s(%s)" % x for x in linux], [f for f, _o in linux]), False))
 
     def found(self, text, macos):
@@ -100,6 +105,16 @@ class Absent(unittest.TestCase):
                     with self.assertRaises(Refused) as e:
                         inventory.check_absent(text, macos, D, self.plan(macos))
                     self.assertIn("linked, and its terms are in no archive: " + name, str(e.exception))
+
+    def test_a_module_is_seen_by_its_symbol_where_the_name_of_its_object_says_nothing(self):
+        for text, macos in self.maps(("bytestring", "Internal.o")):
+            with self.subTest(macos=macos):
+                other, ours = ("bytestringzm0zi12zi2zi0zm1f_DataziByteStringzi%s_%s_info" % m for m in (("LazzyziInternal", "chunk"), ("BuilderziRealFloatziInternal", "wrappedAsciiDigit")))
+                self.assertEqual(self.found(text + other, macos), set())
+                self.assertEqual(self.found(text + ours, macos), {"ryu-modules"})
+                with self.assertRaises(Refused) as e:
+                    self.found(text.replace(self.SYMBOL, ""), macos)
+                self.assertIn("the map names no symbol of a Haskell module", str(e.exception))
 
     def test_the_objects_are_listed_with_their_component(self):
         for text, macos in self.maps(("text", "Validate.o"), ("crypton", "Box.o"), ("crypton-x509", "Box.o")):
@@ -131,7 +146,7 @@ class Absent(unittest.TestCase):
         self.assertEqual({a.component for a in mapping.ABSENT.values()} - parts, set())
 
     def test_a_library_that_was_only_offered_was_not_taken(self):
-        text = gnu(["%s(Validate.o)" % self.path("text", False)], [self.path("mime-types", False)])
+        text = gnu(["%s(Validate.o)" % self.path("text", False)], [self.path("mime-types", False)]) + self.SYMBOL
         self.assertEqual(self.found(text, False), set())
 
     def test_a_map_without_members_answers_nothing(self):

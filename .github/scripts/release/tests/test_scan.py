@@ -30,7 +30,7 @@ class Signals(unittest.TestCase):
                      "-- The code in this module has been ripped from containers-0.5.5.1", "-- Adapted from http://hackage.haskell.org/package/utf8-string", "{- as it is a derivative of execvp: -}",
                      "-- All of the code from @A@ through @b@ is taken from\n-- the @th-desugar@ library", "-- | Original code is pulled from the Get module from cereal", "/* This code was\n * written by Colin Plumb in 1993 */",
                      "-- This module is copy of DES module from Crypto package.", "-- Based on the Golang referance implementation", "-- this is a copy-paste from bytestring", "-- with credit to Conal Elliott",
-                     "-- see https://github.com/imneme/bounded-rands/blob/3d71f53/bounded32.cpp#L234", "// inspired by: http://www.example.org/~someone/cpp/number.html //", "// Inspired by SomeFS /proc implementation", "/* initial implementation by\n *   Someone Example <someone@example.org>\n */", "-- The below implementation is by Someone Example", "-- based on: http://example.org/algorithm.html", "-- as described in this stack-overflow article"):
+                     "-- see https://github.com/imneme/bounded-rands/blob/3d71f53/bounded32.cpp#L234", "// inspired by: http://www.example.org/~someone/cpp/number.html //", "// Inspired by SomeFS /proc implementation", "/* initial implementation by\n *   Someone Example <someone@example.org>\n */", "-- The below implementation is by Someone Example", "/* This implementation closely follows the C11 implementation presented in\n * A. Someone. \"A Paper\" */", "-- based on: http://example.org/algorithm.html", "-- as described in this stack-overflow article"):
             with self.subTest(text):
                 self.assertIn("from", seen(text + "\nx = 1\n"))
         for text in ("-- | Insert a value taken by the lock", "-- a copy of the array is made", "-- products derived from this software without", "x = \"copied from y\"", "-- raises StackOverflow"):
@@ -253,7 +253,11 @@ class Mapping(unittest.TestCase):
         named = {a.answer.partition(":")[2] for a in scan.parse_dispositions(read_text(scan.DISPOSITIONS))[1] if a.answer.startswith("work:")}
         self.assertEqual({w.name for w in mapping.WORKS} - named, {"libffi", "musl", "gcc-runtime"})  # as a whole, by the linker's map
         absent = {a.answer.partition(":")[2] for a in scan.parse_dispositions(read_text(scan.DISPOSITIONS))[1] if a.answer.startswith("absent:")}
-        self.assertEqual(absent, set(mapping.ABSENT))
+        # A work with a row for one system only has an entry under the same name for the other, and one answer for both.
+        both = {n for n, a in mapping.ABSENT.items() if a.on != "all"}
+        self.assertEqual({w.name: w.on for w in mapping.WORKS if w.name in both}, {"ryu": "linux"})
+        self.assertEqual(mapping.ABSENT["ryu"].on, "macos")
+        self.assertEqual(absent, set(mapping.ABSENT) - both)
 
     def test_ghcs_libraries_are_found_by_their_cabal_files(self):
         tree = {"rts/rts.cabal": b"", "libraries/containers/containers/containers.cabal": b"", "libraries/containers/containers-tests/containers.cabal": b"", "libraries/base/base.cabal.in": b"", "testsuite/tests/base.cabal": b""}

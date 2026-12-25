@@ -40,7 +40,7 @@ STATEMENT = re.compile(rb"(?i:copyright|public[ \t\r\n*#/;-]+domain|creative[ \t
 # Words with which terms begin. Where a file has them, its extract has them too.
 TERMS = re.compile(r"Redistribution and use in source and binary|Permission is hereby granted|Permission to use, copy,? modify|Redistributions? of source code must retain", re.I)
 
-Expected = collections.namedtuple("Expected", "texts rows trees suffix_table")
+Expected = collections.namedtuple("Expected", "texts rows trees suffix_table absent")
 Row = collections.namedtuple("Row", "component version licence place remark")
 
 
@@ -133,7 +133,8 @@ def expect(sources, target, version, own_licence, packages=None, libraries=None,
             place = w.place or "works/" + w.name
             add(place, {f: sources.text(address) for f, address in w.texts.items()}, Row(w.name, w.version, w.licence, place, w.remark))
     texts["sources/" + mapping.SUFFIX_LIST[0]] = sources.text(mapping.SUFFIX_LIST[1])
-    return Expected(texts, rows, trees, suffix_table(sources))
+    absent = {name: a for name, a in mapping.ABSENT.items() if a.on in ("all", target.split("-")[0])}
+    return Expected(texts, rows, trees, suffix_table(sources), absent)
 
 
 # ------------------------------------------------------------------ the public suffix list
@@ -175,7 +176,7 @@ def program_differences(program, expected, held_rows):
         for name in ("publicsuffixlist", "public-suffix-list"):
             if name not in held_rows:
                 wrong.append("the program has the table of public suffixes inside, and COMPONENTS.tsv has no %s" % name)
-    for name, absent in mapping.ABSENT.items():
+    for name, absent in expected.absent.items():
         if any(w in program for w in absent.witnesses):
             wrong.append("the program has %s inside (%s), and no archive has its terms" % (name, absent.what))
     return wrong

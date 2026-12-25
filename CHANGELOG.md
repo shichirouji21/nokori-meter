@@ -23,9 +23,10 @@ in the release archives, and has no archive for Intel Macs any more.
   were missing, among them Decaf, Bjoern Hoehrmann's UTF-8 decoder and the
   time zone database. `licenses/COMPONENTS.tsv` lists them all.
 - The archives now name routines that follow an origin which states no
-  licence or another one: two in every archive, in `crypton` and in
-  `bytestring`, and one more of `crypton` in the archive for Linux on x86-64.
-  `licenses/NOTICE.md` says what is known.
+  licence for them or another one: three in every archive, in `crypton`, in
+  `bytestring` and in GHC's runtime system; one more in the archive for macOS,
+  in `hourglass`; and two more in the one for Linux on x86-64, in `crypton`
+  and in `text`. `licenses/NOTICE.md` says what is known.
 
 ### Changed
 
