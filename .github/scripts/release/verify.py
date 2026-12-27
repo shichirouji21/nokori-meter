@@ -174,6 +174,15 @@ def required(target):
     return found
 
 
+class MissingWords(Refused):
+    """Keep the cause of the refusal separate from the order and rendering of its details."""
+
+    def __init__(self, path, words):
+        self.path = path
+        self.words = tuple(words)
+        super().__init__("licenses/%s does not have the words %r" % (path, list(self.words)))
+
+
 def check_required(tree, target):
     for path, words in required(target).items():
         file = os.path.join(tree, "licenses", path)
@@ -181,7 +190,8 @@ def check_required(tree, target):
         with open(file, encoding="utf-8", errors="replace") as f:
             text = re.sub(r"\s+", " ", f.read())
         absent = [w for w in words if re.sub(r"\s+", " ", w) not in text]
-        require(not absent, "licenses/%s does not have the words %r" % (path, absent))
+        if absent:
+            raise MissingWords(path, absent)
     for p in lock.read_lock():
         place = os.path.join(tree, "licenses/haskell/%s-%s" % (p.name, p.version))
         require(p.use != "program" or os.path.isdir(place) and any(re.match(r"(licen[cs]e|copying)", n, re.I) for n in os.listdir(place)), "required, and not there: a licence of %s" % p.name)

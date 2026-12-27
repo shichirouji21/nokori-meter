@@ -151,7 +151,7 @@ class Readings(Case):
             self.refused("has a name that nothing fills in", package.relinking)
 
     def test_a_program_that_searches_for_libraries_is_refused(self):
-        self.assertNotIn("search", "".join(reason for _n, _c, reason in controls.planted("macos-arm64")))  # no control does it
+        self.assertNotIn("search", "".join(str(reason) for _n, _c, reason in controls.planted("macos-arm64")))  # no control does it
         import verify
         good = binary.Program("macos", "arm64", ("/usr/lib/libSystem.B.dylib",), False, "12.0", (), ())
         write_text(os.path.join(self.dir, verify.PROGRAM), "x")

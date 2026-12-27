@@ -5,6 +5,7 @@ that is not seen to refuse shows nothing when it is silent.
   notices   faults of the notices, against the notice check alone: in the archive; in the code that writes the notices,
             with the checking code as it is; in what both read, which is the pins, mapping.py and the answers to the leads"""
 
+import collections
 import contextlib
 import json
 import os
@@ -21,6 +22,17 @@ import scan
 import sources
 import verify
 from common import Refused, require, sha256_bytes, sha256_file, write_text
+
+
+MissingWord = collections.namedtuple("MissingWord", "path phrase")
+
+
+def check_reason(name, reason, error):
+    if isinstance(reason, MissingWord):
+        matches = isinstance(error, verify.MissingWords) and reason.path == error.path and reason.phrase in error.words
+    else:
+        matches = reason in str(error)
+    require(matches, "control %r was refused for another reason: %s" % (name, error))
 
 
 def patch(path, change):
@@ -165,7 +177,7 @@ def planted(target):
         ("one licence text of GMP less", remove(lic + "gmp/COPYING.LESSERv3"), "gmp/COPYING.LESSERv3 is not there"),
         ("one generator's licence less", remove(lic + "haskell/alex-3.5.4.2/LICENSE"), "haskell/alex-3.5.4.2/LICENSE is not there"),
         ("no notices from a source", remove(lic + "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt"), "haskell/crypton-1.0.6/NOTICES-IN-SOURCE.txt does not name"),
-        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), "licenses/NOTICE.md does not have the words ['except for the parser generators"),
+        ("an empty notice", at(lic + "NOTICE.md", lambda d: d.clear()), MissingWord("NOTICE.md", "except for the parser generators alex, happy and happy-lib")),
         ("a text that nobody expects", lambda t: write_text(os.path.join(t, lic + "works/xxHash/MORE"), "x"), "works/xxHash/MORE is there, and no component has it"),
         ("a component not listed", row(lambda l: [x for x in l if not x.startswith("gmp\t")]), "COMPONENTS.tsv has no gmp 6.3.0"),
         ("another licence listed", row(lambda l: [re.sub(r"LGPL-3\.0\S*", "MIT", x) for x in l]), "COMPONENTS.tsv says 'MIT or GPL-2.0-or-later' of gmp 6.3.0 for the licence"),
@@ -399,7 +411,8 @@ def notice_faults(target):
     return faults + [
         ("another word about the tutorial's AES", put("COMPONENTS.tsv", lambda good, data: data.replace(b"no licence stated by the origin; ", b"", 1)), "for the licence; its source gives 'no licence stated by the origin"),
         ("no source of the suffix list", gone(listed), listed + " is not there"),
-        ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)), "licenses/NOTICE.md does not have the words [\"contains Mozilla's Public Suffix List"),
+        ("no notice of the suffix list", put("NOTICE.md", lambda good, data: re.sub(rb"(?s)## The Public Suffix List.*?(?=## )", b"", data)),
+         MissingWord("NOTICE.md", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0")),
         ("no licence of the suffix list", gone("works/public-suffix-list/LICENSE"), "works/public-suffix-list/LICENSE is not there"),
         ("one part less of the runtime system's extract", put("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", extract_less), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt does not name"),
         ("made-up words in an extract", put("ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt", lambda good, data: data.replace(b"The GHC Team", b"The GHC Crew", 1)), "ghc/rts-1.0.2/NOTICES-IN-SOURCE.txt has words that do not stand in"),
@@ -432,7 +445,7 @@ def run_notice_faults(good, scratch, expected):
         try:
             how(expected, tree)
         except Refused as e:
-            require(reason in str(e), "control %r was refused for another reason: %s" % (name, e))
+            check_reason(name, reason, e)
         else:
             raise Refused("control %r was accepted" % name)
     expected.check(good)
@@ -481,7 +494,7 @@ def run_controls(good, scratch, target, check, expected):
         try:
             check(tree)
         except Refused as e:
-            require(reason in str(e), "control %r was refused for another reason: %s" % (name, e))
+            check_reason(name, reason, e)
         else:
             raise Refused("control %r was accepted" % name)
         done.append(name)

@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import controls
 import lock
 import package
 import verify
@@ -126,6 +127,50 @@ class Required(unittest.TestCase):
                                 verify.check_required(tree, target)
                             self.assertIn("licenses/%s does not have the words" % file, str(e.exception))
                             self.assertIn(repr(words)[1:-1], str(e.exception))
+
+    def notice_control(self, target, name, refused=None):
+        """Use the production mutations and runners with a genuine notice and the other required files."""
+        with mock.patch.object(lock, "read_lock", return_value=[]), tempfile.TemporaryDirectory() as d:
+            tree = os.path.join(d, "good")
+            self.archive(tree, target)
+            write_text(os.path.join(tree, "licenses/NOTICE.md"), package.notice("1.1.0", target))
+
+            def check(path):
+                if path == tree or refused is None:
+                    verify.check_required(path, target)
+                elif refused:
+                    raise refused
+
+            expected = mock.Mock(target=target, check=check)
+            planted = [fault for fault in controls.planted(target) if fault[0] == name]
+            notices = [fault for fault in controls.notice_faults(target) if fault[0] == name]
+            with mock.patch.object(controls, "planted", return_value=planted), mock.patch.object(controls, "notice_faults", return_value=notices), \
+                    mock.patch.object(controls, "forgotten", return_value=[]):
+                self.assertEqual(controls.run_controls(tree, d, target, check, expected), [name])
+
+    def test_both_notice_controls_ignore_the_order_of_missing_obligations(self):
+        for target in TARGETS:
+            for name in ("an empty notice", "no notice of the suffix list"):
+                words = verify.REQUIRED["NOTICE.md"]
+                for order in (words, tuple(reversed(words))):
+                    with self.subTest(target=target, name=name, first=order[0]), mock.patch.dict(verify.REQUIRED, {"NOTICE.md": order}):
+                        self.notice_control(target, name)
+
+    def test_a_notice_control_needs_the_specific_refusal_even_when_the_message_looks_right(self):
+        for name, phrase in (("an empty notice", "except for the parser generators alex, happy and happy-lib"),
+                             ("no notice of the suffix list", "contains Mozilla's Public Suffix List, under the Mozilla Public License 2.0")):
+            right = verify.MissingWords("NOTICE.md", [phrase])
+            self.assertEqual(str(right), "licenses/NOTICE.md does not have the words %r" % [phrase])
+            right.args = ("a different rendering",)
+            self.notice_control("linux-x64", name, right)
+            for wrong in (Refused("licenses/NOTICE.md does not have the words %r" % [phrase]),
+                          Refused("required, and not there: licenses/NOTICE.md"),
+                          verify.MissingWords("RELINKING.md", [phrase]), verify.MissingWords("NOTICE.md", ["FARSH"]),
+                          verify.MissingWords("NOTICE.md", [phrase + " extra"]), verify.MissingWords("NOTICE.md", [phrase[:-1]])):
+                with self.subTest(name=name, wrong=wrong), self.assertRaisesRegex(Refused, "was refused for another reason"):
+                    self.notice_control("linux-x64", name, wrong)
+            with self.assertRaisesRegex(Refused, "was accepted"):
+                self.notice_control("linux-x64", name, False)
 
     def test_words_in_one_row_do_not_stand_for_another_row(self):
         with mock.patch.object(lock, "read_lock", lambda *_a: []), tempfile.TemporaryDirectory() as d:
