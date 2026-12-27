@@ -22,7 +22,7 @@ module Nokori.Cache
   ) where
 
 import Control.Exception (IOException, bracketOnError, try)
-import Control.Monad (unless, when)
+import Control.Monad (guard, unless, when)
 import Data.Aeson ((.:), (.:?))
 import qualified Data.Aeson as A
 import qualified Data.Aeson.Types as A
@@ -44,7 +44,7 @@ import System.Posix.Temp (mkstemp)
 
 import Nokori.Json (Json (..), render)
 import Nokori.Model
-import Nokori.Money (Currency, Money (..), currencyCode, parseCurrency)
+import Nokori.Money (Currency, Money (..), balanceDecimal, currencyCode, parseBalanceDecimal, parseCurrency)
 import Nokori.Seam.Files (FileRead (..), readRegularBounded)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
 
@@ -79,6 +79,7 @@ decide now ttl src fp = \case
   Just e
     | entrySource e == src
     , entryFingerprint e == fp
+    , validContent e
     , age >= 0
     , age <= ttl ->
         Hit (outcome (entryContent e)) age
@@ -90,6 +91,21 @@ decide now ttl src fp = \case
       StoredAnswer s -> Answered s
       StoredInapplicable na -> Inapplicable na
       StoredRateLimited -> Failed FailUnavailable ReasonRateLimited
+
+-- | A balance can only come from the account endpoint. Its timestamp
+-- is also the cache timestamp. Do not accept another metric or metadata
+-- smuggled into this source, or a balance stored under a legacy source.
+validContent :: Entry -> Bool
+validContent e = case (entrySource e, entryContent e) of
+  (SourceOpenRouterCredits, StoredRateLimited) -> True
+  (SourceOpenRouterCredits, StoredAnswer (Snapshot t [(OpenRouterAvailableCredits, Reported (ValueBalance _))] Nothing [] 0)) ->
+    t == entryFetchedAt e
+  (SourceOpenRouterCredits, _) -> False
+  (_, StoredAnswer snap) -> all legacy (snapMetrics snap)
+  _ -> True
+  where
+    legacy (_, Reported (ValueBalance _)) = False
+    legacy (m, _) = m /= OpenRouterAvailableCredits
 
 -- ---------------------------------------------------------------------------
 -- Codec
@@ -142,6 +158,8 @@ snapshotJson s =
 stateJson :: MetricState -> Json
 stateJson = \case
   Absent a -> JObject [("kind", JString "absent"), ("absence", absenceJson a)]
+  Reported (ValueBalance b) ->
+    JObject [("kind", JString "account_balance"), ("currency", JString "USD"), ("amount", JString (balanceDecimal b))]
   Reported (ValueWindow w) ->
     JObject
       [ ("kind", JString "window")
@@ -210,7 +228,13 @@ reasonJson r =
 
 -- | A corrupt, foreign or unknown entry is Nothing.
 decodeEntry :: ByteString -> Maybe Entry
-decodeEntry bytes = A.decodeStrict bytes >>= A.parseMaybe entryP
+decodeEntry bytes = do
+  e <- A.decodeStrict bytes >>= A.parseMaybe entryP
+  guard (validContent e)
+  -- Aeson maps discard duplicates. Require the exact representation
+  -- we write for this source, including rate-limit markers.
+  guard (entrySource e /= SourceOpenRouterCredits || encodeEntry e == bytes)
+  pure e
 
 entryP :: A.Value -> A.Parser Entry
 entryP = A.withObject "entry" $ \o -> do
@@ -261,13 +285,18 @@ metricIdP t = case lookup t fixed of
     | Just s <- T.stripPrefix "claude.other_weekly." t -> pure (ClaudeOtherWeekly s)
     | otherwise -> fail "metric"
   where
-    fixed = [(metricKey m, m) | m <- [CodexFiveHour, CodexWeekly, CopilotPremium, ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend]]
+    fixed = [(metricKey m, m) | m <- [CodexFiveHour, CodexWeekly, CopilotPremium, ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend, OpenRouterAvailableCredits]]
 
 stateP :: A.Value -> A.Parser MetricState
 stateP = A.withObject "state" $ \o -> do
   kind <- o .: "kind"
   case (kind :: Text) of
     "absent" -> Absent <$> (o .: "absence" >>= absenceP)
+    "account_balance" -> do
+      currency <- o .: "currency"
+      unless (currency == ("USD" :: Text)) (fail "balance currency")
+      amount <- o .: "amount"
+      maybe (fail "balance") (pure . Reported . ValueBalance) (parseBalanceDecimal amount)
     "window" ->
       fmap (Reported . ValueWindow) $
         Window
@@ -350,7 +379,7 @@ enumP :: [(Text, a)] -> Text -> A.Parser a
 enumP table t = maybe (fail "enum") pure (lookup t table)
 
 sourceTable :: [(Text, SourceId)]
-sourceTable = [(sourceKey s, s) | s <- [SourceCodexAppServer, SourceCopilotUser, SourceClaudeSession, SourceClaudeEnterprise, SourceClaudeConsole, SourceClaudeAdmin]]
+sourceTable = [(sourceKey s, s) | s <- [SourceCodexAppServer, SourceCopilotUser, SourceClaudeSession, SourceClaudeEnterprise, SourceClaudeConsole, SourceClaudeAdmin, SourceOpenRouterCredits]]
 
 naTable :: [(Text, NaReason)]
 naTable = [(naReasonCode r, r) | r <- [NaNoFiveHourLimit, NaNotSubscriptionLogin, NaUsageCreditsDisabled, NaNoCopilotAccess]]

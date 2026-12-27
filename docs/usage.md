@@ -9,8 +9,11 @@ What `nokori` reports, its options, its exit status, and how to use it in a stat
 | Codex | the five-hour (or daily) window and the weekly (or monthly) window, as used percentages with their reset times; a reached limit when Codex reports one |
 | GitHub Copilot | premium requests and other metered quotas, as used and remaining amounts with the reset date; unlimited quotas are listed in JSON |
 | Claude | the five-hour window (or "not applicable" when the login has none), the weekly window, the Fable weekly window (a limit inside the weekly allowance, never in addition to it), other scoped weekly windows, and one person's spend with its limit |
+| OpenRouter (opt-in) | remaining account credits in USD, including a negative balance if overdrawn |
 
-A value is shown only when the vendor reported it. Otherwise the metric is `not_applicable` (known not to exist for this login), `unknown` (the source answered without it) or `unavailable` (the source failed), with a reason code. Missing data is never shown as 0 %, $0 or unlimited.
+Codex and Claude also have independent [API grant switches](configuration.md#api-grants-and-account-credits). These report `unavailable` and direct you to the linked organization's billing page.
+
+A value is shown only when the vendor reported it. Otherwise the metric is `not_applicable` (known not to exist for this login), `unknown` (the source answered without it) or `unavailable` (the source failed or cannot be contacted), with a reason code. Missing data is never shown as 0 %, $0 or unlimited.
 
 ## Options
 
@@ -19,7 +22,8 @@ nokori                    # human output
 nokori --compact          # one line per provider
 nokori --statusline       # one self-describing line for status bars and scripts
 nokori --json             # JSON, schema_version 2
-nokori --provider claude  # only one provider: codex, copilot or claude
+nokori --provider claude  # only Claude
+nokori --provider openrouter  # after enabling OpenRouter
 nokori --no-cache         # neither read nor write the cache
 nokori --debug            # per-source status, reason codes, cache use and timing on stderr
 nokori --version

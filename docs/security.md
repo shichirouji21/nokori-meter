@@ -4,9 +4,10 @@ What `nokori` does with your credentials, where it connects, and which certifica
 
 ## Credentials
 
-- nokori uses the vendors' own stored logins and the environment variable you name for an admin key. It has no login flow and never writes, copies or refreshes a credential.
-- Tokens and the admin key exist only in memory and in one HTTP header; they are never on a command line, in output, in `--debug`, in an error or in the cache.
-- The configured admin key variable is removed from the environment of every program nokori starts.
+- nokori uses the vendors' own stored logins and the environment variables you name for Claude admin billing and OpenRouter. It has no login flow and never writes, copies or refreshes a credential.
+- Tokens and keys go only in the appropriate HTTP header for their provider. They are never on a command line, in output, in `--debug`, in an error or in the cache.
+- nokori removes both configured key variables from every child environment, even when the provider is off. Keep secrets in dedicated variables. Other programs you start can read them, and nokori cannot identify copies under other names.
+- For OpenRouter choose only Billing Read Only on the intended account. Broader management keys can change account settings or buy credits. See [OpenRouter](providers.md#openrouter).
 - A Console Admin key belongs to the organization and can reach write-capable APIs. nokori only ever sends GET with it, but the key in your environment is powerful: any other program you start can read it there.
 - Vendor tools may rewrite their own stored login when asked for status or quota; that is their behavior, not nokori's.
 
@@ -16,7 +17,7 @@ No text of a vendor's answer or error reaches the output: failures are shown as 
 
 ## Network
 
-nokori's own HTTP is GET only, to `api.anthropic.com` only, with certificate verification, no redirects, a 1 MiB bound and a 10-second deadline for connecting, the TLS handshake and the answer. Proxy settings from the environment are not used.
+nokori sends GET requests to `api.anthropic.com` for Claude and to `openrouter.ai/api/v1/credits` for OpenRouter. Each client checks the request path and credential type. Both verify the certificate chain and hostname, refuse redirects, limit responses to 1 MiB and allow 10 seconds for connection, TLS handshake and response. Proxy settings from the environment are not used.
 
 `codex`, `gh` and `claude` make their own connections, with their own settings. [Providers](providers.md) says what nokori asks them for.
 

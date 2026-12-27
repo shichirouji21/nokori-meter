@@ -8,6 +8,7 @@ module Nokori.Config
   , CodexConfig (..)
   , CopilotConfig (..)
   , ClaudeConfig (..)
+  , OpenRouterConfig (..)
   , ClaudeMode (..)
   , modeKey
   , Billing (..)
@@ -41,6 +42,7 @@ data Config = Config
   { cfgCodex :: !CodexConfig
   , cfgCopilot :: !CopilotConfig
   , cfgClaude :: !ClaudeConfig
+  , cfgOpenRouter :: !OpenRouterConfig
   }
   deriving stock (Eq, Show)
 
@@ -48,6 +50,7 @@ data CodexConfig = CodexConfig
   { codexEnabled :: !Bool
   , codexFiveHour :: !Bool
   , codexWeekly :: !Bool
+  , codexApiCredits :: !Bool
   }
   deriving stock (Eq, Show)
 
@@ -66,7 +69,15 @@ data ClaudeConfig = ClaudeConfig
   , claudeFable :: !Bool
   , claudeOtherWeekly :: !Bool
   , claudeSpend :: !Bool
+  , claudeApiCredits :: !Bool
   , claudeBilling :: !(Maybe Billing)
+  }
+  deriving stock (Eq, Show)
+
+data OpenRouterConfig = OpenRouterConfig
+  { routerEnabled :: !Bool
+  , routerAvailableCredits :: !Bool
+  , routerKeyEnv :: !(Maybe Text)
   }
   deriving stock (Eq, Show)
 
@@ -89,13 +100,14 @@ data Billing = Billing
   }
   deriving stock (Eq, Show)
 
--- | No file: every provider and metric enabled, mode auto, no billing.
+-- | Keep the original three providers on. New balance sources are opt-in.
 defaultConfig :: Config
 defaultConfig =
   Config
-    { cfgCodex = CodexConfig True True True
+    { cfgCodex = CodexConfig True True True False
     , cfgCopilot = CopilotConfig True True True
-    , cfgClaude = ClaudeConfig True ModeAuto True True True True True Nothing
+    , cfgClaude = ClaudeConfig True ModeAuto True True True True True False Nothing
+    , cfgOpenRouter = OpenRouterConfig False True Nothing
     }
 
 providerEnabled :: Config -> ProviderId -> Bool
@@ -103,6 +115,7 @@ providerEnabled cfg = \case
   Codex -> codexEnabled (cfgCodex cfg)
   Copilot -> copilotEnabled (cfgCopilot cfg)
   Claude -> claudeEnabled (cfgClaude cfg)
+  OpenRouter -> routerEnabled (cfgOpenRouter cfg)
 
 enabledProviders :: Config -> [ProviderId]
 enabledProviders cfg = filter (providerEnabled cfg) allProviders
@@ -120,6 +133,9 @@ metricEnabled cfg = \case
   ClaudeFableWeekly -> claudeFable (cfgClaude cfg)
   ClaudeOtherWeekly _ -> claudeOtherWeekly (cfgClaude cfg)
   ClaudeSpend -> claudeSpend (cfgClaude cfg)
+  CodexApiCredits -> codexApiCredits (cfgCodex cfg)
+  ClaudeApiCredits -> claudeApiCredits (cfgClaude cfg)
+  OpenRouterAvailableCredits -> routerAvailableCredits (cfgOpenRouter cfg)
 
 -- | A configuration problem: where (line and column, when known), which
 -- key path, and what is expected.
@@ -185,10 +201,12 @@ validate top =
         codex <- providerTable provs "codex" codexKeys
         copilot <- providerTable provs "copilot" copilotKeys
         claude <- providerTable provs "claude" claudeKeys
+        router <- providerTable provs "openrouter" ["enabled", "available_credits", "key_env"]
         codexCfg <- codexConfig codex
         copilotCfg <- copilotConfig copilot
         claudeCfg <- claudeConfig claude
-        let cfg' = Config codexCfg copilotCfg claudeCfg
+        routerCfg <- openRouterConfig router (billingKeyEnv =<< claudeBilling claudeCfg)
+        let cfg' = Config codexCfg copilotCfg claudeCfg routerCfg
         crossChecks cfg' claude
         pure cfg'
   in if null errs then Right cfg else Left (sortOn errPosition errs)
@@ -201,9 +219,9 @@ validate top =
         pure sub
 
 codexKeys, copilotKeys, claudeKeys, billingKeys :: [Text]
-codexKeys = ["enabled", "five_hour", "weekly"]
+codexKeys = ["enabled", "five_hour", "weekly", "api_credits"]
 copilotKeys = ["enabled", "premium_requests", "other_quotas"]
-claudeKeys = ["enabled", "mode", "five_hour", "weekly", "fable_weekly", "other_weekly", "spend", "billing"]
+claudeKeys = ["enabled", "mode", "five_hour", "weekly", "fable_weekly", "other_weekly", "spend", "api_credits", "billing"]
 billingKeys = ["admin_key_env", "user_id", "monthly_budget_usd"]
 
 -- | Report every key of the table that is not in the allowed list.
@@ -240,12 +258,15 @@ optTable path (MkTable m) k = case Map.lookup k m of
     pure Nothing
 
 optBool :: Text -> Maybe Tbl -> Text -> V Bool
-optBool path tbl k = case lookupKey k tbl of
-  Nothing -> pure True
+optBool = boolDefault True
+
+boolDefault :: Bool -> Text -> Maybe Tbl -> Text -> V Bool
+boolDefault def path tbl k = case lookupKey k tbl of
+  Nothing -> pure def
   Just (_, Bool' _ b) -> pure b
   Just (_, v) -> do
     failAt (Just (valueAnn v)) (joinPath path k) "expected true or false"
-    pure True
+    pure def
 
 codexConfig :: Maybe Tbl -> V CodexConfig
 codexConfig t =
@@ -253,6 +274,7 @@ codexConfig t =
     <$> optBool p t "enabled"
     <*> optBool p t "five_hour"
     <*> optBool p t "weekly"
+    <*> boolDefault False p t "api_credits"
   where
     p = "providers.codex"
 
@@ -274,6 +296,7 @@ claudeConfig t = do
   fable <- optBool p t "fable_weekly"
   other <- optBool p t "other_weekly"
   spend <- optBool p t "spend"
+  grant <- boolDefault False p t "api_credits"
   billing <- case t of
     Nothing -> pure Nothing
     Just tbl -> do
@@ -283,7 +306,7 @@ claudeConfig t = do
         Just b -> do
           checkKeys (p <> ".billing") b billingKeys
           Just <$> billingConfig b
-  pure (ClaudeConfig enabled mode fiveHour weekly fable other spend billing)
+  pure (ClaudeConfig enabled mode fiveHour weekly fable other spend grant billing)
   where
     p = "providers.claude"
     modeValue = case lookupKey "mode" t of
@@ -296,6 +319,26 @@ claudeConfig t = do
       Just (_, v) -> do
         failAt (Just (valueAnn v)) (p <> ".mode") "expected a string: \"auto\", \"subscription\", \"enterprise\" or \"console\""
         pure ModeAuto
+
+-- Removing a configured secret from child environments must never
+-- remove a selector such as CODEX_HOME or GH_HOST, even when disabled.
+openRouterConfig :: Maybe Tbl -> Maybe Text -> V OpenRouterConfig
+openRouterConfig t admin =
+  OpenRouterConfig
+    <$> boolDefault False p t "enabled"
+    <*> optBool p t "available_credits"
+    <*> keyEnv
+  where
+    p = "providers.openrouter"
+    keyEnv = case lookupKey "key_env" t of
+      Nothing -> pure Nothing
+      Just (_, Text' pos name)
+        | isEnvVarName name, Just suffix <- T.stripPrefix "NOKORI_OPENROUTER_" name, not (T.null suffix) ->
+            if Just name == admin
+              then invalid pos "use a different variable from providers.claude.billing.admin_key_env"
+              else pure (Just name)
+      Just (_, v) -> invalid (valueAnn v) "expected a dedicated environment variable name starting with NOKORI_OPENROUTER_ and a nonempty suffix"
+    invalid pos message = failAt (Just pos) (p <> ".key_env") message >> pure Nothing
 
 billingConfig :: Tbl -> V Billing
 billingConfig b = do
@@ -343,10 +386,11 @@ crossChecks cfg claude = do
           else pure ()
       cx = cfgCodex cfg
       cp = cfgCopilot cfg
-  allOff "codex" (codexEnabled cx) [codexFiveHour cx, codexWeekly cx]
+  allOff "codex" (codexEnabled cx) [codexFiveHour cx, codexWeekly cx, codexApiCredits cx]
   allOff "copilot" (copilotEnabled cp) [copilotPremium cp, copilotOther cp]
   allOff "claude" (claudeEnabled cl)
-    [claudeFiveHour cl, claudeWeekly cl, claudeFable cl, claudeOtherWeekly cl, claudeSpend cl]
+    [claudeFiveHour cl, claudeWeekly cl, claudeFable cl, claudeOtherWeekly cl, claudeSpend cl, claudeApiCredits cl]
+  allOff "openrouter" (routerEnabled (cfgOpenRouter cfg)) [routerAvailableCredits (cfgOpenRouter cfg)]
   if null (enabledProviders cfg)
     then failAt Nothing "providers" "no provider is enabled"
     else pure ()

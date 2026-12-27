@@ -82,12 +82,12 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time (NominalDiffTime, UTCTime)
 
-import Nokori.Money (Money)
+import Nokori.Money (Money, UsdBalance)
 
 -- ---------------------------------------------------------------------------
 -- Providers and status
 
-data ProviderId = Codex | Copilot | Claude
+data ProviderId = Codex | Copilot | Claude | OpenRouter
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 -- | Every provider, in output order.
@@ -99,12 +99,14 @@ providerKey = \case
   Codex -> "codex"
   Copilot -> "copilot"
   Claude -> "claude"
+  OpenRouter -> "openrouter"
 
 providerTitle :: ProviderId -> Text
 providerTitle = \case
   Codex -> "Codex"
   Copilot -> "Copilot"
   Claude -> "Claude"
+  OpenRouter -> "OpenRouter"
 
 parseProviderKey :: Text -> Maybe ProviderId
 parseProviderKey t = lookup t [(providerKey p, p) | p <- allProviders]
@@ -159,6 +161,11 @@ data Reason
   | ReasonSpendLimitsNotSupported
   | ReasonAdminKeyRejected
   | ReasonNoSource
+  | ReasonOpenAIGrantUnavailable
+  | ReasonClaudeGrantUnavailable
+  | ReasonOpenRouterKeyMissing
+  | ReasonOpenRouterKeyInvalid
+  | ReasonOpenRouterKeyRejected
   | ReasonInternal
   deriving stock (Eq, Show)
 
@@ -189,6 +196,11 @@ reasonCode = \case
   ReasonSpendLimitsNotSupported -> "spend_limits_not_supported"
   ReasonAdminKeyRejected -> "admin_key_rejected"
   ReasonNoSource -> "no_source"
+  ReasonOpenAIGrantUnavailable -> "openai_grant_unavailable"
+  ReasonClaudeGrantUnavailable -> "claude_grant_unavailable"
+  ReasonOpenRouterKeyMissing -> "openrouter_key_missing"
+  ReasonOpenRouterKeyInvalid -> "openrouter_key_invalid"
+  ReasonOpenRouterKeyRejected -> "openrouter_key_rejected"
   ReasonInternal -> "internal_error"
 
 reasonMessage :: Reason -> Text
@@ -222,6 +234,15 @@ reasonMessage = \case
     "this organization has no Enterprise spend limits; for a Console organization set mode = \"console\""
   ReasonNoSource ->
     "no Claude source applies: log in to Claude Code with a subscription, or configure admin billing"
+  ReasonOpenAIGrantUnavailable ->
+    "check the ChatGPT API grant in the linked OpenAI organization under Billing > Credit grants"
+  ReasonClaudeGrantUnavailable ->
+    "check the API grant in the linked Claude Console organization under Billing > Promotional credits"
+  ReasonOpenRouterKeyMissing ->
+    "set providers.openrouter.key_env and supply the key in that environment variable"
+  ReasonOpenRouterKeyInvalid -> "expected an OpenRouter API key in the configured variable"
+  ReasonOpenRouterKeyRejected ->
+    "OpenRouter rejected the key or its permissions. Use an account-level management key with Billing Read Only"
   ReasonInternal -> "internal error"
   where
     tshow :: Int -> Text
@@ -323,6 +344,7 @@ reachedTypeMessage = \case
 data MetricId
   = CodexFiveHour
   | CodexWeekly
+  | CodexApiCredits
   | CopilotPremium
   | CopilotOther !Text
   | ClaudeFiveHour
@@ -330,6 +352,8 @@ data MetricId
   | ClaudeFableWeekly
   | ClaudeOtherWeekly !Text
   | ClaudeSpend
+  | ClaudeApiCredits
+  | OpenRouterAvailableCredits
   deriving stock (Eq, Ord, Show)
 
 metricKey :: MetricId -> Text
@@ -343,6 +367,9 @@ metricKey = \case
   ClaudeFableWeekly -> "claude.fable_weekly"
   ClaudeOtherWeekly s -> "claude.other_weekly." <> s
   ClaudeSpend -> "claude.spend"
+  CodexApiCredits -> "codex.api_credits"
+  ClaudeApiCredits -> "claude.api_credits"
+  OpenRouterAvailableCredits -> "openrouter.available_credits"
 
 metricProvider :: MetricId -> ProviderId
 metricProvider = \case
@@ -355,6 +382,9 @@ metricProvider = \case
   ClaudeFableWeekly -> Claude
   ClaudeOtherWeekly _ -> Claude
   ClaudeSpend -> Claude
+  CodexApiCredits -> Codex
+  ClaudeApiCredits -> Claude
+  OpenRouterAvailableCredits -> OpenRouter
 
 -- | A metric that has no value carries exactly one of these.
 data Absence
@@ -385,7 +415,7 @@ absenceMessage p = \case
 data MetricState = Reported !Value | Absent !Absence
   deriving stock (Eq, Show)
 
-data Value = ValueWindow !Window | ValueQuota !Quota | ValueSpend !Spend
+data Value = ValueWindow !Window | ValueQuota !Quota | ValueSpend !Spend | ValueBalance !UsdBalance
   deriving stock (Eq, Show)
 
 -- ---------------------------------------------------------------------------
@@ -558,6 +588,9 @@ data SourceId
   | SourceClaudeEnterprise
   | SourceClaudeConsole
   | SourceClaudeAdmin
+  | SourceOpenAIGrant
+  | SourceClaudeGrant
+  | SourceOpenRouterCredits
   deriving stock (Eq, Ord, Show)
 
 sourceKey :: SourceId -> Text
@@ -568,6 +601,9 @@ sourceKey = \case
   SourceClaudeEnterprise -> "enterprise_spend_limits"
   SourceClaudeConsole -> "console_cost_analytics"
   SourceClaudeAdmin -> "admin_billing"
+  SourceOpenAIGrant -> "openai_api_grant"
+  SourceClaudeGrant -> "claude_api_grant"
+  SourceOpenRouterCredits -> "openrouter_credits"
 
 -- | What one source produced in this run.
 data SourceOutcome
@@ -577,7 +613,7 @@ data SourceOutcome
     Failed !FailStatus !Reason
   | -- | The source positively does not apply to this identity.
     Inapplicable !NaReason
-  | -- | The source cannot be contacted until something is configured.
+  | -- | The source has no supported read or lacks configuration.
     NotContactable !Reason
   deriving stock (Eq, Show)
 

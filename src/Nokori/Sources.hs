@@ -10,22 +10,24 @@ module Nokori.Sources
   ) where
 
 import qualified Data.ByteString.Char8 as BC
-import Data.Maybe (isJust)
+import Data.Maybe (catMaybes, isJust)
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Data.Time (UTCTime)
 import System.FilePath (isAbsolute, (</>))
 
 import Nokori.Config
-import Nokori.Coordinator (Job (..), sessionTtl)
+import Nokori.Coordinator (Job (..), billingTtl, sessionTtl)
 import Nokori.Fingerprint (fingerprint)
 import Nokori.Model
 import Nokori.Provider.Claude
 import Nokori.Provider.ClaudeAdmin (AdminSeams (..), adminJob)
 import Nokori.Provider.Codex (fetchCodex)
 import Nokori.Provider.Copilot (fetchCopilot)
+import Nokori.Provider.OpenRouter (openRouterJob)
 import Nokori.Seam.Files
-import Nokori.Seam.Http (Http)
+import Nokori.Seam.Http (Http, validAnthropicCredential)
 import Nokori.Seam.Process (Processes)
 import Nokori.Select (AdminKind (..), SpendPlan (..), spendPlan)
 
@@ -34,6 +36,7 @@ data Seams = Seams
   { seamsProcesses :: Processes
   , seamsFiles :: Files
   , seamsHttp :: IO Http
+  , seamsOpenRouterHttp :: IO Http
   , seamsEnv :: String -> Maybe String
   , seamsClock :: IO UTCTime
   , seamsDarwin :: Bool
@@ -85,7 +88,7 @@ stamped parts s =
   fingerprint (parts <> map (BC.pack . show) [stampDevice s, stampInode s, stampSize s, stampMtimeNs s])
 
 -- | The jobs of each requested provider. A source runs only when an
--- enabled metric needs it. The configured admin key variable is removed
+-- enabled metric needs it. Configured key variables are removed
 -- from every child's environment.
 buildJobs :: Seams -> Config -> [ProviderId] -> IO [(ProviderId, [Job])]
 buildJobs seams cfg = mapM (\p -> (,) p <$> jobsFor p)
@@ -94,10 +97,20 @@ buildJobs seams cfg = mapM (\p -> (,) p <$> jobsFor p)
     procs = seamsProcesses seams
     files = seamsFiles seams
     claude = cfgClaude cfg
-    removeEnv = maybe [] (\v -> [T.unpack v]) (billingKeyEnv =<< claudeBilling claude)
+    router = cfgOpenRouter cfg
+    removeEnv = map T.unpack (catMaybes [billingKeyEnv =<< claudeBilling claude, routerKeyEnv router])
+    local src why = Job src sessionTtl (pure Nothing) (pure (NotContactable why))
+    routerJob = case routerKeyEnv router >>= nonEmpty env . T.unpack of
+      Nothing -> local SourceOpenRouterCredits ReasonOpenRouterKeyMissing
+      Just key -> openRouterJob (seamsOpenRouterHttp seams) (seamsClock seams) (TE.encodeUtf8 (T.pack key))
     jobsFor = \case
       Codex ->
-        pure [Job SourceCodexAppServer sessionTtl (codexIdentity files env) (fetchCodex procs removeEnv (seamsClock seams))]
+        pure $
+          [ Job SourceCodexAppServer sessionTtl (codexIdentity files env) (fetchCodex procs removeEnv (seamsClock seams))
+          | any (metricEnabled cfg) [CodexFiveHour, CodexWeekly]
+          ]
+            <> [local SourceOpenAIGrant ReasonOpenAIGrantUnavailable | metricEnabled cfg CodexApiCredits]
+      OpenRouter -> pure [routerJob | metricEnabled cfg OpenRouterAvailableCredits]
       Copilot ->
         pure [Job SourceCopilotUser sessionTtl (copilotIdentity files env) (fetchCopilot procs removeEnv (seamsClock seams))]
       Claude -> do
@@ -112,13 +125,15 @@ buildJobs seams cfg = mapM (\p -> (,) p <$> jobsFor p)
                 (: []) <$> sessionJob (ClaudeSeams procs files (seamsHttp seams) (seamsClock seams) (seamsDarwin seams) removeEnv) cenv (claudeMode claude)
             else pure []
         let admin = case plan of
-              SpendAdminNotContactable kind why -> [Job (adminSource kind) sessionTtl (pure Nothing) (pure (NotContactable why))]
+              SpendAdminNotContactable kind why -> [local (adminSource kind) why]
               SpendFromAdmin kind var uid -> case nonEmpty env (T.unpack var) of
-                Just key -> [adminJob (AdminSeams (seamsHttp seams) (seamsClock seams)) kind (claudeMode claude) uid (BC.pack key)]
-                -- the plan saw the variable set; read again, it is not
-                Nothing -> [Job (adminSource (Just kind)) sessionTtl (pure Nothing) (pure (NotContactable (ReasonBillingKeyUnset var)))]
+                Just raw
+                  | let key = TE.encodeUtf8 (T.pack raw), validAnthropicCredential key ->
+                      [adminJob (AdminSeams (seamsHttp seams) (seamsClock seams)) kind (claudeMode claude) uid key]
+                  | otherwise -> [Job (adminSource (Just kind)) billingTtl (pure Nothing) (pure (Failed FailAuth ReasonAdminKeyRejected))]
+                Nothing -> [local (adminSource (Just kind)) (ReasonBillingKeyUnset var)]
               _ -> []
-        pure (session <> admin)
+        pure (session <> admin <> [local SourceClaudeGrant ReasonClaudeGrantUnavailable | metricEnabled cfg ClaudeApiCredits])
     adminSource = \case
       Just AdminEnterprise -> SourceClaudeEnterprise
       Just AdminConsole -> SourceClaudeConsole

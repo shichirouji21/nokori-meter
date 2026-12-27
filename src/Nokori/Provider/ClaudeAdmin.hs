@@ -35,6 +35,7 @@ import Nokori.Coordinator (Job (..), billingTtl)
 import Nokori.Fingerprint (fingerprint)
 import Nokori.Model
 import Nokori.Money (Money (..), parseCurrency, usd)
+import Nokori.Provider.Http (httpOutcome)
 import Nokori.Provider.Json
 import Nokori.Seam.Http
 import Nokori.Select (AdminKind (..))
@@ -233,15 +234,7 @@ normalizeConsole now userId pages = case rowsOf pages of
                 }
           else Absent (Unknown UnknownUnsupportedCurrency)
 
--- | How an HTTP failure or an unexpected status reads.
-httpOutcome :: HttpFailure -> SourceOutcome
-httpOutcome = \case
-  HttpTimeout -> Failed FailUnavailable ReasonTimeout
-  HttpNetwork -> Failed FailUnavailable ReasonNetworkError
-  HttpTooLarge -> Failed FailError ReasonResponseTooLarge
-  HttpTrustUnavailable -> Failed FailUnavailable ReasonTlsTrustUnavailable
-  HttpRefused -> Failed FailError ReasonInternal
-
+-- | How an unexpected status reads.
 statusOutcome :: AdminKind -> Response -> SourceOutcome
 statusOutcome kind (Response status body)
   | status == 401 || status == 403 = Failed FailAuth ReasonAdminKeyRejected

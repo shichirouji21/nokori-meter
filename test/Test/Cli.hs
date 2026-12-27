@@ -18,6 +18,9 @@ tests =
           @?= Right (Run (Options FormatCompact (Just Codex) True True))
     , testCase "--provider=NAME" $
         fmap runProvider (parseArgs ["--provider=claude"]) @?= Right (Just Claude)
+    , testCase "OpenRouter is selectable and named in help" $ do
+        fmap runProvider (parseArgs ["--provider", "openrouter"]) @?= Right (Just OpenRouter)
+        assertBool "OpenRouter" ("openrouter" `T.isInfixOf` helpText)
     , testCase "the last --provider counts" $
         fmap runProvider (parseArgs ["--provider", "codex", "--provider", "copilot"]) @?= Right (Just Copilot)
     , testCase "--json wins over --statusline and --compact" $

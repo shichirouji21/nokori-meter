@@ -6,7 +6,7 @@ How long a result is kept, which login it belongs to, and how long a run can tak
 
 Results are cached under `$XDG_CACHE_HOME/nokori-meter/` (otherwise `~/.cache/nokori-meter/`). The directory is created with mode 0700; each entry is written as a new 0600 file and renamed into place.
 
-An entry is used only while it is fresh: 45 seconds for the login-based sources, 15 minutes for admin billing. A run served entirely from the cache sends no request and starts no vendor tool.
+An entry is used only while it is fresh: 45 seconds for OpenRouter and the login-based sources, 15 minutes for admin billing. A run served entirely from the cache sends no request and starts no vendor tool.
 
 ## When nothing is kept
 
@@ -26,9 +26,12 @@ An entry is used only for the login that produced it:
 
 - **Claude:** the account, organization and plan, the mode, the environment variables that change the login, and the state of the stored credential.
 - **Codex and gh:** their stored login file.
+- **OpenRouter** — a fingerprint of the key sent with the request. Rotating the key bypasses both a saved answer and a 429 marker. The cache holds the exact USD balance and retrieval time. OpenRouter gives no timestamp for the underlying transactions.
 - **Admin billing:** the key, the user and the mode.
 
-On macOS with Claude enabled, a run served from the cache still starts one `security` call, which reads the modification date of Claude Code's Keychain item (not its secret) to tell whether the stored login changed.
+The OpenAI and Claude API grant options have no reader or cache entry.
+
+On macOS when a Claude session is needed, a run served from the cache still starts one `security` call, which reads the modification date of Claude Code's Keychain item (not its secret) to tell whether the stored login changed.
 
 A change of login method that leaves no local trace (for example, a key added to Claude Code's own settings file) shows within one cache period (45 seconds).
 

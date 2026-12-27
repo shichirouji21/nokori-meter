@@ -2,7 +2,7 @@
 
 The optional configuration file: where it is, what it can switch, and how billing is set up.
 
-The file is `$XDG_CONFIG_HOME/nokori-meter/config.toml` when `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/nokori-meter/config.toml`. Without it every provider and every metric is on, and Claude's `mode` is `auto`.
+The file is `$XDG_CONFIG_HOME/nokori-meter/config.toml` when `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/nokori-meter/config.toml`. Without it, the Codex, Copilot and Claude metrics from 1.0.1 are on and Claude's `mode` is `auto`. The two API grants and OpenRouter are off.
 
 <!-- example: config -->
 ```toml
@@ -10,6 +10,7 @@ The file is `$XDG_CONFIG_HOME/nokori-meter/config.toml` when `XDG_CONFIG_HOME` i
 enabled = true
 five_hour = false
 weekly = true
+api_credits = false
 
 [providers.copilot]
 enabled = true
@@ -24,16 +25,30 @@ weekly = true
 fable_weekly = true
 other_weekly = true
 spend = true
+api_credits = false
 
 [providers.claude.billing]
 admin_key_env = "NOKORI_ANTHROPIC_ADMIN_KEY"
 user_id = "user_01ExampleUser"
 monthly_budget_usd = "100.00"
+
+[providers.openrouter]
+enabled = false
+available_credits = true
+key_env = "NOKORI_OPENROUTER_KEY"
 ```
 
 ## Providers and metrics
 
 A disabled provider is not contacted at all: no process, no file read, no request. A disabled metric is left out of every format.
+
+### API grants and account credits
+
+Each `api_credits` switch is independent and defaults to `false`. Set it to `true` for guidance on checking the linked organization's grant. Both grants show as `unavailable`. Neither option starts a program, reads credentials or makes a request. See [providers](providers.md#subscription-api-grants).
+
+To read [OpenRouter account credits](providers.md#openrouter), set `providers.openrouter.enabled = true`. The only metric, `available_credits`, defaults to `true`. Disable the provider to turn it off.
+
+Set `key_env` to the **name** of a dedicated variable holding the key. Use `NOKORI_OPENROUTER_` followed by one or more ASCII letters, digits or underscores, at most 128 characters in total. The name must differ from Claude's `billing.admin_key_env` even if either provider is off. Missing settings or an empty variable make only this source unavailable. Keep the key itself out of the file and command arguments.
 
 ## Claude's mode
 

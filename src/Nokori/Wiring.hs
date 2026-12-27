@@ -4,6 +4,7 @@ module Nokori.Wiring
   ( globalDeadline
   , realFetch
   , wiredFetch
+  , httpClients
   ) where
 
 import Control.Concurrent.MVar (modifyMVar, newMVar)
@@ -15,7 +16,7 @@ import Nokori.App (Fetch)
 import Nokori.Cache (cacheDirectory, realCacheFiles)
 import Nokori.Coordinator (Job, runJobs)
 import Nokori.Seam.Files (realFiles)
-import Nokori.Seam.Http (defaultHttpLimits, loadTrust, newHttp)
+import Nokori.Seam.Http (Http, defaultHttpLimits, loadTrust, newHttp, newOpenRouterHttp)
 import Nokori.Seam.Process (Processes, Registry, defaultStopTimes, realProcesses, stopAll)
 import Nokori.Sources
 
@@ -37,18 +38,14 @@ realFetch deadline registry cfg noCache providers = do
 wiredFetch :: Processes -> [(String, String)] -> Double -> Registry -> Fetch
 wiredFetch processes environment deadline registry cfg noCache providers = do
   let env v = lookup v environment
-  httpVar <- newMVar Nothing
-  let http = modifyMVar httpVar $ \case
-        Just h -> pure (Just h, h)
-        Nothing -> do
-          trust <- loadTrust (pure . env)
-          h <- newHttp defaultHttpLimits trust
-          pure (Just h, h)
-      seams =
+      trust = loadTrust (pure . env)
+  (http, router) <- httpClients (trust >>= newHttp defaultHttpLimits) (trust >>= newOpenRouterHttp defaultHttpLimits)
+  let seams =
         Seams
           { seamsProcesses = processes
           , seamsFiles = realFiles
           , seamsHttp = http
+          , seamsOpenRouterHttp = router
           , seamsEnv = env
           , seamsClock = getCurrentTime
           , seamsDarwin = os == "darwin"
@@ -62,3 +59,16 @@ wiredFetch processes environment deadline registry cfg noCache providers = do
     regroup :: [(a, [Job])] -> [b] -> [(a, [b])]
     regroup [] _ = []
     regroup ((p, js) : rest) rs = let (mine, others) = splitAt (length js) rs in (p, mine) : regroup rest others
+
+-- | A separate lazy manager for each origin, shared only within this
+-- invocation. A cache hit or an excluded source never initializes it.
+httpClients :: IO Http -> IO Http -> IO (IO Http, IO Http)
+httpClients anthropic router = (,) <$> once anthropic <*> once router
+  where
+    once create = do
+      slot <- newMVar Nothing
+      pure $ modifyMVar slot $ \case
+        Just h -> pure (Just h, h)
+        Nothing -> do
+          h <- create
+          pure (Just h, h)

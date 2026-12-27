@@ -12,6 +12,7 @@
 module Nokori.Coordinator
   ( Job (..)
   , runJobs
+  , runJobsWith
   , sessionTtl
   , billingTtl
   ) where
@@ -48,15 +49,20 @@ billingTtl = 900
 -- | Run the jobs; the result has one run per job, in order. The deadline
 -- is an instant of 'getMonotonicTime'.
 runJobs :: IO UTCTime -> Maybe CacheFiles -> Double -> [Job] -> IO [SourceRun]
-runJobs clock cache deadline jobs = do
-  vars <- forM jobs $ \j -> do
+runJobs = runJobsWith getMonotonicTime (mapM_ forkIO)
+
+-- | Supply the monotonic clock and worker launcher to exercise the same
+-- completion and collection paths with a deterministic schedule.
+runJobsWith :: IO Double -> ([IO ()] -> IO ()) -> IO UTCTime -> Maybe CacheFiles -> Double -> [Job] -> IO [SourceRun]
+runJobsWith monotonic launch clock cache deadline jobs = do
+  (vars, workers) <- fmap unzip $ forM jobs $ \j -> do
     v <- newEmptyMVar
-    _ <- forkIO (worker j >>= putMVar v)
-    pure v
-  -- wait for each result until the deadline; a result that arrived while
-  -- waiting for an earlier job is taken without waiting
+    pure (v, worker j >>= putMVar v)
+  launch workers
+  -- The deadline also bounds waiting. Even after it passes, take a
+  -- filled slot in case the worker finished while we waited elsewhere.
   results <- forM vars $ \v -> do
-    now <- getMonotonicTime
+    now <- monotonic
     waited <- timeout (micros (deadline - now)) (readMVar v)
     maybe (tryReadMVar v) (pure . Just) waited
   forM_ results $ \case
@@ -68,7 +74,11 @@ runJobs clock cache deadline jobs = do
     internal j = (SourceRun (jobSource j) (Failed FailError ReasonInternal) Fresh Nothing, Nothing)
     worker j = do
       r <- trySync (job j)
-      pure (either (const (internal j)) id r)
+      -- Completion is sampled after lookup or fetch, identity recheck
+      -- and entry preparation. Publication and inspection may both be
+      -- delayed. A missing slot at collection still counts as a timeout.
+      finished <- monotonic
+      pure $ if finished < deadline then either (const (internal j)) id r else (timedOut j, Nothing)
     -- the identity is only for the cache: without one it is not computed
     identity j = case cache of
       Nothing -> pure Nothing
@@ -80,11 +90,13 @@ runJobs clock cache deadline jobs = do
         (Just c, Just f) -> decide now (jobTtl j) (jobSource j) f <$> loadEntry c (jobSource j)
         _ -> pure Miss
       case lookedUp of
-        Hit outcome age -> pure (SourceRun (jobSource j) outcome (FromCache age) Nothing, Nothing)
+        Hit outcome age -> do
+          _ <- evaluate (length (show outcome))
+          pure (SourceRun (jobSource j) outcome (FromCache age) Nothing, Nothing)
         Miss -> do
-          t0 <- getMonotonicTime
+          t0 <- monotonic
           fetched <- trySync (jobFetch j >>= \o -> evaluate (length (show o)) >> pure o)
-          t1 <- getMonotonicTime
+          t1 <- monotonic
           let outcome = either (const (Failed FailError ReasonInternal)) id fetched
           fp' <- maybe (pure Nothing) (const (identity j)) fp
           done <- clock

@@ -27,8 +27,30 @@ tests =
         guide <- TIO.readFile "docs/configuration.md"
         let block = T.unlines . takeWhile (/= "```") . drop 1 . dropWhile (/= "```toml") . drop 1 . dropWhile (/= "<!-- example: config -->") $ T.lines guide
         assertBool "the example was found" ("[providers.claude.billing]" `T.isInfixOf` block)
+        cfg <- ok block
+        map (metricEnabled cfg) [CodexApiCredits,ClaudeApiCredits] @?= [False,False]
+        cfgOpenRouter cfg @?= OpenRouterConfig False True (Just "NOKORI_OPENROUTER_KEY")
         fmap (\c -> (codexFiveHour (cfgCodex c), claudeMode (cfgClaude c), claudeBilling (cfgClaude c))) (parseConfig block)
           @?= Right (False, ModeAuto, Just (Billing (Just "NOKORI_ANTHROPIC_ADMIN_KEY") (Just "user_01ExampleUser") (Just 100)))
+    , testCase "balances default off, account credits on within enabled OpenRouter" $ do
+        let grants = [CodexApiCredits, ClaudeApiCredits]
+        map (metricEnabled defaultConfig) grants @?= [False,False]
+        enabledProviders defaultConfig @?= [Codex,Copilot,Claude]
+        cfg <- ok "providers.openrouter.enabled=true\nproviders.codex.api_credits=true\n"
+        enabledProviders cfg @?= [Codex,Copilot,Claude,OpenRouter]
+        map (metricEnabled cfg) (grants <> [OpenRouterAvailableCredits]) @?= [True,False,True]
+    , testCase "key names are dedicated even for a disabled source" $ do
+        let path = "providers.openrouter.key_env"
+            assign name = path <> "=\"" <> name <> "\"\n"
+        mapM_ (\name -> rejected (assign name) path "expected")
+          ["", "NOKORI_OPENROUTER_", "NOKORI_OPENROUTER_!", "NOKORI_OPENROUTER_Ä", "NOKORI_OPENROUTER_" <> T.replicate 112 "X",
+           "CODEX_HOME", "CODEX_API_KEY", "OPENAI_API_KEY", "GH_HOST", "GH_CONFIG_DIR", "GH_TOKEN", "CLAUDE_CONFIG_DIR",
+           "CLAUDE_SECURESTORAGE_CONFIG_DIR", "HOME", "PATH", "SSL_CERT_FILE", "NOKORI_CA_BUNDLE", "XDG_CACHE_HOME", "sk-or-v1-CANARY"]
+        rejected (path <> "=true") path "expected"
+        rejected (assign "NOKORI_OPENROUTER_KEY" <> "providers.claude.billing.admin_key_env=\"NOKORI_OPENROUTER_KEY\"") path "use a different"
+        rejected "providers.openrouter.enabled=true\nproviders.openrouter.available_credits=false" "providers.openrouter" "every metric"
+        mapM_ (\k -> rejected (k <> "=12") k "expected true or false")
+          ["providers.codex.api_credits", "providers.claude.api_credits", "providers.openrouter.available_credits", "providers.openrouter.enabled"]
     , testGroup "switches" switchTests
     , testGroup "rejected" rejectedTests
     , testGroup "messages" messageTests

@@ -26,7 +26,7 @@ import Test.Tasty.QuickCheck (Gen, arbitrary, choose, elements, forAll, listOf, 
 
 import Nokori.Cache
 import Nokori.Model
-import Nokori.Money (Money (..), parseCurrency, usd)
+import Nokori.Money (Money (..), balanceDecimal, parseCurrency, usd, usdBalance)
 import Test.Support
 
 tests :: TestTree
@@ -181,6 +181,37 @@ codecTests =
   , testCase "money stays exact" $ do
       let e = entry at (StoredAnswer (snapshot [(ClaudeSpend, Reported (ValueSpend (consoleSpend (41280000001 % 1000000000))))]))
       decodeEntry (encodeEntry e) @?= Just e
+  , testCase "OpenRouter: exact signed extremes exceed the legacy 80-digit cache ratio" $ do
+      let delta = (10 ^ (99 :: Int) - 1) % 10 ^ (30 :: Int)
+      forM_ [delta, -delta, 0, -1 % 10000] $ \n -> do
+        Just balance <- pure (usdBalance n)
+        let snap = snapshot [(OpenRouterAvailableCredits, Reported (ValueBalance balance))]
+            e = Entry SourceOpenRouterCredits "key" at (StoredAnswer snap)
+        decodeEntry (encodeEntry e) @?= Just e
+        decide at 45 SourceOpenRouterCredits "key" (Just e) @?= Hit (Answered snap) 0
+        if n == delta then balanceDecimal balance @?= T.replicate 69 "9" <> "." <> T.replicate 30 "9" else pure ()
+      map usdBalance [1 % (10 ^ (42 :: Int)), 1 % 3, 10 ^ (70 :: Int)] @?= [Nothing, Nothing, Nothing]
+  , testCase "OpenRouter: reject foreign, inconsistent, repeated and imprecise balance data" $ do
+      Just balance <- pure (usdBalance 7)
+      let snap = snapshot [(OpenRouterAvailableCredits, Reported (ValueBalance balance))]
+          e = Entry SourceOpenRouterCredits "key" at (StoredAnswer snap)
+          bytes = encodeEntry e
+      forM_ [ e {entrySource = SourceClaudeSession}
+            , e {entryFetchedAt = addUTCTime 1 at}
+            , e {entryContent = StoredAnswer (snap {snapPlan = Just "team"})}
+            , e {entryContent = StoredAnswer (snapshot [(CodexWeekly, window "weekly" 30 Nothing Nothing)])}
+            , e {entryContent = StoredInapplicable NaNotSubscriptionLogin}
+            ] $ \foreignEntry -> decodeEntry (encodeEntry foreignEntry) @?= Nothing
+      forM_ [ ("7.00","7.0"), ("7.00","-0.00"), ("7.00","1/3")
+            , ("7.00","1/1" <> BC.replicate 42 '0')
+            , ("7.00","0." <> BC.replicate 41 '0' <> "1")
+            , ("7.00","7.00\",\"amount\":\"10.00")
+            , ("USD","GBP"), ("openrouter.available_credits","claude.spend")
+            , ("\"format\": 1","\"format\": 0")
+            ] $ \(old,new) -> do
+        let changed = replaceOnce old new bytes
+        assertBool "control changed bytes" (bytes /= changed)
+        decodeEntry changed @?= Nothing
   , testCase "corrupt bytes are Nothing" $ mapM_ (\b -> decodeEntry b @?= Nothing) ["", "{", "null", "[]", BS.pack [0xff, 0xfe]]
   , testCase "a foreign format is Nothing" $ do
       let bytes = encodeEntry (entry at StoredRateLimited)

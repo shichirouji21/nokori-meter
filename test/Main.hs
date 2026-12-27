@@ -16,6 +16,8 @@ import qualified Test.Copilot
 import qualified Test.Executable
 import qualified Test.Http
 import qualified Test.Money
+import qualified Test.OpenRouter
+import qualified Test.OpenRouterJson
 import qualified Test.Process
 import qualified Test.Render
 import qualified Test.Select
@@ -42,6 +44,8 @@ runTests =
       "nokori"
       [ Test.Token.tests
       , Test.Money.tests
+      , Test.OpenRouter.tests
+      , Test.OpenRouterJson.tests
       , Test.Time.tests
       , Test.Config.tests
       , Test.Cli.tests

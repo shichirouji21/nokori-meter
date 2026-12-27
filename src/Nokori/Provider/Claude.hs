@@ -55,6 +55,7 @@ import Nokori.Coordinator (Job (..), sessionTtl)
 import Nokori.Fingerprint (fingerprint)
 import Nokori.Model
 import Nokori.Money (Currency, Money (..), fromMinor, parseCurrency)
+import Nokori.Provider.Http (httpOutcome)
 import Nokori.Provider.Json
 import Nokori.Seam.Files
 import Nokori.Seam.Http
@@ -196,12 +197,13 @@ parseCredential bytes = do
   o <- parseObject bytes
   c <- object "claudeAiOauth" o
   token <- field "accessToken" c >>= text
-  if T.null token || T.any (\ch -> ch < '!' || ch > '~') token
+  let bytes' = TE.encodeUtf8 token
+  if not (validAnthropicCredential bytes')
     then Nothing
     else
       Just
         Credential
-          { credentialToken = TE.encodeUtf8 token
+          { credentialToken = bytes'
           , credentialExpiresAt = field "expiresAt" c >>= integer >>= millis
           , credentialSubscription = field "subscriptionType" c >>= text
           , credentialTier = field "rateLimitTier" c >>= text
@@ -618,11 +620,7 @@ sessionJob seams env mode =
               r <- httpGet http (usageRequest (credentialToken c))
               done <- seamClock seams
               pure $ case r of
-                Left HttpTimeout -> Failed FailUnavailable ReasonTimeout
-                Left HttpNetwork -> Failed FailUnavailable ReasonNetworkError
-                Left HttpTooLarge -> Failed FailError ReasonResponseTooLarge
-                Left HttpTrustUnavailable -> Failed FailUnavailable ReasonTlsTrustUnavailable
-                Left HttpRefused -> Failed FailError ReasonInternal
+                Left failure -> httpOutcome failure
                 Right (Response status body)
                   | status == 200 -> case parseObject body of
                       Just o -> Answered (normalizeUsage done (usageContext i auth (Just c)) o)

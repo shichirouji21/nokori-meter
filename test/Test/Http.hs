@@ -27,6 +27,8 @@ tests =
     "HTTP seam"
     [ testGroup "trust source" trustTests
     , testGroup "plain loopback" plainTests
+    , testGroup "origin binding" originTests
+    , testGroup "OpenRouter" routerTests
     , testGroup "TLS loopback" tlsTests
     ]
 
@@ -86,6 +88,142 @@ withEnvVars kvs action = do
 usage :: Request
 usage = Request "/api/oauth/usage" [] [("authorization", "Bearer CANARY-TOKEN"), ("anthropic-beta", "oauth-2025-04-20")]
 
+routerKey :: BS.ByteString
+routerKey = "sk-or-v1-" <> BC.replicate 64 'a'
+
+credits :: Request
+credits = Request "/api/v1/credits" [] [("authorization", "Bearer " <> routerKey), ("accept", "application/json")]
+
+originTests :: [TestTree]
+originTests =
+  [ testCase "ordinary Anthropic ids, cursors and tokens containing task-or- pass unchanged" $
+      withRecordingServer (respond 200 "{}") $ \port count reqs -> do
+        http <- newHttpFor defaultHttpLimits (loopback port) Nothing
+        let paths = [("/v1/organizations/spend_limits/effective","user_ids[]","user_ids%5B%5D"),
+                     ("/v1/organizations/analytics/cost","actor_ids[]","actor_ids%5B%5D")]
+            request (path,field,_) =
+              Request path [(field,"user_task-or-member"),("page","task-or-page")] [("x-api-key","sk-ant-admin01-task-or-token")]
+        mapM (httpGet http . request) paths >>= (@?= replicate 2 (Right (Response 200 "{}")))
+        readIORef count >>= (@?= 2)
+        received <- readIORef reqs
+        let check ((path,_,field),raw) =
+              ("GET " <> path <> "?" <> field <> "=user_task-or-member&page=task-or-page HTTP") `BS.isPrefixOf` raw
+                && "x-api-key: sk-ant-admin01-task-or-token\r\n" `BS.isInfixOf` raw
+        assertBool "exact query and credential" (all check (zip paths received))
+  , testCase "Anthropic refuses OpenRouter credentials on every path before connecting" $
+      withPlainServer (respond 200 "") $ \port count -> do
+        http <- newHttpFor defaultHttpLimits (loopback port) Nothing
+        let wrong =
+              [ usage {requestHeaders = requestHeaders credits}
+              , Request "/v1/organizations/spend_limits/effective" [] [("x-api-key", routerKey)]
+              , Request "/v1/organizations/analytics/cost" [] [("X-Api-Key", routerKey)]
+              ]
+        mapM (httpGet http) wrong >>= (@?= replicate (length wrong) (Left HttpRefused))
+        readIORef count >>= (@?= 0)
+  , testCase "Anthropic refuses foreign paths, credential swaps and extra headers" $
+      withPlainServer (respond 200 "") $ \port count -> do
+        http <- newHttpFor defaultHttpLimits (loopback port) Nothing
+        let bad =
+              [ credits
+              , usage {requestHeaders = [("x-api-key", "K")]}
+              , usage {requestPath = "/v1/organizations/analytics/cost"}
+              , usage {requestQuery = [("token", "K")]}
+              , usage {requestHeaders = [("authorization", "Bearer K\r\nX-Injected: value")]}
+              , usage {requestHeaders = ("Authorization", "Bearer K") : requestHeaders usage}
+              , usage {requestHeaders = ("Host", "other") : requestHeaders usage}
+              , usage {requestHeaders = ("x-api-key", "K") : requestHeaders usage}
+              , usage {requestHeaders = [("authorization", "Bearer K"), ("anthropic-beta", routerKey)]}
+              , Request "/v1/organizations/analytics/cost" [("page", routerKey)] [("x-api-key", "K")]
+              , Request "/v1/organizations/analytics/cost" [("api_key", "K")] [("x-api-key", "K")]
+              ]
+        mapM (httpGet http) bad >>= (@?= replicate (length bad) (Left HttpRefused))
+        readIORef count >>= (@?= 0)
+  ]
+
+routerTests :: [TestTree]
+routerTests =
+  [ testCase "the production endpoint uses TLS on port 443" $
+      openRouter @?= Endpoint True "openrouter.ai" 443
+  , testCase "only the credits GET carries the key, in one bearer header" $
+      withRecordingServer (respond 200 "{}") $ \port count reqs -> do
+        http <- newHttpForOpenRouter defaultHttpLimits (loopback port) Nothing
+        httpGet http credits >>= (@?= Right (Response 200 "{}"))
+        readIORef count >>= (@?= 1)
+        [req] <- readIORef reqs
+        let sent = [l | l <- BC.lines req, routerKey `BS.isInfixOf` l]
+        take 1 (BC.lines req) @?= ["GET /api/v1/credits HTTP/1.1\r"]
+        assertBool "one bearer" (sent == ["authorization: Bearer " <> routerKey <> "\r"])
+        assertBool "key absent from Show" (not (routerKey `BS.isInfixOf` BC.pack (show credits)))
+  , testCase "paths, queries, credential kinds and headers are bound to the origin" $
+      withPlainServer (respond 200 "") $ \port count -> do
+        http <- newHttpForOpenRouter defaultHttpLimits (loopback port) Nothing
+        let extra h = credits {requestHeaders = h : requestHeaders credits}
+            bad =
+              [ usage
+              , credits {requestPath = "/api/v1/key"}
+              , credits {requestPath = "/api/v1/credits?x=y"}
+              , credits {requestQuery = [("scope", "other")]}
+              , credits {requestHeaders = []}
+              , credits {requestHeaders = [("x-api-key", routerKey)]}
+              , credits {requestHeaders = [("authorization", "Bearer sk-ant-oat01-CANARY")]}
+              , credits {requestHeaders = [("authorization", "Bearer " <> routerKey <> "\n")]}
+              , extra ("Authorization", "Bearer " <> routerKey)
+              , extra ("X-API-Key", "sk-ant-admin01-CANARY")
+              , extra ("hOsT", "other")
+              , extra ("user-agent", "nokori-meter/1\r\nAuthorization: K")
+              , extra ("anthropic-beta", "oauth-2025-04-20")
+              ] <> [credits {requestPath = p} | p <- allowedPaths]
+        mapM (httpGet http) bad >>= (@?= replicate (length bad) (Left HttpRefused))
+        readIORef count >>= (@?= 0)
+  , testCase "only the documented key spelling is accepted" $ do
+      validOpenRouterKey ("sk-or-v1-" <> BC.replicate 60 '0' <> "9af0") @?= True
+      let short = BS.init routerKey
+      assertBool "invalid credential accepted" $
+        not (any validOpenRouterKey ["", short, routerKey <> "a", "sk-or-mgmt-" <> BC.replicate 64 'a', short <> "A", short <> "g", short <> "\xff", short <> " "])
+  , testCase "a redirect cannot send the bearer to another listener" $
+      withPlainServer (respond 200 "") $ \other target ->
+        withPlainServer (redirectTo other) $ \port count -> do
+          http <- newHttpForOpenRouter defaultHttpLimits (loopback port) Nothing
+          result <- httpGet http credits
+          fmap responseStatus result @?= Right 302
+          (,) <$> readIORef count <*> readIORef target >>= (@?= (1, 0))
+  , testCase "OpenRouter bypasses environment proxies" $
+      withPlainServer (respond 200 "proxy") $ \proxyPort proxyCount ->
+        withPlainServer (respond 200 "direct") $ \port count -> do
+          let proxy = Just ("http://127.0.0.1:" <> show proxyPort)
+          withEnvVars [("http_proxy", proxy), ("HTTP_PROXY", proxy), ("no_proxy", Nothing), ("NO_PROXY", Nothing)] $ do
+            http <- newHttpForOpenRouter defaultHttpLimits (loopback port) Nothing
+            httpGet http credits >>= (@?= Right (Response 200 "direct"))
+            (,) <$> readIORef proxyCount <*> readIORef count >>= (@?= (0, 1))
+  , testCase "the default 1 MiB body limit applies" $
+      withPlainServer (respond 200 (BC.replicate 1048577 'x')) $ \port _ -> do
+        http <- newHttpForOpenRouter defaultHttpLimits (loopback port) Nothing
+        httpGet http credits >>= (@?= Left HttpTooLarge)
+  , testCase "a stalled response times out" $
+      withPlainServer (\_ -> threadDelay 500000 >> pure "") $ \port _ -> do
+        http <- newHttpForOpenRouter defaultHttpLimits {httpSeconds = 0.1} (loopback port) Nothing
+        httpGet http credits >>= (@?= Left HttpTimeout)
+  , testCase "missing trust refuses before connecting" $
+      withPlainServer (respond 200 "") $ \port count -> do
+        http <- newHttpForOpenRouter defaultHttpLimits (Endpoint True "localhost" port) Nothing
+        httpGet http credits >>= (@?= Left HttpTrustUnavailable)
+        readIORef count >>= (@?= 0)
+  , testCase "TLS verifies the certificate chain and name" $ do
+      store <- testStore
+      let check name expected n = withTlsServer (fx (name <> ".pem")) (fx (name <> ".key")) $ \port served -> do
+            http <- newHttpForOpenRouter defaultHttpLimits (Endpoint True "localhost" port) (Just store)
+            httpGet http credits >>= (@?= expected)
+            readIORef served >>= (@?= n)
+      check "localhost" (Right (Response 200 "ok")) 1
+      check "wrong-name" (Left HttpNetwork) 0
+      check "untrusted" (Left HttpNetwork) 0
+  ]
+  where
+    fx f = "test/fixtures/tls" </> f
+    redirectTo port _ =
+      pure ("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:" <> BC.pack (show port)
+            <> "/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
 respond :: Int -> BS.ByteString -> BS.ByteString -> IO BS.ByteString
 respond status body _ =
   pure ("HTTP/1.1 " <> BC.pack (show status) <> " X\r\nContent-Length: " <> BC.pack (show (BS.length body)) <> "\r\nConnection: close\r\n\r\n" <> body)
@@ -134,7 +272,7 @@ loopback = Endpoint False "127.0.0.1"
 
 plainTests :: [TestTree]
 plainTests =
-  [ testCase "the allowed paths are exactly the three planned GETs" $
+  [ testCase "the Anthropic paths are exactly the three planned GETs" $
       allowedPaths @?= ["/api/oauth/usage", "/v1/organizations/spend_limits/effective", "/v1/organizations/analytics/cost"]
   , testCase "the production endpoint: TLS to api.anthropic.com, port 443" $
       anthropic @?= Endpoint True "api.anthropic.com" 443

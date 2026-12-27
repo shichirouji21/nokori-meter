@@ -8,6 +8,11 @@ module Nokori.Money
   , parseCurrency
   , usd
   , Money (..)
+  , UsdBalance
+  , usdBalance
+  , balanceAmount
+  , balanceDecimal
+  , parseBalanceDecimal
   , parseDecimal
   , parseBudget
   , fromMinor
@@ -20,7 +25,7 @@ module Nokori.Money
   ) where
 
 import Data.Char (isAsciiUpper, isDigit)
-import Data.Ratio ((%))
+import Data.Ratio (denominator, (%))
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -45,11 +50,36 @@ data Money = Money
   }
   deriving stock (Eq, Show)
 
+-- | A signed account balance. Two nonnegative operands of at most
+-- 40 coefficient digits and exponent -30..30 can differ by up to
+-- 70 whole and 30 fractional digits. Keep that domain across the cache.
+newtype UsdBalance = UsdBalance {balanceAmount :: Rational}
+  deriving stock (Eq, Show)
+
+usdBalance :: Rational -> Maybe UsdBalance
+usdBalance n
+  | abs n < 10 ^ (70 :: Int) && 10 ^ (30 :: Int) `mod` denominator n == 0 = Just (UsdBalance n)
+  | otherwise = Nothing
+
+-- | Strip only redundant fractional zeroes. Always keep cents.
+balanceDecimal :: UsdBalance -> Text
+balanceDecimal (UsdBalance n) =
+  let (whole, digits) = T.breakOn "." (formatFixed 30 n)
+  in whole <> "." <> T.justifyLeft 2 '0' (T.dropWhileEnd (== '0') (T.drop 1 digits))
+
+parseBalanceDecimal :: Text -> Maybe UsdBalance
+parseBalanceDecimal input = do
+  amount <- decimalWithin 70 30 input >>= usdBalance
+  if balanceDecimal amount == input then Just amount else Nothing
+
 -- | A plain decimal: an optional minus sign, 1 to 30 digits, and
 -- optionally a point followed by 1 to 18 digits. No exponent, no plus
 -- sign, no spaces.
 parseDecimal :: Text -> Maybe Rational
-parseDecimal t = do
+parseDecimal = decimalWithin 30 18
+
+decimalWithin :: Int -> Int -> Text -> Maybe Rational
+decimalWithin wholeLimit fracLimit t = do
   let (neg, body) = case T.uncons t of
         Just ('-', rest) -> (True, rest)
         _ -> (False, t)
@@ -57,7 +87,7 @@ parseDecimal t = do
     [w] -> Just (w, "")
     [w, f] | not (T.null f) -> Just (w, f)
     _ -> Nothing
-  if validDigits 30 whole && (T.null frac || validDigits 18 frac)
+  if validDigits wholeLimit whole && (T.null frac || validDigits fracLimit frac)
     then
       let value = digitsValue whole % 1 + digitsValue frac % (10 ^ T.length frac)
       in Just (if neg then negate value else value)

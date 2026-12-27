@@ -14,7 +14,7 @@ import qualified Data.Text as T
 import Data.Time (diffUTCTime, utctDay)
 
 import Nokori.Model
-import Nokori.Money (Money (..), formatFixed, formatMoney)
+import Nokori.Money (Money (..), UsdBalance, balanceAmount, formatFixed, formatMoney, roundHalfEven)
 import Nokori.Render.Common
 import Nokori.Select
 import Nokori.Time (formatClock, formatDate, humanizeAgo)
@@ -41,7 +41,6 @@ section env r =
     StatusOk -> body
     st -> ["  " <> statusKey st <> ": " <> failureText r]
   where
-    p = reportProvider r
     -- unlimited quotas are listed in JSON only
     metricRows = [(humanLabel m st, m, st) | (m, st) <- reportMetrics r, not (unlimited st)]
     unlimited = \case
@@ -55,24 +54,25 @@ section env r =
     padTo l = l <> T.replicate (width - T.length l) " "
     indent = T.replicate (2 + width) " "
     body =
-      concatMap (\(l, m, st) -> metricLines env p (padTo l) indent m st (reportBudget r)) metricRows
+      concatMap (\(l, m, st) -> metricLines env r (padTo l) indent m st (reportBudget r)) metricRows
         <> ["  " <> padTo l <> v | (l, v) <- extraRows]
+    creditLabel = if any ((== CodexApiCredits) . fst) (reportMetrics r) then "usage credits" else "credits"
     noteRow = \case
       NoteLimitReached t -> Just ("limit", "limit reached: " <> reachedTypeMessage t)
       NoteCredits c -> case c of
-        CreditsUnlimited -> Just ("credits", "unlimited")
-        CreditsBalance b -> Just ("credits", exactDecimal b)
+        CreditsUnlimited -> Just (creditLabel, "unlimited")
+        CreditsBalance b -> Just (creditLabel, exactDecimal b)
         CreditsNone -> Nothing
-        CreditsUnrecognized -> Just ("credits", "unrecognized")
+        CreditsUnrecognized -> Just (creditLabel, "unrecognized")
 
 failureText :: ProviderReport -> Text
 failureText r = case reportReason r of
   Just why -> reasonText (reportProvider r) why <> " [" <> reasonCode why <> "]"
   Nothing -> "no reason reported"
 
-metricLines :: RenderEnv -> ProviderId -> Text -> Text -> MetricId -> MetricState -> Maybe Rational -> [Text]
-metricLines env p label indent m st budget = case st of
-  Absent a -> ["  " <> label <> absenceMessage p a]
+metricLines :: RenderEnv -> ProviderReport -> Text -> Text -> MetricId -> MetricState -> Maybe Rational -> [Text]
+metricLines env report label indent m st budget = case st of
+  Absent a -> ["  " <> label <> absenceMessage (reportProvider report) a]
   Reported (ValueWindow w) ->
     ("  " <> label <> progressBar (envUnicode env) (windowUsed w) <> "  "
        <> leftPad 5 (percentText 1 (windowUsed w)) <> "% used  reset " <> resetText env (windowResetAt w))
@@ -88,7 +88,22 @@ metricLines env p label indent m st budget = case st of
              <> leftPad 5 (percentText 1 usedPct) <> "% used  "
              <> countText used <> " / " <> countText lim <> reset
          ]
+  Reported (ValueBalance b) -> ["  " <> label <> balanceText env report b]
   Reported (ValueSpend sp) -> spendLines env label indent sp budget
+
+-- Pick the sign before rounding, so a small overdraft never looks paid.
+balanceText :: RenderEnv -> ProviderReport -> UsdBalance -> Text
+balanceText env report b =
+  sign <> "$" <> formatFixed 2 (abs amount) <> detail <> age
+  where
+    amount = balanceAmount b
+    sign = if amount < 0 then "-" else ""
+    detail
+      | amount /= 0 && roundHalfEven 2 amount == 0 = " (rounded, less than one cent)"
+      | otherwise = ""
+    age = case [snapFetchedAt snap | SourceRun SourceOpenRouterCredits (Answered snap) _ _ <- reportSources report] of
+      [t] -> ", retrieved " <> humanizeAgo (diffUTCTime (envNow env) t)
+      _ -> ""
 
 leftPad :: Int -> Text -> Text
 leftPad n t = T.replicate (n - T.length t) " " <> t
@@ -170,7 +185,7 @@ compactLine env r = label <> " " <> case reportStatus r of
   where
     p = reportProvider r
     label = providerKey p <> T.replicate (8 - T.length (providerKey p)) " "
-    items = mapMaybe (compactItem (reportBudget r)) (reportMetrics r)
+    items = mapMaybe (compactItem env r) (reportMetrics r)
     windows = [w | (_, Reported (ValueWindow w)) <- reportMetrics r]
     resetSuffix = case windows of
       [] -> ""
@@ -179,8 +194,8 @@ compactLine env r = label <> " " <> case reportStatus r of
         in maybe "" (", " <>) (resetDelta env (windowResetAt tightest))
     zeroAsMax n = if n == 0 then 10 ^ (9 :: Int) else n
 
-compactItem :: Maybe Rational -> (MetricId, MetricState) -> Maybe Text
-compactItem budget (m, st) = case st of
+compactItem :: RenderEnv -> ProviderReport -> (MetricId, MetricState) -> Maybe Text
+compactItem env report (m, st) = case st of
   Absent a -> Just (humanLabel m st <> " " <> compactAbsence a)
   Reported (ValueWindow w) -> Just (windowName w <> " " <> percentText 0 (windowUsed w) <> "%")
   Reported (ValueQuota q) -> case quotaAmount q of
@@ -190,7 +205,8 @@ compactItem budget (m, st) = case st of
         ( quotaName q <> " " <> countText used <> "/" <> countText lim <> " ("
             <> percentText 0 (mkPercent (100 - percentValue remPct)) <> "% used)"
         )
-  Reported (ValueSpend sp) -> Just (compactSpend budget sp)
+  Reported (ValueBalance b) -> Just (humanLabel m st <> " " <> balanceText env report b)
+  Reported (ValueSpend sp) -> Just (compactSpend (reportBudget report) sp)
 
 compactAbsence :: Absence -> Text
 compactAbsence = \case

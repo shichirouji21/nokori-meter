@@ -13,7 +13,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 
 import Nokori.Model
-import Nokori.Money (Money (..))
+import Nokori.Money (Money (..), balanceAmount, usd)
 import Nokori.Render.Common
 import Nokori.Select
 
@@ -42,6 +42,7 @@ item budget (m, st) = (\v -> statusLabel m st <> ":" <> v) <$> value
       Reported (ValueQuota q) -> case quotaAmount q of
         QuotaUnlimited -> Nothing
         QuotaLimited _ _ _ remPct -> Just (percentText 0 (mkPercent (100 - percentValue remPct)) <> "%")
+      Reported (ValueBalance b) -> Just (statusMoney (Money (abs (balanceAmount b)) usd))
       Reported (ValueSpend sp) -> Just (spendValue budget sp)
 
 spendValue :: Maybe Rational -> Spend -> Text

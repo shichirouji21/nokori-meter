@@ -115,9 +115,10 @@ adminKindFromKey key
 -- | The fixed metrics of a provider, in display order.
 fixedMetrics :: ProviderId -> [MetricId]
 fixedMetrics = \case
-  Codex -> [CodexFiveHour, CodexWeekly]
+  Codex -> [CodexFiveHour, CodexWeekly, CodexApiCredits]
   Copilot -> [CopilotPremium]
-  Claude -> [ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend]
+  Claude -> [ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend, ClaudeApiCredits]
+  OpenRouter -> [OpenRouterAvailableCredits]
 
 isDerived :: MetricId -> Bool
 isDerived = \case
@@ -129,11 +130,14 @@ isDerived = \case
 -- by the admin source when the run has one, otherwise by the session.
 servesMetric :: [SourceId] -> SourceId -> MetricId -> Bool
 servesMetric runSources src m = case src of
-  SourceCodexAppServer -> metricProvider m == Codex
+  SourceCodexAppServer -> m `elem` [CodexFiveHour, CodexWeekly]
+  SourceOpenAIGrant -> m == CodexApiCredits
+  SourceClaudeGrant -> m == ClaudeApiCredits
+  SourceOpenRouterCredits -> m == OpenRouterAvailableCredits
   SourceCopilotUser -> metricProvider m == Copilot
   SourceClaudeSession
     | m == ClaudeSpend -> not (any isAdmin runSources)
-    | otherwise -> metricProvider m == Claude
+    | otherwise -> metricProvider m == Claude && m /= ClaudeApiCredits
   SourceClaudeEnterprise -> m == ClaudeSpend
   SourceClaudeConsole -> m == ClaudeSpend
   SourceClaudeAdmin -> m == ClaudeSpend
@@ -142,8 +146,8 @@ servesMetric runSources src m = case src of
 
 -- | The provider status over its sources: any answer gives @ok@; when every
 -- needed source failed, @auth_error@ wins over @unavailable@ over
--- @error@; when no source could be contacted, @unavailable@ with
--- @no_source@.
+-- @error@; when no source could be contacted, use the specific reason for
+-- a lone balance source, otherwise the existing Claude @no_source@ guidance.
 overallStatus :: [SourceRun] -> (Status, Maybe Reason)
 overallStatus runs
   | any (isAnswered . runOutcome) runs = (StatusOk, Nothing)
@@ -154,6 +158,9 @@ overallStatus runs
            (_, Just r, _) -> (StatusUnavailable, Just r)
            (_, _, Just r) -> (StatusError, Just r)
            _ -> (StatusError, Just ReasonInternal)
+  | [SourceRun src (NotContactable why) _ _] <- runs
+  , src `elem` [SourceOpenAIGrant, SourceClaudeGrant, SourceOpenRouterCredits] =
+      (StatusUnavailable, Just why)
   | otherwise = (StatusUnavailable, Just ReasonNoSource)
   where
     failures = [(s, r) | Failed s r <- map runOutcome runs]

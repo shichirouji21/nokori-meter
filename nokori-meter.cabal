@@ -41,7 +41,10 @@ library
     Nokori.Provider.ClaudeAdmin
     Nokori.Provider.Codex
     Nokori.Provider.Copilot
+    Nokori.Provider.Http
     Nokori.Provider.Json
+    Nokori.Provider.OpenRouter
+    Nokori.Provider.OpenRouterJson
     Nokori.Render.Common
     Nokori.Render.Debug
     Nokori.Render.Human
@@ -111,6 +114,8 @@ test-suite nokori-test
     Test.Executable
     Test.Http
     Test.Money
+    Test.OpenRouter
+    Test.OpenRouterJson
     Test.Process
     Test.Render
     Test.Select

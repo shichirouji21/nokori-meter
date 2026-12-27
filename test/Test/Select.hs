@@ -81,6 +81,22 @@ metricTests =
   [ testCase "enabled fixed metrics in order, missing ones unknown" $
       map fst (reportMetrics (assembleReport defaultConfig Claude [answered SourceClaudeSession [(ClaudeWeekly, w)]]))
         @?= [ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend]
+  , testCase "a session never serves the grant, even with misleading positive data" $ do
+      let cfg = defaultConfig
+            { cfgCodex = (cfgCodex defaultConfig) {codexApiCredits = True}
+            , cfgClaude = (cfgClaude defaultConfig) {claudeApiCredits = True}
+            }
+          codex = answeredFrom SourceCodexAppServer
+            ((snapshot [(CodexApiCredits, w)]) {snapPlan = Just "pro", snapNotes = [NoteCredits (CreditsBalance 95)]})
+          claude = answered SourceClaudeSession [(ClaudeApiCredits, w), (ClaudeSpend, Reported (ValueSpend (sessionSpend 10 LimitUnknown ScopeUnverified)))]
+          check p metric sibling src why = do
+            let local = sourceRun src (NotContactable why)
+            mapM_ (\rs -> do
+              let r = assembleReport cfg p rs
+              reportStatus r @?= StatusOk
+              lookup metric (reportMetrics r) @?= Just (Absent (Unavailable why))) [[sibling,local], [local,sibling]]
+      check Codex CodexApiCredits codex SourceOpenAIGrant ReasonOpenAIGrantUnavailable
+      check Claude ClaudeApiCredits claude SourceClaudeGrant ReasonClaudeGrantUnavailable
   , testCase "a metric the source did not report is unknown, not zero" $
       lookup ClaudeFiveHour (reportMetrics (assembleReport defaultConfig Claude [answered SourceClaudeSession [(ClaudeWeekly, w)]]))
         @?= Just (Absent (Unknown UnknownNotReported))

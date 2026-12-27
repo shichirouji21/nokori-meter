@@ -3,6 +3,7 @@ module Test.Coordinator (tests) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (uninterruptibleMask_)
+import Control.Monad (forM_, when)
 import Data.IORef
 import Data.Text (Text)
 import Data.Time (UTCTime, addUTCTime)
@@ -62,6 +63,85 @@ caches = map runCache
 within :: Double -> Double -> Double -> Assertion
 within lo hi x = assertBool ("elapsed " <> show x) (x >= lo && x < hi)
 
+-- Complete the workers on a controlled timeline, then collect their slots.
+-- Collection order need not match completion order.
+cutoffTests :: TestTree
+cutoffTests =
+  testGroup
+    "completion time"
+    [ testCase "late answers are neither returned nor saved in either slot order" $
+        forM_ [False, True] $ \backwards -> do
+          fake <- newFake
+          tick <- newIORef 9
+          let order :: [a] -> [a]
+              order xs = if backwards then reverse xs else xs
+              early = Job SourceCodexAppServer 45 identity (pure answer)
+              late = Job SourceCopilotUser 45 identity (writeIORef tick 11 >> pure answer)
+          rs <- runJobsWith (readIORef tick) (sequence_ . order) (pure at) (Just (files fake)) 10 (order [early, late])
+          outcomes rs @?= order [answer, expired]
+          map fst <$> readIORef (fakeEntries fake) >>= (@?= [SourceCodexAppServer])
+    , testCase "completion includes the second identity check, even for a 429" $
+        forM_ [answer, Failed FailUnavailable ReasonRateLimited] $ \outcome -> do
+          fake <- newFake
+          tick <- newIORef 9
+          fetched <- newIORef False
+          let identify = do
+                again <- readIORef fetched
+                when again (writeIORef tick 10)
+                identity
+              j = Job SourceCodexAppServer 45 identify (writeIORef fetched True >> pure outcome)
+          rs <- runJobsWith (readIORef tick) sequence_ (pure at) (Just (files fake)) 10 [j]
+          readIORef tick >>= (@?= 10)
+          outcomes rs @?= [expired]
+          readIORef (fakeSaves fake) >>= (@?= 0)
+    , testCase "preparing the cache timestamp can cross the cutoff" $ do
+        fake <- newFake
+        tick <- newIORef 9
+        fetched <- newIORef False
+        let clock = do
+              done <- readIORef fetched
+              when done (writeIORef tick 11)
+              pure at
+            j = Job SourceClaudeSession 45 identity (writeIORef fetched True >> pure (Failed FailUnavailable ReasonRateLimited))
+        rs <- runJobsWith (readIORef tick) sequence_ clock (Just (files fake)) 10 [j]
+        readIORef tick >>= (@?= 11)
+        outcomes rs @?= [expired]
+        readIORef (fakeSaves fake) >>= (@?= 0)
+    , testCase "a cache hit must also finish before the cutoff" $ do
+        fake <- newFake
+        tick <- newIORef 9
+        let cache = (files fake) {loadEntry = \src -> writeIORef tick 11 >> pure (Just (Entry src "fp" at StoredRateLimited))}
+        (j, calls) <- counted SourceClaudeSession identity (pure answer)
+        rs <- runJobsWith (readIORef tick) sequence_ (pure at) (Just cache) 10 [j]
+        readIORef tick >>= (@?= 11)
+        readIORef calls >>= (@?= 0)
+        rs @?= [SourceRun SourceClaudeSession expired Fresh Nothing]
+    , testCase "late failure after a wait starts is a timeout, even if the wake-up is delayed" $ do
+        tick <- newIORef 9
+        pending <- newIORef (pure ())
+        -- The collector samples time before the cutoff. The worker finishes
+        -- after it, before the collector resumes and reads the filled slot.
+        let launch workers = writeIORef pending (sequence_ workers)
+            now = do
+              t <- readIORef tick
+              resume <- atomicModifyIORef' pending (\act -> (pure (), act))
+              resume
+              pure t
+            j = Job SourceCopilotUser 45 identity (writeIORef tick 11 >> pure (Failed FailAuth ReasonNotLoggedIn))
+        rs <- runJobsWith now launch (pure at) Nothing 10 [j]
+        readIORef tick >>= (@?= 11)
+        outcomes rs @?= [expired]
+    , testCase "a missing slot at the cutoff does not hide a timely answer" $ do
+        tick <- newIORef 9
+        let launch workers = sequence_ (drop 1 workers) >> writeIORef tick 10
+            job src = Job src 45 identity (pure answer)
+        rs <- runJobsWith (readIORef tick) launch (pure at) Nothing 10 [job SourceCopilotUser, job SourceCodexAppServer]
+        outcomes rs @?= [expired, answer]
+    ]
+  where
+    identity = pure (Just "fp")
+    expired = Failed FailError ReasonTimeout
+
 tests :: TestTree
 tests =
   testGroup
@@ -97,7 +177,8 @@ tests =
         ]
     , testGroup
         "deadline"
-        [ testCase "a job that never ends is cut at the deadline; the others answer" $ do
+        [ cutoffTests
+        , testCase "a job that never ends is cut at the deadline; the others answer" $ do
             fake <- newFake
             (rs, elapsed) <- runWith fake Nothing 0.5 [Job SourceCodexAppServer 45 (pure Nothing) (threadDelay 60000000 >> pure answer), Job SourceCopilotUser 45 (pure Nothing) (pure answer)]
             outcomes rs @?= [Failed FailError ReasonTimeout, answer]

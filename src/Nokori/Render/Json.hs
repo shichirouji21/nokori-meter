@@ -12,7 +12,7 @@ import Data.Time (UTCTime)
 
 import Nokori.Json
 import Nokori.Model
-import Nokori.Money (Money (..), currencyCode)
+import Nokori.Money (Money (..), balanceDecimal, currencyCode)
 import Nokori.Render.Common (exactDecimal)
 import Nokori.Select
 import Nokori.Time (formatInstant)
@@ -39,7 +39,7 @@ optInstant = maybe JNull instant
 
 provider :: ProviderReport -> Json
 provider r =
-  JObject
+  JObject $
     [ ("status", JString (statusKey (reportStatus r)))
     , ("reason", maybe JNull (reasonJson (reportProvider r)) (reportReason r))
     , ("plan", maybe JNull JString (reportPlan r))
@@ -51,7 +51,18 @@ provider r =
     , ("limit_reached", maybe JNull reached (firstJust limitReached))
     , ("credits", maybe JNull credits (firstJust creditsNote))
     ]
+      <> [("balances", JArray balances) | any ((`elem` [CodexApiCredits, ClaudeApiCredits, OpenRouterAvailableCredits]) . fst) metrics]
   where
+    balances =
+      [ JObject
+          [ ("metric", JString (metricKey m))
+          , ("amount", JString (balanceDecimal b))
+          , ("currency", JString "USD")
+          , ("scope", JString "account")
+          , ("source", JString (sourceKey SourceOpenRouterCredits))
+          ]
+      | (m, Reported (ValueBalance b)) <- metrics
+      ]
     metrics = reportMetrics r
     notes = reportNotes r
     firstJust f = case mapMaybe f notes of

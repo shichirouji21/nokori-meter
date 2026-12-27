@@ -22,7 +22,7 @@ zone set to UTC.
 
 ## Common rules
 
-- Providers appear in the order `codex`, `copilot`, `claude`. A provider that
+- Providers appear in the order `codex`, `copilot`, `claude`, `openrouter`. A provider that
   is disabled in the configuration, or excluded by `--provider`, does not
   appear at all.
 - Metric selection happens once. Every format shows the same metrics: a
@@ -43,6 +43,7 @@ zone set to UTC.
 | --- | --- | --- |
 | `codex.five_hour` | `providers.codex.five_hour` (windows of up to 24 hours) | `5h`, or `day` for a daily window |
 | `codex.weekly` | `providers.codex.weekly` (longer windows) | `wk`, or `mo` for a monthly window |
+| `codex.api_credits` | `providers.codex.api_credits` | `api-grant` |
 | `copilot.premium_requests` | `providers.copilot.premium_requests` | `premium` |
 | `copilot.other_quotas.<slug>` | `providers.copilot.other_quotas` | `<slug>` |
 | `claude.five_hour` | `providers.claude.five_hour` | `5h` |
@@ -50,6 +51,8 @@ zone set to UTC.
 | `claude.fable_weekly` | `providers.claude.fable_weekly` | `fable` |
 | `claude.other_weekly.<slug>` | `providers.claude.other_weekly` | `<slug>` |
 | `claude.spend` | `providers.claude.spend` | `spend`, or `spend?` when the personal scope is not verified |
+| `claude.api_credits` | `providers.claude.api_credits` | `api-grant` |
+| `openrouter.available_credits` | `providers.openrouter.available_credits` | `account` or `deficit` |
 
   A `<slug>` is made from the provider's own name for the quota or window
   (for Claude, the scope key of the limit):
@@ -263,6 +266,14 @@ has every member below; members that do not apply are `null` or empty.
 | `absent` | enabled metrics without a value: `metric`, `state`, `reason`, `message` |
 | `limit_reached` | Codex: `null` or `{code, message}` |
 | `credits` | Codex: `null` or `{state}` with `state` one of `unlimited`, `balance` (with `balance`, a decimal string), `none`, `unrecognized` |
+
+Providers with a balance metric selected also have a `balances` array.
+Each reported balance has `metric`, `amount` (an exact, signed decimal
+string), `currency` (`USD`), `scope` (`account`) and `source`.
+Match `source` to an entry in `sources` for the retrieval time and cache age.
+A missing balance belongs in `absent` and leaves `balances` empty.
+Codex's `credits` still describes Codex usage credits. Claude's `spend`
+still measures spending.
 
 The spend object: `metric`; `source`; `selected_by`; `scope`; `amount` and
 `currency`; `period` (`null` when the source does not report one, else
@@ -493,6 +504,88 @@ A failed provider:
 }
 ```
 
+## API grants and account credits
+
+A grant switch alone gives a failed provider cell and exit 1. In this example
+Codex also reports its weekly window and usage credits, so its cell includes
+`api-grant:-` and the run exits 0. No window slug can contain the hyphen
+in `api-grant`. Claude has only its grant selected. Neither grant is read.
+See [how to check both grants](providers.md#subscription-api-grants).
+
+OpenRouter reports a small overdraft. The status line chooses `deficit`
+from the exact sign and prints its unsigned magnitude to keep the existing
+money grammar. `account` covers zero and positive balances. A displayed
+`$0.00` can result from rounding. JSON gives the exact amount.
+
+<!-- example: human-balances -->
+```text
+NOKORI METER
+
+Codex
+  weekly           [###-------]   30.0% used  reset ?
+  OpenAI API grant unavailable: check the ChatGPT API grant in the linked OpenAI organization under Billing > Credit grants
+  usage credits    12.00
+
+Claude
+  unavailable: check the API grant in the linked Claude Console organization under Billing > Promotional credits [claude_grant_unavailable]
+
+OpenRouter
+  account credits -$0.00 (rounded, less than one cent), retrieved 12s ago
+```
+
+<!-- example: compact-balances -->
+```text
+codex    weekly 30% · OpenAI API grant unavailable
+claude   unavailable (check the API grant in the linked Claude Console organization under Billing > Promotional credits)
+openrouter account credits -$0.00 (rounded, less than one cent), retrieved 12s ago
+```
+
+<!-- example: statusline-balances -->
+```text
+codex wk:30% api-grant:- | claude unavail | openrouter deficit:$0.00
+```
+
+With only OpenRouter selected the same cached balance appears in JSON.
+
+<!-- example: json-balance -->
+```json
+{
+  "schema_version": 2,
+  "generated_at": "2026-12-17T12:00:00Z",
+  "providers": {
+    "openrouter": {
+      "status": "ok",
+      "reason": null,
+      "plan": null,
+      "sources": [
+        {
+          "source": "openrouter_credits",
+          "outcome": "answered",
+          "fetched_at": "2026-12-17T11:59:48Z",
+          "from_cache": true,
+          "cache_age_seconds": 12
+        }
+      ],
+      "windows": [],
+      "quotas": [],
+      "spend": null,
+      "absent": [],
+      "limit_reached": null,
+      "credits": null,
+      "balances": [
+        {
+          "metric": "openrouter.available_credits",
+          "amount": "-0.004",
+          "currency": "USD",
+          "scope": "account",
+          "source": "openrouter_credits"
+        }
+      ]
+    }
+  }
+}
+```
+
 ## Debug lines (`--debug`)
 
 On stderr, before the output: per provider its status, reason code and the
@@ -569,6 +662,11 @@ These appear as `reason.code` of a failed provider, as the `reason` of an
 | `admin_key_rejected` | Anthropic rejected the admin key, or it lacks the read scope (`read:spend_limits` for Enterprise spend limits; a Console Admin key or `read:analytics` for cost) |
 | `spend_limits_not_supported` | the organization answered that it has no Enterprise spend limits (for example a Console organization); set `mode = "console"` |
 | `no_source` | no Claude source applies: neither a subscription login nor configured admin billing |
+| `openai_grant_unavailable` | check Credit grants in the linked OpenAI organization |
+| `claude_grant_unavailable` | check Promotional credits in the linked Claude Console organization |
+| `openrouter_key_missing` | no configured key variable, or the variable is unset or empty |
+| `openrouter_key_invalid` | the key does not match the supported OpenRouter syntax |
+| `openrouter_key_rejected` | OpenRouter returned 401 or 403. Check the key and its account-level billing permissions. |
 | `internal_error` | an unexpected internal failure |
 
 ### Absence reasons
@@ -611,3 +709,6 @@ nokori does not know.
 `codex_app_server`, `copilot_user`, `claude_session`,
 `enterprise_spend_limits`, `console_cost_analytics`, and `admin_billing` for
 admin billing whose kind could not be decided.
+
+`openai_api_grant` and `claude_api_grant` are local and always
+`not_contactable`. `openrouter_credits` reads the [account balance](providers.md#openrouter).

@@ -704,7 +704,7 @@ runProgramWith f http config envs args = do
   out <- newIORef ""
   err <- newIORef ""
   let cs = seams f True
-      srcSeams = Seams (seamProcesses cs) (seamFiles cs) http (`lookup` (("HOME", "/h") : envs)) (pure at) True
+      srcSeams = Seams (seamProcesses cs) (seamFiles cs) http (fail "unexpected OpenRouter request") (`lookup` (("HOME", "/h") : envs)) (pure at) True
       fetch cfg noCache providers = do
         jobs <- buildJobs srcSeams cfg providers
         t0 <- getMonotonicTime
@@ -761,11 +761,27 @@ wiringTests =
       [c | c <- canaries, any (c `BS.isInfixOf`) texts] @?= []
   , testCase "the configured admin key variable is removed from every Claude child" $ do
       f <- newFake
-      let cfg = claudeOnly <> "[providers.claude.billing]\nadmin_key_env = \"SOME_ADMIN_KEY\"\n"
-      _ <- runProgram f cfg [] ["--no-cache"]
+      let cfg = claudeOnly <> "[providers.claude.billing]\nadmin_key_env = \"SOME_ADMIN_KEY\"\n[providers.openrouter]\nkey_env=\"NOKORI_OPENROUTER_KEY\"\n"
+      _ <- runProgram f cfg [("NOKORI_OPENROUTER_KEY", "ROUTER-CANARY")] []
       calls <- readIORef (fakeCalls f)
       assertBool "Claude started programs (control)" (length calls >= 2)
-      assertBool (show (map specRemoveEnv calls)) (all (("SOME_ADMIN_KEY" `elem`) . specRemoveEnv) calls)
+      forM_ calls $ \sp -> do
+        assertBool "both removed" (all (`elem` specRemoveEnv sp) ["SOME_ADMIN_KEY", "NOKORI_OPENROUTER_KEY"])
+        assertBool "no secret argument" (not ("ROUTER-CANARY" `isInfixOf` unwords (specArgs sp)))
+      assertBool "including metadata" (any (\sp -> specProgram sp == "/usr/bin/security" && "-w" `notElem` specArgs sp) calls)
+  , testCase "OpenRouter key never becomes a Claude token or a forced admin key" $ do
+      let key = "sk-or-v1-" <> replicate 64 'a'
+      assertBool "no bearer" (not (isJust (parseCredential (BC.pack ("{\"claudeAiOauth\":{\"accessToken\":\"" <> key <> "\"}}")))))
+      forM_ ["console", "enterprise"] $ \mode ->
+        forM_ [key, "abc\r\nabc", "\x0161" <> drop 1 key] $ \bad -> do
+          f <- newFake
+          let cfg = claudeOnly <> "[providers.claude]\nfive_hour=false\nweekly=false\nfable_weekly=false\nother_weekly=false\nmode=\"" <> mode
+                    <> "\"\n[providers.claude.billing]\nadmin_key_env=\"K\"\nuser_id=\"user_1\"\n"
+          (code,out,err) <- runProgram f cfg [("K",bad)] ["--debug","--json"]
+          code @?= 1
+          assertBool "closed rejection" ("admin_key_rejected" `BS.isInfixOf` out && not ("sk-or-" `BS.isInfixOf` (out <> err)))
+          readIORef (fakeRequests f) >>= (@?= [])
+          readIORef (fakeEntries f) >>= (@?= [])
   , testCase "Claude disabled: no process, no file, no request" $ do
       f <- newFake
       (code, _, _) <- runProgram f "[providers.claude]\nenabled = false\n[providers.codex]\nenabled = false\n" [] ["--provider", "copilot", "--no-cache"]

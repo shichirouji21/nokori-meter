@@ -17,9 +17,9 @@ import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 import qualified Data.ByteString.Char8 as BC
 import Nokori.App (ConfigRead (..), World (..))
 import qualified Nokori.App as App
-import Nokori.Config (defaultConfig)
+import Nokori.Config (defaultConfig, parseConfig)
 import Nokori.Model
-import Nokori.Money (Money (..), usd)
+import Nokori.Money (Money (..), usd, usdBalance)
 import Nokori.Render.Common (RenderEnv (..))
 import Nokori.Render.Debug (renderDebug)
 import Nokori.Render.Human (renderCompact, renderHuman)
@@ -58,6 +58,7 @@ allCodes =
     , ReasonRateLimited, ReasonServerError 500, ReasonNetworkError, ReasonTlsTrustUnavailable
     , ReasonResponseTooLarge, ReasonAttributionMismatch, ReasonBillingUserIdMissing
     , ReasonBillingKeyNotConfigured, ReasonBillingKeyUnset "K", ReasonBillingKindUndecidable, ReasonSpendLimitsNotSupported, ReasonAdminKeyRejected
+    , ReasonOpenAIGrantUnavailable, ReasonClaudeGrantUnavailable, ReasonOpenRouterKeyMissing, ReasonOpenRouterKeyInvalid, ReasonOpenRouterKeyRejected
     , ReasonNoSource, ReasonInternal
     ]
     <> map naReasonCode [NaNoFiveHourLimit, NaNotSubscriptionLogin, NaUsageCreditsDisabled, NaNoCopilotAccess]
@@ -67,8 +68,8 @@ allCodes =
     <> map limitStateKey [LimitEnforced (Money 1 usd) OriginUser, LimitUnlimited, LimitNotApplicable, LimitUnknown, LimitUnavailable ReasonTimeout]
     <> map limitOriginKey [OriginLogin, OriginUser, OriginSeatTier, OriginGroup, OriginOrganization, OriginUnrecognized]
     <> map spendSourceKey [SourceMemberSession, SourceEnterpriseSpendLimits, SourceConsoleCostAnalytics]
-    <> map sourceKey [SourceCodexAppServer, SourceCopilotUser, SourceClaudeSession, SourceClaudeEnterprise, SourceClaudeConsole, SourceClaudeAdmin]
-    <> map metricKey [CodexFiveHour, CodexWeekly, CopilotPremium, ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend]
+    <> map sourceKey [SourceCodexAppServer, SourceCopilotUser, SourceClaudeSession, SourceClaudeEnterprise, SourceClaudeConsole, SourceClaudeAdmin, SourceOpenAIGrant, SourceClaudeGrant, SourceOpenRouterCredits]
+    <> map metricKey [CodexFiveHour, CodexWeekly, CopilotPremium, ClaudeFiveHour, ClaudeWeekly, ClaudeFableWeekly, ClaudeSpend, CodexApiCredits, ClaudeApiCredits, OpenRouterAvailableCredits]
     <> ["auth_error", "unavailable", "error", "not_applicable", "unknown", "personal", "unverified", "active_login", "configured_user_id", "live", "delayed", "zero_may_be_unavailable", "enforced_limit", "informational_budget", "period_not_calendar_month", "currency_not_usd"]
 
 -- | Blocks introduced by @<!-- example: NAME -->@ and a fenced block.
@@ -103,6 +104,10 @@ examples = do
     , ("statusline-failures", renderStatusline failures)
     , ("json", renderJson at sample)
     , ("json-failure", renderJson at (take 1 failures))
+    , ("human-balances", renderHuman asciiEnv balances)
+    , ("compact-balances", renderCompact asciiEnv balances)
+    , ("statusline-balances", renderStatusline balances)
+    , ("json-balance", renderJson at [router])
     , ("debug", renderDebug debugSample)
     , ("usage-error", usage)
     ]
@@ -110,6 +115,22 @@ examples = do
     unicodeEnv = RenderEnv at utcZone True
     asciiEnv = RenderEnv at utcZone False
     sample = [codexReport, copilotReport, claudeReport (Just 100)]
+    cfg = either (error . show) id (parseConfig
+      "[providers.codex]\nfive_hour=false\napi_credits=true\n[providers.claude]\nfive_hour=false\nweekly=false\nfable_weekly=false\nother_weekly=false\nspend=false\napi_credits=true\n[providers.openrouter]\nenabled=true\n")
+    balances =
+      [ assembleReport cfg Codex
+          [ answeredFrom SourceCodexAppServer ((snapshot [(CodexWeekly, window "weekly" 30 Nothing (Just 10080))]) {snapNotes = [NoteCredits (CreditsBalance 12)]})
+          , sourceRun SourceOpenAIGrant (NotContactable ReasonOpenAIGrantUnavailable)
+          ]
+      , assembleReport cfg Claude [sourceRun SourceClaudeGrant (NotContactable ReasonClaudeGrantUnavailable)]
+      , router
+      ]
+    router = assembleReport cfg OpenRouter
+      [ SourceRun SourceOpenRouterCredits
+          (Answered (Snapshot (utc 2026 12 17 11 59 48)
+             [(OpenRouterAvailableCredits, Reported (ValueBalance (maybe (error "fixture") id (usdBalance (-0.004)))))] Nothing [] 0))
+          (FromCache 12) Nothing
+      ]
     reached = Absent (Unknown (UnknownLimitReached ReachedMemberCreditsDepleted))
     codexLimitReached =
       assembleReport defaultConfig Codex

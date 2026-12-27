@@ -9,6 +9,14 @@ What `nokori` cannot do, what was never tried with a real account, and what may 
 - Copilot quota data could not be checked live: the account available had no Copilot access. The quota shape rests on samples from September 2026, and GitHub's move to billing by AI credits may have changed the names used. GitHub's documented billing endpoints are not a substitute: they cover only plans bought by the user, report usage without allowance or reset, and likely need a token that `gh auth login` does not give.
 - The program was run against the real vendors on macOS (Apple silicon) only. On the other platforms it is tested with stand-ins for the vendors' clients; [installation](installation.md#tested-systems) lists the systems.
 
+## API credit balances
+
+The [OpenRouter read](providers.md#openrouter) was tested with synthetic data and local servers. We made no live OpenRouter requests. The time shown is when nokori retrieved the answer. OpenRouter gives no timestamp here for the latest transaction.
+
+Both account totals must be nonnegative JSON numbers. nokori accepts numeric literals up to 128 bytes, with up to 40 coefficient digits after leading zeroes and an effective decimal exponent from −30 through 30. For example, `1.2e-29` has coefficient 12 and exponent −30. These defensive bounds apply to every number in the response. A missing total, a duplicate field in the envelope or its `data` object, or inconsistent currency or units gives `protocol_error`.
+
+For [OpenAI and Claude subscription grants](providers.md#subscription-api-grants), nokori has no supported way to retrieve a balance. It cannot tell whether you qualify, claimed the benefit or spent it.
+
 ## Vendor interfaces
 
 - The Copilot endpoint and Claude's usage endpoint are not documented by their vendors and may change.

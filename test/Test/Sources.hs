@@ -53,6 +53,7 @@ tests =
                 { seamsProcesses = Processes (\_ _ -> pure (Left ProgramNotFound)) (\_ _ _ -> pure (Left SpawnRefused))
                 , seamsFiles = fakeFiles s r
                 , seamsHttp = pure (Http (\_ -> pure (Left HttpNetwork)))
+                , seamsOpenRouterHttp = fail "unexpected OpenRouter request"
                 , seamsEnv = (`lookup` [("HOME", "/h")])
                 , seamsClock = pure at
                 , seamsDarwin = False

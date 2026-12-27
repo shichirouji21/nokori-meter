@@ -15,6 +15,12 @@ import Control.Monad (forM_, join)
 import Data.Bits ((.&.))
 import Data.List (isPrefixOf, sortOn)
 import Data.Maybe (isJust)
+import Data.Time (getCurrentTime)
+import Nokori.Cache (realCacheFiles)
+import Nokori.Coordinator (runJobs)
+import Nokori.Model (SourceOutcome (..), SourceRun (..))
+import Nokori.Provider.OpenRouter (openRouterJob)
+import Nokori.Seam.Http (Http (..), Response (..))
 import GHC.Clock (getMonotonicTime)
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, findExecutable, listDirectory, makeAbsolute)
 import System.Posix.Files (fileMode, getFileStatus, modificationTimeHiRes)
@@ -35,7 +41,7 @@ tests :: TestTree
 tests =
   testGroup
     "executable"
-    $ endToEndTests <> [ testCase "--version" $ expect Nothing ["--version"] (ExitSuccess, "nokori 1.0.1\n", "")
+    $ balanceTests <> endToEndTests <> [ testCase "--version" $ expect Nothing ["--version"] (ExitSuccess, "nokori 1.0.1\n", "")
     , testCase "no environment of these tests selects a Keychain item, as the started program sees it" $
         withSystemTempDirectory "nokori-stand-in" $ \dir -> do
           installStubs dir
@@ -63,7 +69,7 @@ tests =
     , testCase "+RTS is an argument, not a runtime option" $
         expect Nothing ["+RTS", "-s", "-RTS"] (ExitFailure 2, "", "nokori: unexpected argument at position 1\nTry 'nokori --help'.\n")
     , testCase "a non-ASCII argument under LC_ALL=C" $
-        expect Nothing ["--provider", "c\x00f6\&dex"] (ExitFailure 2, "", "nokori: unknown provider; expected codex, copilot or claude\nTry 'nokori --help'.\n")
+        expect Nothing ["--provider", "c\x00f6\&dex"] (ExitFailure 2, "", "nokori: unknown provider; expected codex, copilot, claude or openrouter\nTry 'nokori --help'.\n")
     , testCase "an invalid configuration exits 2, naming file, position and key" $
         expect (Just invalidConfig) []
           ( ExitFailure 2
@@ -479,3 +485,65 @@ endToEndTests =
   ]
   where
     fileMode' p = fromIntegral . (.&. 0o777) . fileMode <$> getFileStatus p :: IO Int
+
+balanceTests :: [TestTree]
+balanceTests =
+  [ testCase "balances: each grant alone is unavailable and starts nothing" $ withScene $ \scene -> do
+      writeConfig scene
+        "[providers.codex]\nfive_hour=false\nweekly=false\napi_credits=true\n[providers.claude]\nfive_hour=false\nweekly=false\nfable_weekly=false\nother_weekly=false\nspend=false\napi_credits=true\n"
+      forM_ [("codex", "openai_grant_unavailable"), ("claude", "claude_grant_unavailable")] $ \(provider, why) -> do
+        let args = ["--provider", provider]
+        runIn scene [] ("--statusline" : args) >>= (@?= (ExitFailure 1, T.pack provider <> " unavail\n", ""))
+        (code, out, err) <- runIn scene [] ("--json" : "--debug" : args)
+        code @?= ExitFailure 1
+        assertBool "typed absence and only local diagnostics" $
+          all (`T.isInfixOf` out) [why, "not_contactable", "\"state\": \"unavailable\"", T.pack provider <> ".api_credits"]
+            && why `T.isInfixOf` err
+      mapM (starts scene) ["codex", "gh", "claude"] >>= (@?= [0,0,0])
+      filesUnder (sceneCache scene) >>= (@?= [])
+  , testCase "balances: missing OpenRouter key leaves other providers usable" $ withScene $ \scene -> do
+      writeConfig scene "[providers.claude]\nenabled=false\n[providers.codex]\napi_credits=true\n[providers.openrouter]\nenabled=true\n"
+      runIn scene [] ["--provider=openrouter", "--statusline"] >>= (@?= (ExitFailure 1, "openrouter unavail\n", ""))
+      runIn scene [] ["--statusline"] >>= (@?= (ExitSuccess, "codex 5h:27% wk:59% api-grant:- | copilot premium:12% | openrouter unavail\n", ""))
+  , testCase "balances: warm signed account data, no-cache, rotation and child isolation" $ withScene $ \scene -> do
+      let name = "NOKORI_OPENROUTER_KEY"
+          key = "sk-or-v1-" <> BC.replicate 64 'b'
+          key2 = "sk-or-v1-" <> BC.replicate 64 'c'
+          admin = "sk-ant-admin01-CANARY"
+          cfg = "[providers.claude]\nenabled=false\n[providers.claude.billing]\nadmin_key_env=\"MY_ADMIN_KEY\"\n"
+          opts = "key_env=\"NOKORI_OPENROUTER_KEY\"\n"
+          envs k = [(name,BC.unpack k), ("MY_ADMIN_KEY",admin), ("MY_OTHER_VAR","control")]
+          cache = realCacheFiles (sceneCache scene </> "nokori-meter")
+          http = pure (Http (const (pure (Right (Response 200 "{\"data\":{\"total_credits\":7,\"total_usage\":7.000001}}")))))
+      -- Seed the normal on-disk entry via the provider with a fake transport.
+      -- Every actual invocation in this scene has a missing explicit trust file.
+      deadline <- (+5) <$> getMonotonicTime
+      [SourceRun _ (Answered _) _ _] <- runJobs getCurrentTime (Just cache) deadline [openRouterJob http getCurrentTime key]
+      writeConfig scene (cfg <> "[providers.openrouter]\nenabled=true\n" <> opts)
+      runIn scene (envs key) ["--statusline"] >>= (@?= (ExitSuccess, "codex 5h:27% wk:59% | copilot premium:12% | openrouter deficit:$0.00\n", ""))
+      let only = ["--provider","openrouter","--debug"]
+      (code,json,diagnostics) <- runIn scene (envs key) ("--json":only)
+      code @?= ExitSuccess
+      assertBool "exact cached amount" ("\"amount\": \"-0.000001\"" `T.isInfixOf` json && "cache=hit" `T.isInfixOf` diagnostics)
+      forM_ [(key,"--no-cache":only),(key2,only)] $ \(k,args) -> do
+        (failureCode,out,_) <- runIn scene (envs k) args
+        failureCode @?= ExitFailure 1
+        assertBool "miss fails closed" ("tls_trust_unavailable" `T.isInfixOf` out && not ("$" `T.isInfixOf` out))
+      writeConfig scene (cfg <> "[providers.openrouter]\nenabled=false\n" <> opts)
+      (code2,out,err) <- runIn scene (envs key) ["--no-cache","--debug","--provider","codex"]
+      code2 @?= ExitSuccess
+      logged <- BC.lines <$> BS.readFile (sceneDir scene </> "env.log")
+      length logged @?= 3
+      forM_ (map (map BC.unpack . BC.words) logged) $ \names ->
+        assertBool "both secrets removed" (name `notElem` names && "MY_ADMIN_KEY" `notElem` names && "MY_OTHER_VAR" `elem` names)
+      files <- filesUnder (sceneCache scene)
+      args <- BS.readFile (sceneDir scene </> "starts.log")
+      leaks [key,key2,BC.pack admin] (args : map snd files <> map TE.encodeUtf8 [json,diagnostics,out,err]) @?= []
+  , testCase "balances: disabled OpenRouter, alias rejected before contacting any source" $ withScene $ \scene -> do
+      writeConfig scene "[providers.openrouter]\nenabled=false\nkey_env=\"CODEX_HOME\"\n"
+      (code, out, err) <- runIn scene [] ["--provider", "codex"]
+      (code, out) @?= (ExitFailure 2, "")
+      assertBool "identifies setting" ("providers.openrouter.key_env" `T.isInfixOf` err)
+      starts scene "codex" >>= (@?= 0)
+      filesUnder (sceneCache scene) >>= (@?= [])
+  ]

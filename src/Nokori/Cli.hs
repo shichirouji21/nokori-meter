@@ -102,23 +102,23 @@ usageErrorText = \case
   UnknownOption (Just o) -> "unknown option " <> o
   UnknownOption Nothing -> "unknown option"
   UnexpectedArgument i -> "unexpected argument at position " <> T.pack (show i)
-  MissingProvider -> "--provider needs a value: codex, copilot or claude"
-  InvalidProvider (Just v) -> "unknown provider " <> v <> "; expected codex, copilot or claude"
-  InvalidProvider Nothing -> "unknown provider; expected codex, copilot or claude"
+  MissingProvider -> "--provider needs a value: codex, copilot, claude or openrouter"
+  InvalidProvider (Just v) -> "unknown provider " <> v <> "; expected codex, copilot, claude or openrouter"
+  InvalidProvider Nothing -> "unknown provider; expected codex, copilot, claude or openrouter"
 
 helpText :: Text
 helpText =
   T.unlines
     [ "Usage: nokori [OPTIONS]"
     , ""
-    , "Nokori Meter: remaining AI quota and personal spend for Codex,"
-    , "GitHub Copilot and Claude, read from the vendors' own logins."
+    , "Nokori Meter: AI quotas, personal spend and account credits for"
+    , "Codex, GitHub Copilot, Claude and OpenRouter."
     , ""
     , "Options:"
     , "  --json              JSON output (schema_version 2)"
     , "  --statusline        one self-describing line for status bars and scripts"
     , "  --compact           one line per provider (human output)"
-    , "  --provider NAME     only this provider: codex, copilot or claude"
+    , "  --provider NAME     only this provider: codex, copilot, claude or openrouter"
     , "  --no-cache          neither read nor write the cache"
     , "  --debug             per-provider status, reason codes, cache use and"
     , "                      timing on stderr"

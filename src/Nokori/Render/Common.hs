@@ -22,7 +22,7 @@ import Data.Time (UTCTime)
 import Data.Time.Zones (TZ)
 
 import Nokori.Model
-import Nokori.Money (Money (..), currencyCode, formatFixed, roundHalfEven, usd)
+import Nokori.Money (Money (..), balanceAmount, currencyCode, formatFixed, roundHalfEven, usd)
 import Nokori.Time (formatClock, humanizeDelta)
 
 -- | The given instant, the local zone and whether bars use Unicode blocks.
@@ -94,6 +94,9 @@ humanLabel m st = case st of
     ClaudeFableWeekly -> "weekly (Fable)"
     ClaudeOtherWeekly s -> "weekly (" <> s <> ")"
     ClaudeSpend -> "spend"
+    CodexApiCredits -> "OpenAI API grant"
+    ClaudeApiCredits -> "Claude API grant"
+    OpenRouterAvailableCredits -> "account credits"
 
 isFable :: MetricId -> Bool
 isFable = (== ClaudeFableWeekly)
@@ -115,6 +118,11 @@ statusLabel m st = case m of
   ClaudeWeekly -> "wk"
   ClaudeFableWeekly -> "fable"
   ClaudeOtherWeekly s -> avoid ["5h", "wk", "fable", "spend"] s
+  CodexApiCredits -> "api-grant"
+  ClaudeApiCredits -> "api-grant"
+  OpenRouterAvailableCredits -> case st of
+    Reported (ValueBalance b) | balanceAmount b < 0 -> "deficit"
+    _ -> "account"
   ClaudeSpend -> case st of
     Reported (ValueSpend sp) | spendScope sp == ScopeUnverified -> "spend?"
     _ -> "spend"
