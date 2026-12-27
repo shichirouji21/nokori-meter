@@ -8,12 +8,12 @@ What `nokori` does with your credentials, where it connects, and which certifica
 - Tokens and keys go only in the appropriate HTTP header for their provider. They are never on a command line, in output, in `--debug`, in an error or in the cache.
 - nokori removes both configured key variables from every child environment, even when the provider is off. Keep secrets in dedicated variables. Other programs you start can read them, and nokori cannot identify copies under other names.
 - For OpenRouter choose only Billing Read Only on the intended account. Broader management keys can change account settings or buy credits. See [OpenRouter](providers.md#openrouter).
-- A Console Admin key belongs to the organization and can reach write-capable APIs. nokori only ever sends GET with it, but the key in your environment is powerful: any other program you start can read it there.
+- A Console Admin key belongs to the organization. nokori sends only GET requests. Other programs can use the key to write to the organization’s account.
 - Vendor tools may rewrite their own stored login when asked for status or quota; that is their behavior, not nokori's.
 
 ## Output
 
-No text of a vendor's answer or error reaches the output: failures are shown as reason codes with nokori's own messages, and labels from a vendor appear only when they are short plain tokens.
+nokori reports failures using its own messages and reason codes. It never prints raw responses or vendor errors. Provider labels must pass a short, restricted text format.
 
 ## Network
 

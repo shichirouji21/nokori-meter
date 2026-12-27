@@ -8,7 +8,7 @@ from unittest import mock
 
 import publish
 import published
-from common import write_text
+from common import sha256_file, write_text
 from publisher import Case, TAG, git
 
 AGREED = ("--decision", "the owner, today, these scripts")
@@ -98,6 +98,7 @@ class Tooling(Case):
         self.up_to("verify")
         self.w.finish_verify("passed")
         self.do("wait")
+        kept = sha256_file(os.path.join(self.w.record, self.w.held("kept"), "bundle", "SHA256SUMS"))
         former, new = self.w.held("run"), self.later()
         self.do("tooling", "--commit", new, *AGREED)
         self.assertEqual((self.w.held("run"), self.w.held("runs before")[-1], self.w.held("tooling before")), (None, former, [self.w.commit]))
@@ -108,6 +109,7 @@ class Tooling(Case):
         self.refuses("verdict", says="'run' was not done")
         self.do("verify")
         run = self.w.held("run")
+        self.assertEqual(run["inputs"]["expected_manifest_sha256"], kept)
         self.assertEqual((run["started on"], run["inputs"]["expected_tooling_sha"], run["inputs"]["expected_source_sha"]), ({"ref": TAG, "sha": self.w.commit}, new, self.w.commit))
         self.w.finish_verify("passed")
         self.do("wait")

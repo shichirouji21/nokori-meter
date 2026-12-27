@@ -1,5 +1,5 @@
 {
-  description = "Nokori Meter: remaining AI quota and personal spend for Codex, GitHub Copilot and Claude";
+  description = "Nokori Meter: AI quotas, spend and account credits";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -19,7 +19,7 @@
         apps.default = {
           type = "app";
           program = "${nokori.package}/bin/nokori";
-          meta.description = "Show remaining AI quota and personal spend";
+          meta.description = "Show AI quotas, spend and account credits";
         };
 
         devShells.default = pkgs.mkShell {

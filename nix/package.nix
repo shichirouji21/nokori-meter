@@ -49,7 +49,7 @@ let
       remove-references-to -t ${hp.tzdata} -t ${hp.tzdata.data} "$out/bin/nokori"
       wrapProgram "$out/bin/nokori" --set-default NOKORI_CA_BUNDLE "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
     '';
-    description = "Remaining AI quota and personal spend for Codex, GitHub Copilot and Claude";
+    description = "AI usage windows, quotas, personal spend and account credits";
     homepage = "https://github.com/shichirouji21/nokori-meter";
     license = lib.licenses.mit;
     mainProgram = "nokori";

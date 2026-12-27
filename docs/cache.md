@@ -1,16 +1,16 @@
 # Cache and freshness
 
-How long a result is kept, which login it belongs to, and how long a run can take.
+The cache keeps results separate by source and account.
 
 ## The cache
 
-Results are cached under `$XDG_CACHE_HOME/nokori-meter/` (otherwise `~/.cache/nokori-meter/`). The directory is created with mode 0700; each entry is written as a new 0600 file and renamed into place.
+Results are cached under `$XDG_CACHE_HOME/nokori-meter/` (otherwise `~/.cache/nokori-meter/`). nokori creates the directory with mode 0700, writes each entry to a new 0600 file and renames it into place.
 
-An entry is used only while it is fresh: 45 seconds for OpenRouter and the login-based sources, 15 minutes for admin billing. A run served entirely from the cache sends no request and starts no vendor tool.
+OpenRouter and login-based results stay fresh for 45 seconds. Admin billing results stay fresh for 15 minutes. A run served entirely from the cache sends no request and starts no vendor tool.
 
 ## When nothing is kept
 
-In these cases every run asks the vendor again, however often you run it:
+These conditions prevent reuse, so a source that can be contacted gets a fresh request on every run.
 
 - The last answer was a failure. The exception is a rate-limited source (HTTP 429), which is not asked again within its period.
 - Codex: `OPENAI_API_KEY` or `CODEX_API_KEY` is set, or there is no stored login file.
@@ -22,7 +22,7 @@ If you poll often in one of these cases, choose a longer interval.
 
 ## Whose result it is
 
-An entry is used only for the login that produced it:
+To reuse a result, nokori checks the identity of the source that produced it.
 
 - **Claude:** the account, organization and plan, the mode, the environment variables that change the login, and the state of the stored credential.
 - **Codex and gh:** their stored login file.
@@ -41,4 +41,4 @@ Console cost is delayed data: it is labelled with the export's refresh time, usu
 
 ## The deadline
 
-The whole run has a deadline of 20 seconds. A source that has not answered by then is cut, and every program nokori started is stopped and reaped within about two seconds more. Resolving a host name cannot be interrupted; only this deadline bounds it.
+The whole run has a 20-second deadline. A source that misses it times out. Its late answer cannot update the cache. Stopping and reaping child programs takes up to about two more seconds. Only the overall deadline bounds how long nokori waits for host name resolution, which it cannot interrupt.

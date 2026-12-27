@@ -1,6 +1,6 @@
 # Configuration
 
-The optional configuration file: where it is, what it can switch, and how billing is set up.
+Use the optional configuration file to choose providers, metrics and billing sources.
 
 The file is `$XDG_CONFIG_HOME/nokori-meter/config.toml` when `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/nokori-meter/config.toml`. Without it, the Codex, Copilot and Claude metrics from 1.0.1 are on and Claude's `mode` is `auto`. The two API grants and OpenRouter are off.
 
@@ -40,13 +40,13 @@ key_env = "NOKORI_OPENROUTER_KEY"
 
 ## Providers and metrics
 
-A disabled provider is not contacted at all: no process, no file read, no request. A disabled metric is left out of every format.
+For a disabled provider, nokori starts no process, reads no login file and sends no request. A disabled metric disappears from every format.
 
 ### API grants and account credits
 
 Each `api_credits` switch is independent and defaults to `false`. Set it to `true` for guidance on checking the linked organization's grant. Both grants show as `unavailable`. Neither option starts a program, reads credentials or makes a request. See [providers](providers.md#subscription-api-grants).
 
-To read [OpenRouter account credits](providers.md#openrouter), set `providers.openrouter.enabled = true`. The only metric, `available_credits`, defaults to `true`. Disable the provider to turn it off.
+To read [OpenRouter account credits](providers.md#openrouter), set `providers.openrouter.enabled = true`. Its only metric, `available_credits`, defaults to `true`. To stop checking the balance, disable the provider.
 
 Set `key_env` to the **name** of a dedicated variable holding the key. Use `NOKORI_OPENROUTER_` followed by one or more ASCII letters, digits or underscores, at most 128 characters in total. The name must differ from Claude's `billing.admin_key_env` even if either provider is off. Missing settings or an empty variable make only this source unavailable. Keep the key itself out of the file and command arguments.
 
@@ -68,4 +68,4 @@ Set `key_env` to the **name** of a dedicated variable holding the key. Use `NOKO
 
 ## Errors
 
-Unknown tables and keys, wrong types and invalid values are errors with the file, the position and the key. `--provider` naming a disabled provider, nothing enabled, or a provider with every metric off are errors too. They exit with status 2, and nothing is contacted.
+nokori reports unknown tables and keys, wrong types and invalid values with the file, key and position when known. It also rejects a disabled provider named by `--provider`, a configuration with no providers enabled, or an enabled provider with every metric off. In each case it exits with status 2 before contacting any provider.

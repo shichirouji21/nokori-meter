@@ -32,6 +32,7 @@ import Nokori.Seam.Http
 import Nokori.Seam.Process (Processes (..), Failure (..))
 import Nokori.Select (assembleReport, exitCodeFor)
 import Nokori.Sources
+import Nokori.Version (versionText)
 import Nokori.Wiring (httpClients)
 import Test.Http (loopback, respond, withRecordingServer)
 import Test.Support (at, renderEnv, answeredFrom, window, snapshot, sourceRun, sessionSpend)
@@ -242,6 +243,7 @@ tests = testGroup "OpenRouter integration"
               assertBool "origins" ("GET /v1/organizations/spend_limits/effective?" `BS.isPrefixOf` ar
                 && "GET /api/v1/credits HTTP" `BS.isPrefixOf` rr && keyA `BS.isInfixOf` rr && "sk-ant-api01-CANARY" `BS.isInfixOf` ar
                 && not (keyA `BS.isInfixOf` ar || "sk-ant-" `BS.isInfixOf` rr))
+              assertBool "OpenRouter User-Agent" (("user-agent: nokori-meter/" <> TE.encodeUtf8 versionText <> "\r\n") `BS.isInfixOf` rr)
               names <- listDirectory dir
               length names @?= 2
               files <- mapM (BS.readFile . (dir </>)) names

@@ -66,7 +66,7 @@ JOBS = {"build-and-attach": ["preflight", "draft", "collect", "attach"] + ["buil
 # these files does not reach a tag that is there. A test compares the list with what decide.py imports.
 TAGGED = (github.WORKFLOW,) + tuple(".github/scripts/release/%s.py" % n for n in ("common", "decide", "documented", "github"))
 # The revision of the shared guidelines that this procedure follows. It goes into each record.
-GUIDELINES = {"repository": "shichirouji21/agent-workspace", "commit": "c312aa25303e7e23ce51af5ad71133596b8d04f3",
+GUIDELINES = {"repository": "shichirouji21/agent-workspace", "commit": "da19a68008c195a467c1102693582863cbfdd58f",
               "paths": ["guidelines/release-assets-guidelines.md", "guidelines/readme-and-docs.md", "guidelines/release-publication-guidelines.md"]}
 
 

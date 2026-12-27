@@ -1,25 +1,27 @@
 # Releasing
 
-How an authorized maintainer turns an accepted commit into a published release with its three archives, checks it, and recovers when a step fails.
+An authorized maintainer uses this procedure to publish the three archives from an accepted commit, verify the downloads and recover from failures.
 
-The procedure follows the shared guidelines of [agent-workspace](https://github.com/shichirouji21/agent-workspace) at the commit `c312aa25303e7e23ce51af5ad71133596b8d04f3`: `guidelines/release-assets-guidelines.md`, `guidelines/readme-and-docs.md` and `guidelines/release-publication-guidelines.md`. `publish.py` writes that revision into each record.
+The procedure follows the shared guidelines of [agent-workspace](https://github.com/shichirouji21/agent-workspace) at the commit `da19a68008c195a467c1102693582863cbfdd58f`: `guidelines/release-assets-guidelines.md`, `guidelines/readme-and-docs.md` and `guidelines/release-publication-guidelines.md`. `publish.py` writes that revision into each record.
 
 You need Python 3.9 or later, `git` with your name and address configured, and [`gh`](https://cli.github.com/) signed in to github.com as someone who may write to the repository. [The packaging notes](../.github/scripts/release/README.md) explain how the archives are built and what the checks show.
 
-`publish.py` does the steps below, one for each command, and keeps a record of them. A command has worked only when its exit status is 0.
+`publish.py` records each step. Check the exit status of every command. Only 0 indicates success.
 
-Before each write it checks that the clone, the record and GitHub are still what was accepted, and it checks again afterwards. It sends each write once, to `https://api.github.com` and the repository of the record; the remotes of the clone and the settings of `gh` do not change that. GitHub cannot do several of these steps as one. Somebody else's change between a check and a write is therefore possible, and the check afterwards can only report it.
+Before and after each write, the script checks the clone, the record and GitHub against the accepted state. It sends each write once to `https://api.github.com` for the recorded repository, regardless of the clone’s remotes or `gh` settings. Someone else can still change the repository between a check and a write. The check afterwards can only report that change.
 
 Rules for the whole procedure:
 
 - Every step that writes (`tag`, `draft`, `build`, `rerun`, `publish`, `verify`) needs its own authorization by the owner of the repository. Say with `--authorization` who gave it, when and for what, in place of `WHO, WHEN, WHAT` below; this goes into the record. A green run or a merged pull request is not an authorization.
 - One person releases, with one record. Nobody else changes `main` from step 1 to the end of step 6. After that `main` may move, but it has to keep `.github/workflows/release-binaries.yml` while a check of step 7 is still to come: GitHub starts a workflow only while its file is on the default branch. Nobody else changes the tag or the release, or starts the release workflow, until the procedure is finished.
-- Nothing is ever moved, overwritten, forced or deleted: no tag, no release, no file of a release.
+- Never move, overwrite, force or delete a tag, release or release file.
 - The tag is public from step 2 on. The release and its files are public from step 6 on, and final.
+
+These commands target v1.1.0. Check the [releases page](https://github.com/shichirouji21/nokori-meter/releases) for published versions. If the release is abandoned, correct the badge and install examples on `main` through review. Leave existing tags and assets untouched.
 
 ## Prepare the release
 
-This is done in the pull request, before the procedure starts:
+Complete these checks in the pull request before starting step 1.
 
 - `nokori-meter.cabal` has the new version. `CHANGELOG.md` begins with an empty `## Unreleased` and then the section `## X.Y.Z`, which becomes the release notes. The badge in `README.md`, the commands in [installation](installation.md) and the versions that the tests expect follow. This checks them:
 
@@ -48,7 +50,7 @@ Fill in the accepted commit, all 40 digits, and the number of its pull request:
 ```bash
 COMMIT=ACCEPTED_COMMIT
 PR=PULL_REQUEST_NUMBER
-RECORD=$HOME/nokori-meter-release-v1.0.1
+RECORD=$HOME/nokori-meter-release-v1.1.0
 ```
 
 Work in a fresh clone. The record is a directory outside of it. Run this where `approved.json` is:
@@ -59,7 +61,7 @@ git clone https://github.com/shichirouji21/nokori-meter.git nokori-meter-release
 ```
 
 ```bash
-python3 .github/scripts/release/publish.py begin --record "$RECORD" --repo shichirouji21/nokori-meter --tag v1.0.1 \
+python3 .github/scripts/release/publish.py begin --record "$RECORD" --repo shichirouji21/nokori-meter --tag v1.1.0 \
   --commit "$COMMIT" --pr "$PR" --approved ../approved.json
 ```
 
@@ -106,7 +108,9 @@ python3 .github/scripts/release/publish.py inspect --record "$RECORD"
 
 This downloads the files of the draft and compares them with the kept ones. Then it compares the programs inside the archives with `approved.json`.
 
-A program that is `UNKNOWN` is not known to be bad: the same commit can give another program when a build machine changed. But nobody has assessed it. Stop, leave the draft as it is, and give the comparison to the owner.
+If a program is `UNKNOWN`, stop, leave the draft untouched and send the comparison to the owner. A change to the build machine can produce different bytes from the same commit. The new program needs assessment.
+
+Compare the launcher, program and certificate hashes together for each target with one tested collection in the handoff. The script checks individual files. Stop if that combination has never been tested, even if each file is familiar on its own.
 
 Show the owner the notes, the four files, the jobs, the comparison and the known [limits](limits.md), unless the publication was already authorized with them.
 
@@ -116,7 +120,7 @@ Show the owner the notes, the four files, the jobs, the comparison and the known
 python3 .github/scripts/release/publish.py publish --latest --record "$RECORD" --authorization "WHO, WHEN, WHAT"
 ```
 
-This inspects the draft once more and publishes it by its number, without changing anything else in it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`. The command without a version never installs such a release, so step 7 ends with `SUPERSEDED` for it.
+This inspects the draft once more and publishes it by its number, without changing anything else in it. Then it compares the public files, the notes and the latest release. `--latest` is for the newest stable version. For a correction of an older one use `--not-latest`. If the unpinned command selects a newer release, step 7 records `SUPERSEDED` for this one.
 
 If the scripts were corrected in a file that a verification runs from the tag, `publish` refuses until the owner has [decided about that](#when-the-scripts-were-corrected).
 
@@ -156,13 +160,13 @@ When the platforms differ, the first of these counts that one of them has: faile
 ## 8. Finish
 
 - While the verdict is `INCOMPLETE`, the release is published and its verification is not complete. After the printed time, do step 7 again, with a new authorization, from a clone at the commit that `status` shows as `tooling`. Do not lift the client's age limit for this; `publish.py` and the workflow refuse to do that for this repository.
-- A release that comes before that check makes its answer `superseded / not applicable`. The other two ways are checked all the same.
+- If the unpinned command selects a newer release, record `superseded / not applicable` with the observed version, date and reason. Verify the manual and pinned installs of this release either way.
 - Report separately: implemented, integrated, tagged, published, verified. Name the runs and attempts, the checksums, the verdict of each platform, and what is still pending with its time and owner.
 - Remove the clone. Keep the record.
 
 ## When a step fails
 
-First find out what is there. A command that ended with an error or without an answer may still have done its work.
+Check the remote state first. A write may have succeeded even if the command failed or received no response.
 
 ### Take stock
 
@@ -175,7 +179,7 @@ python3 .github/scripts/release/publish.py status --record "$RECORD"
 When there is no record yet, name the repository and the tag instead:
 
 ```bash
-python3 .github/scripts/release/publish.py status --repo shichirouji21/nokori-meter --tag v1.0.1
+python3 .github/scripts/release/publish.py status --repo shichirouji21/nokori-meter --tag v1.1.0
 ```
 
 `check --record "$RECORD"` makes the comparison that comes before each write, and nothing else. It names the first thing that is not as it was accepted. After the publication it compares the clone, the record, the tag and the release with its notes and files. It asks neither where `main` is nor which release is the latest.
@@ -200,7 +204,7 @@ python3 .github/scripts/release/publish.py abandon --record "$RECORD" --decision
 
 The record keeps what was given up, the decision and what GitHub showed. It does not repeat the write: that is a new step with its own authorization. From then on, the comparison before each write also looks for the abandoned one. If that has come after all, `publish.py` goes no further with this record. Stop and ask the owner.
 
-One abandoned write is not looked for: the tag object, the first of the two writes of `tag`. Until a tag names it, it does not appear among the tags of the repository, and it changes nothing if it arrives late. The tag itself, `refs/tags/v1.0.1`, is looked for before each write.
+One abandoned write is not looked for: the tag object, the first of the two writes of `tag`. Until a tag names it, it does not appear among the tags of the repository, and it changes nothing if it arrives late. The tag itself, `refs/tags/v1.1.0`, is looked for before each write.
 
 When GitHub answers that it refuses a write (a status from 400 to 499, except 408), nothing was written and nothing stays open. Remove the cause and do the step again, if the authorization covers that.
 
@@ -298,10 +302,10 @@ If they are not, this version cannot be verified after its publication as descri
 
 ## Rehearse
 
-The procedure is tried in a scratch repository before it is used, at the commit that is to be released. The owner of the account authorizes the repository by name. These are the only differences:
+Rehearse the full procedure at the release commit in a scratch repository. Obtain authorization for the named repository and each write. Only the following steps differ.
 
 - Step 1 clones the scratch repository, names it with `--repo`, and says `--rehearsal` instead of `--pr`. The commit is pushed directly to the scratch repository's `main`. The names of the archives and the tag stay.
 - The commands of the README and the installation guide are run with the scratch repository instead of the real one; the record shows them as they ran.
-- In step 7, `verify --waive-age` allows mise's age limit to be lifted for the command without a version. The command runs as written first. If mise holds the release back, by a refusal or by installing an older one, the command runs once more without the limit. The result then says `passed, not as written`, and the verdict stays `INCOMPLETE`. Otherwise nothing is lifted.
+- Keep mise’s age limit in step 7. Only a separate, explicit rehearsal authorization allows `verify --waive-age` for the command without a version. With that option the command runs as written first. If mise refuses the release or installs an older one, the command runs once more without the limit. The result then says `passed, not as written`, and the verdict stays `INCOMPLETE`. Otherwise nothing is lifted.
 
 A rehearsal shows that the steps work. It does not show the integration of the real repository, its addresses, or that a later build gives the same programs.

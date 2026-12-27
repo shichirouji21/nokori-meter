@@ -1,9 +1,8 @@
 # Nokori Meter output contract
 
-This document is the interface of `nokori`'s output: the four formats, the
-`--debug` lines, the exit status and the codes that appear in them. Every
-example below is produced by the test suite from fixed inputs and compared
-byte for byte, so the examples are exactly what `nokori` prints.
+This contract covers the four `nokori` formats, `--debug` lines, exit status
+and reason codes. The test suite renders fixed inputs with `nokori`
+and compares every example byte for byte.
 
 The examples were rendered at 2026-12-17 12:00:00 UTC with the local time
 zone set to UTC.
@@ -35,7 +34,7 @@ zone set to UTC.
 | --- | --- |
 | `not_applicable` | Positively known not to exist for this login (for example, no five-hour limit on a verified Ultra login). |
 | `unknown` | The source answered but did not report this metric. |
-| `unavailable` | The source failed or is not configured; the reason code says why. |
+| `unavailable` | The source failed, lacks configuration or has no supported read. The reason code identifies the cause. |
 
 - Metric ids:
 
@@ -90,10 +89,11 @@ zone set to UTC.
 
 ## Human output (default)
 
-One section per provider: a row per metric with a bar, the used percentage
-and the reset time, then the plan and other provider facts. Unlimited quotas
-are listed only in JSON. Fable's weekly
-window is a limit inside the weekly allowance, never an amount on top of it.
+Each provider gets a section. Usage windows show a bar, the percentage
+used and the reset time. Account credits show the balance and how long
+ago it was retrieved. The plan and other provider details follow the
+metrics. Unlimited quotas appear only in JSON. Fable's weekly window
+counts toward the weekly allowance.
 Spend shows the amount, the provider's limit or the informational budget,
 the billing period, the source, how old the data is, and the scope caveat
 when the personal scope is not verified.
@@ -506,8 +506,9 @@ A failed provider:
 
 ## API grants and account credits
 
-A grant switch alone gives a failed provider cell and exit 1. In this example
-Codex also reports its weekly window and usage credits, so its cell includes
+If the only selected metric is a grant, the provider cell shows failure
+and the command exits 1. Here Codex also reports its weekly window and
+usage credits, so its cell includes
 `api-grant:-` and the run exits 0. No window slug can contain the hyphen
 in `api-grant`. Claude has only its grant selected. Neither grant is read.
 See [how to check both grants](providers.md#subscription-api-grants).
@@ -545,7 +546,7 @@ openrouter account credits -$0.00 (rounded, less than one cent), retrieved 12s a
 codex wk:30% api-grant:- | claude unavail | openrouter deficit:$0.00
 ```
 
-With only OpenRouter selected the same cached balance appears in JSON.
+With only OpenRouter selected, JSON shows the same cached balance in full precision.
 
 <!-- example: json-balance -->
 ```json

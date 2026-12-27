@@ -1,12 +1,12 @@
 cabal-version:      3.0
 name:               nokori-meter
-version:            1.0.1
-synopsis:           Remaining AI quota and personal spend for Codex, GitHub Copilot and Claude
+version:            1.1.0
+synopsis:           AI usage windows, quotas, personal spend and account credits
 description:
   Nokori Meter (executable @nokori@) reports the usage windows, quotas and
-  personal spend of OpenAI Codex, GitHub Copilot and Claude, using the
-  logins of the vendors' own tools. It only reads: it never sends a prompt,
-  starts a conversation or changes remote state.
+  personal spend of OpenAI Codex, GitHub Copilot and Claude, plus
+  OpenRouter account credits. It never sends a prompt, starts a
+  conversation or changes remote state.
 homepage:           https://github.com/shichirouji21/nokori-meter
 license:            MIT
 license-file:       LICENSE

@@ -1,6 +1,6 @@
 # Limits
 
-What `nokori` cannot do, what was never tried with a real account, and what may change without notice.
+This page describes the limits of `nokori` and which results we could check with real accounts.
 
 ## Never seen with a real account
 
@@ -11,11 +11,11 @@ What `nokori` cannot do, what was never tried with a real account, and what may 
 
 ## API credit balances
 
-The [OpenRouter read](providers.md#openrouter) was tested with synthetic data and local servers. We made no live OpenRouter requests. The time shown is when nokori retrieved the answer. OpenRouter gives no timestamp here for the latest transaction.
+We tested the [OpenRouter read](providers.md#openrouter) with synthetic data and local servers only. The time shown is when nokori retrieved the answer. OpenRouter gives no timestamp here for the latest transaction.
 
 Both account totals must be nonnegative JSON numbers. nokori accepts numeric literals up to 128 bytes, with up to 40 coefficient digits after leading zeroes and an effective decimal exponent from −30 through 30. For example, `1.2e-29` has coefficient 12 and exponent −30. These defensive bounds apply to every number in the response. A missing total, a duplicate field in the envelope or its `data` object, or inconsistent currency or units gives `protocol_error`.
 
-For [OpenAI and Claude subscription grants](providers.md#subscription-api-grants), nokori has no supported way to retrieve a balance. It cannot tell whether you qualify, claimed the benefit or spent it.
+For [OpenAI and Claude subscription grants](providers.md#subscription-api-grants), nokori has no supported way to retrieve a balance. It cannot tell whether you qualify, whether you claimed the grant or how much you spent.
 
 ## Vendor interfaces
 
@@ -31,6 +31,6 @@ For [OpenAI and Claude subscription grants](providers.md#subscription-api-grants
 
 ## Processes
 
-When nokori itself is killed, it cannot stop the programs it started; a program that leaves its process group is not stopped either.
+If nokori itself is killed, it cannot stop the programs it started. It also cannot stop a program that leaves its process group.
 
 For how old a value can be, and how soon a changed login shows, see [cache and freshness](cache.md).

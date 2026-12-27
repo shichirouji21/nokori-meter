@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 1.1.0
+
+### Added
+
+- OpenRouter account credits in USD, opt-in through `providers.openrouter`.
+  Use an account-level management key with Billing Read Only access.
+  The balance can be negative. JSON schema 2 preserves the exact amount.
+- Separate `api_credits` switches for Codex and Claude. They show where
+  to check the linked organization's subscription grant. The remaining
+  amounts are unavailable through the supported interfaces we found.
+  Neither switch reads credentials or contacts a provider on its own.
+
+### Fixed
+
+- A source that finished after the deadline could still supply a result
+  and update the cache while nokori collected earlier jobs. Late results
+  now time out and leave the cache alone.
+
 ## 1.0.1
 
 The program itself did not change. This version corrects the licence notices

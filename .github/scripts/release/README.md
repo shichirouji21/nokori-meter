@@ -116,14 +116,14 @@ After a publication `published.py` installs by the documented commands. It compa
 
 ## Building one locally
 
-On a Mac, for its own architecture; on Linux with Docker. The checkout has to be clean:
+Use a clean checkout on an Apple silicon Mac or a Linux host with Docker for its own architecture. On macOS, install the Xcode command line tools. The scripts use the system compiler, SDK, make, tar, codesign and sandbox-exec. Use Python 3.9 or later and Git. Allow network access for the pinned downloads and use a fresh output directory. Only one Mac build can use `/private/tmp/nokori-meter-build` at a time. Check that the path is free before starting.
 
 ```bash
 SHA=$(git rev-parse HEAD)
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/nokori-package.XXXXXX")
-python3 .github/scripts/release/package.py --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.1 --state candidate \
+python3 .github/scripts/release/package.py --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.1.0 --state candidate \
   --downloads "$OUT/downloads" --build "$OUT/build" --dist "$OUT/dist"
-python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.1 --state candidate \
+python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.1.0 --state candidate \
   --build "$OUT/build" --downloads "$OUT/downloads" --evidence "$OUT/evidence" --run '{"repository": "local", "run": 1, "attempt": 1, "mode": "build"}'
 ```
 

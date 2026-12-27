@@ -1,8 +1,8 @@
 # Providers
 
-What `nokori` asks each vendor for, and what you have to install and sign in to first.
+Each provider you enable in `nokori` has its own login or key requirements.
 
-The vendors' clients are yours: `nokori` does not bundle, install, sign in or update them. It starts them from your `PATH`. This page names every request and message that it sends.
+Install the vendor clients you need and sign in yourself. `nokori` starts them from your `PATH`. It never bundles, installs or updates them.
 
 ## Codex
 
@@ -32,7 +32,7 @@ For an organization's own spend data, per person:
 
 Every request carries `billing.user_id` as its filter, and every row of the answer must belong to that user, or the result fails as `attribution_mismatch`. Organization totals are never shown as personal spend.
 
-A Console Admin key belongs to the organization and can reach write-capable APIs: nokori only ever sends GET, but the key in your environment is powerful.
+A Console Admin key belongs to the organization. nokori sends only GET requests, but other programs can use the same key to make changes.
 
 The keys and settings are in the [configuration](configuration.md#billing). What was and was not seen with real accounts is in [limits](limits.md).
 
@@ -43,7 +43,7 @@ The optional `api_credits` settings show where to check each grant. As of 2026-1
 - **OpenAI** — In the API organization linked to ChatGPT, open **Billing → Credit grants**. [Eligible Pro and Business subscriptions](https://developers.openai.com/api/docs/guides/chatgpt-api-credits) must first claim the benefit. Business seats share a pool. Initial grants can be prorated and annual prepaid workspaces receive a year's allocation at once. Codex usage credits are separate.
 - **Claude** — In the linked Claude Console organization, open **Billing → Promotional credits**. [Max, Ultra and Team plans](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) require activation. Covered use across the organization draws from one balance. Team seats share it. Annual plans also receive credits monthly. [Cost analytics](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api) reports costs before credits.
 
-Unused grants expire. Purchased funds or other promotions may remain after the subscription grant runs out. An account total cannot tell you how much of that grant is left.
+Unused grants expire. Purchased funds or other promotions may remain after the subscription grant runs out. An account total alone cannot identify the remainder of that grant.
 
 ## OpenRouter
 

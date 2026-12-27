@@ -1,6 +1,6 @@
 # Usage
 
-What `nokori` reports, its options, its exit status, and how to use it in a status bar or script.
+Run `nokori` in a terminal, a status bar or a script.
 
 ## What it reports
 
@@ -59,4 +59,4 @@ For example, a Waybar custom module:
 }
 ```
 
-A bar may start programs with a shorter `PATH` than your shell has. `nokori` finds `codex`, `gh` and `claude` on the `PATH` it is started with.
+A status bar may inherit a different `PATH` from your shell. If `nokori` can’t find `codex`, `gh` or `claude`, check the bar’s `PATH`.

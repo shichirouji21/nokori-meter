@@ -1,6 +1,6 @@
 # Maintainer guide
 
-How the program is structured, tested and packaged, for people who change it.
+Use the pinned development shell to build and test changes before packaging them.
 
 ## Development
 
@@ -12,11 +12,11 @@ nix flake check -L
 
 The development shell provides GHC and cabal-install from the flake's pinned nixpkgs; the Haskell dependencies come from the same package set, so the build needs no package index (`--offline`).
 
-`nix flake check` builds the package, which runs the whole test suite, and then runs the executable-level tests once more against the installed program. Checking an unchanged commit a second time runs nothing. `nix log` shows the log of the first time.
+`nix flake check` builds the package, which runs the whole test suite, and then runs the executable-level tests once more against the installed program. If Nix reuses a store result, the tests don’t run again. Check the original build using `nix log`.
 
 ## Structure
 
-The source is split into pure modules (configuration, selection, money, time, normalization of each vendor's answer, rendering) and three seams that touch the outside: processes, HTTP and files. A test reads the source and fails when another module reaches a process or the network, or when any HTTP method but GET is named.
+Pure modules handle configuration, source selection, money, time, response parsing and rendering. The coordinator runs the selected jobs and caches results by source and identity. The three I/O interfaces cover processes, HTTP and files. Claude and OpenRouter use separate HTTP clients with fixed destinations. A test reads the source and fails when another module reaches a process or the network, or when any HTTP method but GET is named.
 
 The version is declared in `nokori-meter.cabal` and nowhere else in the code. The JSON format has a version of its own, `schema_version`.
 
