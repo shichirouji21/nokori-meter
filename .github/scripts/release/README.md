@@ -91,7 +91,7 @@ The receipt of an archive has its checksum, those of the programs inside, the co
 
 After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything.
 
-`selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker and mise where they use them. It runs first in every run.
+`selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker and mise where they use them. Each workflow run starts with these tests. On macOS, use `umask 022` in a [subshell](../../../docs/releasing.md#local-file-permissions) for the tests and for `begin` and `tooling`, which run them too. Keep the working and record directories private.
 
 ## Files
 

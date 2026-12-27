@@ -19,6 +19,21 @@ Rules for the whole procedure:
 
 These commands target v1.1.0. Check the [releases page](https://github.com/shichirouji21/nokori-meter/releases) for published versions. If the release is abandoned, correct the badge and install examples on `main` through review. Leave existing tags and assets untouched.
 
+## Local file permissions
+
+Keep the working directory and the release record private (mode `0700`). Choose an unused path inside a private directory and let `begin` create the record.
+
+On macOS 26.5.1, the release script tests failed with `umask 077`. The test notices had mode `0600` instead of `0644`, and the test executables unpacked as `0700` instead of `0755`. The same checks passed with `umask 022`.
+
+During publication and rehearsal, both `begin` and `tooling` run `selftest.py`. Keep the parentheses around those commands so the mask changes only in the subshell. To run the tests directly, use the same pattern.
+
+```bash
+(
+  umask 022 &&
+  python3 -B .github/scripts/release/selftest.py
+)
+```
+
 ## Prepare the release
 
 Complete these checks in the pull request before starting step 1.
@@ -61,8 +76,11 @@ git clone https://github.com/shichirouji21/nokori-meter.git nokori-meter-release
 ```
 
 ```bash
-python3 .github/scripts/release/publish.py begin --record "$RECORD" --repo shichirouji21/nokori-meter --tag v1.1.0 \
-  --commit "$COMMIT" --pr "$PR" --approved ../approved.json
+(
+  umask 022 &&
+  python3 .github/scripts/release/publish.py begin --record "$RECORD" --repo shichirouji21/nokori-meter --tag v1.1.0 \
+    --commit "$COMMIT" --pr "$PR" --approved ../approved.json
+)
 ```
 
 This tests the scripts, checks the versions and documented commands of the commit, and makes the record. It refuses when:
@@ -282,7 +300,10 @@ In a clean clone at that commit:
 
 ```bash
 CORRECTED=COMMIT_WITH_THE_CORRECTED_SCRIPTS
-python3 .github/scripts/release/publish.py tooling --record "$RECORD" --commit "$CORRECTED" --decision "WHO, WHEN, WHAT"
+(
+  umask 022 &&
+  python3 .github/scripts/release/publish.py tooling --record "$RECORD" --commit "$CORRECTED" --decision "WHO, WHEN, WHAT"
+)
 ```
 
 The released source and the tag stay. A former run no longer counts; the next one is a new run with its own authorization.
