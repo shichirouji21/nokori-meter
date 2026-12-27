@@ -159,6 +159,7 @@ data Reason
   | ReasonBillingKeyUnset !Text
   | ReasonBillingKindUndecidable
   | ReasonSpendLimitsNotSupported
+  | ReasonAdminKeyInvalid
   | ReasonAdminKeyRejected
   | ReasonNoSource
   | ReasonOpenAIGrantUnavailable
@@ -194,6 +195,7 @@ reasonCode = \case
   ReasonBillingKeyUnset _ -> "billing_key_unset"
   ReasonBillingKindUndecidable -> "billing_kind_undecidable"
   ReasonSpendLimitsNotSupported -> "spend_limits_not_supported"
+  ReasonAdminKeyInvalid -> "admin_key_invalid"
   ReasonAdminKeyRejected -> "admin_key_rejected"
   ReasonNoSource -> "no_source"
   ReasonOpenAIGrantUnavailable -> "openai_grant_unavailable"
@@ -228,6 +230,8 @@ reasonMessage = \case
   ReasonBillingKeyUnset var -> "environment variable " <> var <> " is not set"
   ReasonBillingKindUndecidable ->
     "cannot tell an Enterprise key from a Console key; set providers.claude.mode"
+  ReasonAdminKeyInvalid ->
+    "nokori cannot use this Claude admin key. Check the value in the configured environment variable"
   ReasonAdminKeyRejected ->
     "Anthropic rejected the admin key, or it lacks the read scope (read:spend_limits for Enterprise spend limits; a Console Admin key or read:analytics for cost)"
   ReasonSpendLimitsNotSupported ->

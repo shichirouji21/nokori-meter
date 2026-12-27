@@ -57,7 +57,7 @@ allCodes =
     , ReasonTimeout, ReasonProtocolError, ReasonRpcError, ReasonExitStatus 1, ReasonHttpStatus 404
     , ReasonRateLimited, ReasonServerError 500, ReasonNetworkError, ReasonTlsTrustUnavailable
     , ReasonResponseTooLarge, ReasonAttributionMismatch, ReasonBillingUserIdMissing
-    , ReasonBillingKeyNotConfigured, ReasonBillingKeyUnset "K", ReasonBillingKindUndecidable, ReasonSpendLimitsNotSupported, ReasonAdminKeyRejected
+    , ReasonBillingKeyNotConfigured, ReasonBillingKeyUnset "K", ReasonBillingKindUndecidable, ReasonSpendLimitsNotSupported, ReasonAdminKeyInvalid, ReasonAdminKeyRejected
     , ReasonOpenAIGrantUnavailable, ReasonClaudeGrantUnavailable, ReasonOpenRouterKeyMissing, ReasonOpenRouterKeyInvalid, ReasonOpenRouterKeyRejected
     , ReasonNoSource, ReasonInternal
     ]

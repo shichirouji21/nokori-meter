@@ -772,16 +772,44 @@ wiringTests =
   , testCase "OpenRouter key never becomes a Claude token or a forced admin key" $ do
       let key = "sk-or-v1-" <> replicate 64 'a'
       assertBool "no bearer" (not (isJust (parseCredential (BC.pack ("{\"claudeAiOauth\":{\"accessToken\":\"" <> key <> "\"}}")))))
-      forM_ ["console", "enterprise"] $ \mode ->
+      forM_ ["console", "enterprise"] $ \mode -> do
+        let configFor windows = claudeOnly <> "[providers.claude]\n" <> windows <> "mode=\"" <> mode
+                  <> "\"\n[providers.claude.billing]\nadmin_key_env=\"K\"\nuser_id=\"user_1\"\n"
+            alone = configFor "five_hour=false\nweekly=false\nfable_weekly=false\nother_weekly=false\n"
+            args = ["--debug", "--json"]
+            local = "admin_key_invalid"
+            remote = "admin_key_rejected"
+            advice = "nokori cannot use this Claude admin key. Check the value in the configured environment variable"
+            includes needle = BS.isInfixOf needle
         forM_ [key, "abc\r\nabc", "\x0161" <> drop 1 key] $ \bad -> do
           f <- newFake
-          let cfg = claudeOnly <> "[providers.claude]\nfive_hour=false\nweekly=false\nfable_weekly=false\nother_weekly=false\nmode=\"" <> mode
-                    <> "\"\n[providers.claude.billing]\nadmin_key_env=\"K\"\nuser_id=\"user_1\"\n"
-          (code,out,err) <- runProgram f cfg [("K",bad)] ["--debug","--json"]
+          (code,out,err) <- runProgram f alone [("K",bad)] args
           code @?= 1
-          assertBool "closed rejection" ("admin_key_rejected" `BS.isInfixOf` out && not ("sk-or-" `BS.isInfixOf` (out <> err)))
           readIORef (fakeRequests f) >>= (@?= [])
           readIORef (fakeEntries f) >>= (@?= [])
+          assertBool "local provider, source and spend absence" $
+            all (`includes` out) ["\"status\": \"auth_error\"", "\"code\": \"admin_key_invalid\"", advice,
+              "\"outcome\": \"failed\"", "\"metric\": \"claude.spend\"", "\"state\": \"unavailable\""]
+              && length (filter (includes "\"reason\": \"admin_key_invalid\"") (BC.lines out)) == 2
+          assertBool "local debug" (all (`includes` err) ["status=auth_error reason=admin_key_invalid", "outcome=failed:admin_key_invalid"])
+          (okCode,mixed,diag) <- runProgram f (configFor "") [("K",bad)] args
+          okCode @?= 0
+          assertBool "windows still answer, spend unavailable" $
+            all (`includes` mixed) ["\"status\": \"ok\"", "\"metric\": \"claude.weekly\"", advice, local]
+          map requestPath <$> readIORef (fakeRequests f) >>= (@?= ["/api/oauth/usage"])
+          map fst <$> readIORef (fakeEntries f) >>= (@?= [SourceClaudeSession])
+          assertBool "no remote blame or secret" $
+            not (any (`includes` (out <> err <> mixed <> diag)) [remote, "Anthropic rejected", "sk-or-", "abc", BC.replicate 64 'a'])
+        forM_ [401,403] $ \status -> do
+          f <- newFake
+          writeIORef (fakeResponse f) (Right (Response status "CANARY"))
+          (code,out,err) <- runProgram f alone [("K","sk-ant-admin01-CANARY")] args
+          code @?= 1
+          length <$> readIORef (fakeRequests f) >>= (@?= 1)
+          readIORef (fakeEntries f) >>= (@?= [])
+          assertBool "only a remote rejection names Anthropic" $
+            all (`includes` out) [remote, "Anthropic rejected"] && includes remote err
+              && not (any (`includes` (out <> err)) [local, "CANARY"])
   , testCase "Claude disabled: no process, no file, no request" $ do
       f <- newFake
       (code, _, _) <- runProgram f "[providers.claude]\nenabled = false\n[providers.codex]\nenabled = false\n" [] ["--provider", "copilot", "--no-cache"]

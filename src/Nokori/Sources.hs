@@ -130,7 +130,7 @@ buildJobs seams cfg = mapM (\p -> (,) p <$> jobsFor p)
                 Just raw
                   | let key = TE.encodeUtf8 (T.pack raw), validAnthropicCredential key ->
                       [adminJob (AdminSeams (seamsHttp seams) (seamsClock seams)) kind (claudeMode claude) uid key]
-                  | otherwise -> [Job (adminSource (Just kind)) billingTtl (pure Nothing) (pure (Failed FailAuth ReasonAdminKeyRejected))]
+                  | otherwise -> [Job (adminSource (Just kind)) billingTtl (pure Nothing) (pure (Failed FailAuth ReasonAdminKeyInvalid))]
                 Nothing -> [local (adminSource (Just kind)) (ReasonBillingKeyUnset var)]
               _ -> []
         pure (session <> admin <> [local SourceClaudeGrant ReasonClaudeGrantUnavailable | metricEnabled cfg ClaudeApiCredits])
