@@ -117,8 +117,32 @@ def planted(target):
         os.remove(os.path.join(tree, launcher))
         os.symlink("../" + program, os.path.join(tree, launcher))
 
+    def strike(path, old, new=b""):
+        def edit(data):
+            require(old in data, "control has no witness in " + path)
+            data[:] = data.replace(old, new, 1)
+        return at(lic + "works/" + path, edit)
+
+    def unknown_member(part):
+        def apply(tree):
+            path = os.path.join(tree, lic + "BUILD-INFO.json")
+            held = json.loads(verify.read_text(path))
+            members = held["native_objects"][part]["musl"]
+            members.append("unreviewed.lo")
+            members.sort()
+            write_text(path, json.dumps(held))
+        return apply
+
+    def unreviewed_build(tree):
+        path = os.path.join(tree, lic + "BUILD-INFO.json")
+        held = json.loads(verify.read_text(path))
+        held["tools"]["alpine-packages"]["musl"] = "1.2.5-r25"
+        write_text(path, json.dumps(held))
+
     package = "%s%s-%s" % (lic + "sources/packages/", "tls", "2.1.8.tar.gz")
     faults = [
+        ("FARSH missing beside intact xxHash", remove(lic + "works/FARSH/LICENSE"), "works/FARSH/LICENSE is not there"),
+        ("wrong year in GHC's copied fs header", strike("ghc-utils-fs/fs.h.txt", b"2018-2019", b"2018"), "works/ghc-utils-fs/fs.h.txt is not the text"),
         ("no program", remove(program), "missing from the archive: " + program),
         ("no launcher", remove(launcher), "missing from the archive: " + launcher),
         ("no certificates", remove(verify.BUNDLE), "missing from the archive: " + verify.BUNDLE),
@@ -161,6 +185,24 @@ def planted(target):
         ("a program changed after the build", at(program, append(b"\0")), program + " is not the file that was built"),
     ]
     if target.startswith("linux-"):
+        for path in ("src/prep_cif.c", "src/aarch64/sysv.S", "src/x86/ffiw64.c", "src/x86/unix64.S", "include/tramp.h", "src/aarch64/internal.h"):
+            text = "works/libffi/" + path + ".txt"
+            faults.append(("libffi without " + path, remove(lic + text), text + " is not there"))
+        for name, old in (("TRE attribution", b"2001-2009 Ville Laurikari"), ("TRE condition", b"    2. Redistributions in binary form"),
+                          ("TRE disclaimer", b"THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDER"),
+                          ("Sun preservation clause", b"provided that this notice"), ("Arm year", b"2012-2020, Arm Limited")):
+            faults.append(("missing " + name, strike("musl/NOTICES.txt", old), "works/musl/NOTICES.txt is not the text"))
+        faults += [
+            ("only the aggregate musl licence", remove(lic + "works/musl/NOTICES.txt"), "works/musl/NOTICES.txt is not there"),
+            ("no compiled-combination permission", strike("gcc-soft-fp/soft-fp.h.txt", b"permission to link"), "works/gcc-soft-fp/soft-fp.h.txt is not the text"),
+            ("wrong LGPL for arithmetic routines", strike("gcc-soft-fp/COPYING.LIB", b"Version 2.1", b"Version 3.0"), "works/gcc-soft-fp/COPYING.LIB is not the text"),
+            ("another Alpine revision", unreviewed_build, "Alpine's musl is 1.2.5-r25"),
+            ("unreviewed launcher input", unknown_member("launcher"), "unmapped native member of musl in launcher: unreviewed.lo"),
+            ("unreviewed program input", unknown_member("nokori"), "unmapped native member of musl in nokori: unreviewed.lo")]
+        if target == "linux-arm64":
+            faults.append(("runtime exception assigned to compiler configuration",
+                           row(lambda rows: [x.replace("GPL-3.0-or-later", "GPL-3.0-or-later WITH GCC-exception-3.1") if x.startswith("gcc-config\t") else x for x in rows]),
+                           "of gcc-config 15.2.0 for the licence"))
         faults.append(("a program that needs a loader", at(program, with_loader), program + " needs a loader or shared libraries"))
     else:
         faults += [("a library that macOS does not have", at(program, other_library), program + " needs a library that macOS does not have: /opt/x.dylib"),
@@ -318,6 +360,17 @@ def notice_faults(target):
         with changed(pins, "NOTICE_SOURCES", dict(pins.NOTICE_SOURCES, **{"decaf-LICENSE": source._replace(sha256=sha256_bytes(data), blob=sources.git_blob(data))})):
             read_again(good, good.fetched)
 
+    def no_farsh(good, tree):
+        # The writer and the ordinary table check share WORKS. Remove both the row and its
+        # corresponding output. The independent reading must still ask for the original work.
+        with changed(mapping, "WORKS", tuple(w for w in mapping.WORKS if w.name != "FARSH")):
+            fewer = good.make(package.upstream(inventory.Upstream, good.fetched, good.base))
+            require(set(good.made) - set(fewer) == {"works/FARSH/LICENSE"}, "wrong producer omission")
+            os.remove(os.path.join(tree, lic, "works/FARSH/LICENSE"))
+            with open(os.path.join(tree, lic, "COMPONENTS.tsv"), "wb") as f:
+                f.write(fewer["COMPONENTS.tsv"])
+            read_again(good, good.fetched)
+
     def library_under_compiler(good, _tree):
         with changed(mapping, "WITHOUT_TEXT", dict(mapping.WITHOUT_TEXT, bytestring=("ghc:LICENSE", "a wrong row"))):
             read_again(good, good.fetched)
@@ -325,6 +378,8 @@ def notice_faults(target):
     bytestring, suffixes = "ghc/bytestring-0.12.2.0/LICENSE", "works/publicsuffixlist/LICENSE"
     listed = "sources/" + mapping.SUFFIX_LIST[0]
     faults = [
+        ("FARSH omitted from both mapping and output", no_farsh, "missing or wrong native component FARSH"),
+        ("altered FARSH source pin", evidence("FARSH", lambda d: d + b"x", pin=True), "the source FARSH is not the file of its commit"),
         ("the compiler's licence for bytestring", put(bytestring, lambda good, _data: COMPILER[0]), bytestring + " is not the text of its source: it is the licence of the compiler"),
         ("the compiler's licence for bytestring, by the code that writes", by_producer("bytestring", compilers), bytestring + " is not the text of its source: it is the licence of the compiler"),
         ("another edition of the compiler's licence for the runtime system", put("ghc/rts-1.0.2/LICENSE", lambda good, _data: good.evidence.text("ghc:libraries/ghc-bignum/LICENSE")), "ghc/rts-1.0.2/LICENSE is not the text of its source"),

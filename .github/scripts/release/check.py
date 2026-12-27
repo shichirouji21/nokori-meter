@@ -110,6 +110,8 @@ def main():
         for name in ("acquisitions.jsonl", "build.log", "build-info.json", "observed-nokori.tsv", "observed-objects.tsv", "observed-launcher.tsv", "plan.json"):
             if name != "acquisitions.jsonl" or os.path.exists(os.path.join(a.build, "out", name)):
                 shutil.copy(os.path.join(a.build, "out", name), evidence)
+        if receipt["target"].startswith("linux-"):
+            shutil.copy(os.path.join(a.build, "out", "launcher-objects.tsv"), evidence)
         write_json(a.archive + ".receipt.json", receipt)
         checks = receipt["checks"]
         print("%s  %s" % (receipt["sha256"], receipt["archive"]))

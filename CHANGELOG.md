@@ -19,6 +19,10 @@
 - A source that finished after the deadline could still supply a result
   and update the cache while nokori collected earlier jobs. Late results
   now time out and leave the cache alone.
+- Portable archives now credit FARSH for the table in xxHash and include
+  the notices from files GHC copies into its runtime. Linux archives also
+  include file-specific notices for libffi, musl and GCC. The release
+  checks verify these against the upstream sources.
 
 ## 1.0.1
 

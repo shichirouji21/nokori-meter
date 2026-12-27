@@ -61,7 +61,7 @@ def owner(file, macos, work, units):
         found = re.match(r"ghc/lib/.*/libHS([A-Za-z][A-Za-z0-9-]*?)-(\d+(?:\.\d+)*)[^/]*\.a$", inside)
         if found:
             return "ghc", "%s-%s" % found.groups()
-        if re.match(r"ghc/lib/.*/libCffi[^/]*\.a$", inside):
+        if not macos and re.fullmatch(r"ghc/lib/.*/libCffi(?:_thr)?\.a", inside):
             return "libffi", "libffi"
         if inside == "gmp/lib/libgmp.a":
             return "gmp", "gmp-" + pins.GMP_VERSION
@@ -146,6 +146,21 @@ def objects_table(map_text, macos, work, plan):
         lines = [file for address, size, file in placed if int(address, 16) and int(size, 16)]
     stayed = linked_objects("\n".join(lines), macos, work, plan) if lines else None
     return "".join("%s\t%s\t%s\n" % (o + ("unknown" if stayed is None else "" if o in stayed else "stripped",)) for o in sorted(taken))
+
+
+def native_objects(table, launcher):
+    """Retain the members, even when stripped, for source reconciliation during collection."""
+    owners = {"musl": [], "gcc": []}
+    if not launcher:
+        owners["libffi"] = []
+    for line in table.splitlines():
+        name, member, state = line.split("\t")
+        if name in owners:
+            require(state in ("", "stripped"), "unknown retention of %s in %s" % (member, name))
+            owners[name].append(member)
+        elif launcher:
+            require(False, "unexpected launcher archive member " + member)
+    return owners
 
 
 def check_absent(map_text, macos, work, plan):
@@ -253,6 +268,31 @@ def components(target, packages, libraries):
     return found + [Component(w.name, w.version, w.licence, w.what, w.place or "works/" + w.name, w.remark) for w in mapping.WORKS if w.on in ("all", target.split("-")[0], target)]
 
 
+# Include file-local attributions, origin markers, conversions and modifications.
+MUSL_MARK = re.compile(
+    rb"copyright|SPDX-License-Identifier|public domain|origin:|"
+    rb"by (?:Rich Felker|Ian Lance Taylor|David Schultz|David Burren)|Poul-Henning Kamp|"
+    rb"copied from kernel definition",
+    re.I,
+)
+
+
+def musl_notices(files):
+    # For both Linux archives, include shared inputs and both 64-bit ABIs.
+    other = {p.split("/")[1] for p in files if p.startswith("arch/")} - {"generic", "aarch64", "x86_64"}
+    out = []
+    for path, data in sorted(files.items()):
+        if not path.startswith(("src/", "crt/", "ldso/", "include/", "arch/", "compat/")):
+            continue
+        if other.intersection(path.split("/")[1:-1]):
+            continue
+        # A separate grant can occur after code, e.g. crypt_md5.c:155.
+        blocks = [b for b in re.findall(rb"/\*.*?\*/", data, re.S) if MUSL_MARK.search(b)]
+        if blocks:
+            out.append(b"@@ " + path.encode("ascii") + b"\n" + b"\n".join(blocks) + b"\n\n")
+    return b"".join(out)
+
+
 def licence_files(target, version, upstream, own_licence, notice, relinking):
     """Everything in licenses/ but BUILD-INFO.json and the source archives, as {path: bytes}. It follows from the pinned
     sources alone: package.py writes these files, and verify.py has them made again and compares."""
@@ -270,6 +310,8 @@ def licence_files(target, version, upstream, own_licence, notice, relinking):
             require(c.place + "/LICENSE" in files, "%s has no text of its own, and %s has none either" % (c.name, c.place))
         elif c.place.startswith("works/"):
             files.update(("%s/%s" % (c.place, f), upstream.text(address)) for f, address in works[c.name].texts.items())
+            if c.name == "musl":
+                files[c.place + "/NOTICES.txt"] = musl_notices(upstream.archive("musl"))
         else:
             ghc = c.place.startswith("ghc/")
             held = upstream.component(c.name, c.version, ghc)

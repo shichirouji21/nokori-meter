@@ -50,7 +50,40 @@ _RAW = "https://raw.githubusercontent.com/"
 # Where the licence texts of other projects come from, beside the locked packages and GMP. Read by sources.py; the compile
 # step needs none of it. For a single file of a repository: its address names the commit, and git's id of the file is kept.
 NoticeSource = collections.namedtuple("NoticeSource", "file url sha256 blob")
+# File-specific notices and permissions. These files matched gcc-15.2.0.tar.xz from Alpine's recipe.
+_GCC = _RAW + "gcc-mirror/gcc/5115c7e447fc07457443df874bf57840e8316d5f/"
+GCC_FILES = {
+    "COPYING.LIB": ("a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861", "2d2d780e6014b850ca3b8437452e24eba5f96508"),
+    "include/longlong.h": ("32928b45f0903afd120cbd22e0a92edd4d8667a4de890734da6ef58156fb6134", "40f94243a1af3a9322d41127f82db3932e14a5f2"),
+    "libgcc/libgcc2.c": ("00bd4be43efbd9f70f6c8918cfaf7453d5bc1516c469ecb38da8777da4850fcc", "92cb79dc8f8de0b59f94ca65369c1e56a911845c"),
+    "libgcc/libgcc2.h": ("3e2e75ee5880394f1a362ee60095b9ce554324119e72841cf98045f384a914a2", "c121263cf32572b2e4d4f1cd499e355f09cdd3fa"),
+    "libgcc/crtstuff.c": ("88dcd1a3ace8485020573c79a34797d209851ea27a22208d777a95d375d050b5", "b9767cd1eee2ea4e8d125dc07b30f936b8b14d2d"),
+    "libgcc/unwind-dw2-fde.h": ("711ac18dcb7178b186a0f56a6ebbd9b2b0d42903f32116018f136a8d0a3eeda1", "b040b03e578be0dee4cd9d46ae7e2ef1158d66d2"),
+    "gcc/coretypes.h": ("b914d5b2d697405b8a3b2ce959fdaf2653858c509f7ccf6b3222e132407e90a7", "a11ebd1509b586c106bf3192bbb66e1f94f2ec10"),
+    "gcc/tsystem.h": ("981b61f2f1d4bb90d813071603e5119565cb403c02724a147576d71ebbe8af42", "efc59b14d46ca406a4274c892cb63ff68beb4635"),
+    "libgcc/soft-fp/soft-fp.h": ("e8183cf960a0771a80d5e33e58ea6d64150ed213d3e107b3cdbc88f5f921cd08", "3799be4e09c680e328904c7999ce54c1d6f5631d"),
+    "libgcc/config/aarch64/lse.S": ("39a7f4502ad77602b673ec7026fe5213a7e3d7f8acb2af2bb1ce26b0a3c638db", "cb24011d883d595ee727113d7ce4591e06c59c83"),
+    "libgcc/config/aarch64/sfp-machine.h": ("64bd964b32004b327b6d3b06589c22d931cc669d716488a5ce80d03fb5f08d3e", "cc3116d6366038d7574f31134210595e6758e87f"),
+    "libgcc/config/aarch64/sfp-exceptions.c": ("0aedc94ebfc6b4e7f5459b705c792675697cf3810ec12851dc2f0d8fbcb64717", "2580f248d9308109bce6297de28b79bf108e26c8"),
+    "libgcc/config/aarch64/aarch64-asm.h": ("54644fc22ff9d8d07387fe9a31f16dc52a8f61db75b5b36f278fbcb102415a5c", "346100fec0722c7ee0bd6c4ed4b8115f0a0dd185"),
+    "libgcc/config/aarch64/sync-cache.c": ("c2050b242e8f594ea2c290f34c5b025a23ec9f1688484c104ce4d3adaead5a55", "a89efe7b0011e2e673d0baa24639df99ea5d22c5"),
+    "gcc/config/aarch64/aarch64.h": ("93556db8641dfa5b4f2e8edc58d2d3bad49b2b4265358222ee7247ec13c98b01", "e8bd8c73c1296f6ad0d8ab16177eab120afa6f9b"),
+    "gcc/config/i386/i386.h": ("48c6435bd71d950114f48ad2154bfe39685a58bb257dcbb2a702963f176ac3ba", "e850b618b8facc8bd4e1ba9eb638624371ae7385"),
+    "gcc/config/elfos.h": ("88f1bb23ee783141808e8bb92d07048b0e726fdffdc829fad50b5dca0e240d66", "afef22721a54849f6461da9e03404fbd48cc55c5"),
+    "gcc/config/linux.h": ("ff3c91a68cc3ae6febdba4d6b0bd538082b784f6d292de80f3fed051bc6da78d", "d6280a4d4dd4d5fc05f07a7e38804b453591ea90"),
+    "gcc/config/gnu-user.h": ("d9a8498773d08d2aade93eb9ecbcf213cd557cc0ac76fa9b4cc4a36a8cf5aaff", "4c4e31efa393698a643d5d515815661bf87c7911"),
+    "libgcc/config/aarch64/value-unwind.h": ("7d3b3cdbf14f02bdfb7e17bc93099f3be2def4dc29fe445a895a5fa387cfbd09", "e1b564e91e04756c973f9d511decf1fe6d104404"),
+    "libgcc/config/i386/value-unwind.h": ("37a11e7929aabdde5977e8cd5f8fd6349f02b5b1e3a196548f8344b31e358827", "642028b9a7f42142d370d067f72ec66f9614036a"),
+    "libgcc/config/i386/elf-lib.h": ("7fcc99bf41f6f2b67fd77f98b2a2ff615f6282160351c45e3d02ff1dc54b7325", "ebd62588109db18e498e0e719ec8cb9ef00bb9bc"),
+}
 NOTICE_SOURCES = {
+    **{"gcc/" + path: NoticeSource("GCC-" + path.replace("/", "-"), _GCC + path, sha, blob) for path, (sha, blob) in GCC_FILES.items()},
+    # The table in xxHash 0.8.3, both in hashable and in GHC's runtime.
+    "FARSH": NoticeSource("FARSH-LICENSE", _RAW + "Bulat-Ziganshin/FARSH/d74ef3a21cd4cde0a97639ec400f42c6169cca93/LICENSE",
+        "45f50bc5bbb292bc1f051813ed234305070c9a184ec0017dfd09b9b380355b34", "2422b3ac07399b4e9ced01e76af5c48ec828762f"),
+    # The release archive named in Alpine's musl APKBUILD, including the file-specific terms.
+    "musl": NoticeSource("musl-1.2.5.tar.gz", "https://distfiles.alpinelinux.org/distfiles/v3.23/musl-1.2.5.tar.gz",
+        "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4", None),
     # http-client at the commit of its tag http-client-0.7.19: what its Hackage archive leaves out of publicsuffixlist/
     "publicsuffixlist-LICENSE": NoticeSource("publicsuffixlist-LICENSE", _RAW + "snoyberg/http-client/a0b418c12ff3c9878f21bff92bb174c239a9cfe3/http-client/publicsuffixlist/LICENSE",
         "deab0f0508b1a651e7e47a93799dd2176f6d442c9cd69d255f6871072739b1a5", "0fc5e2e0b168d5d0188470d74bff9db8d4ebb4fa"),
@@ -69,9 +102,9 @@ NOTICE_SOURCES = {
     "CC0-1.0": NoticeSource("CC0-1.0", _RAW + "BLAKE2/BLAKE2/ed1974ea83433eba7b2d95c5dcd9ac33cb847913/COPYING",
         "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499", "0e259d42c996742e9e3cba14c677129b2c1b6311"),
     # GCC 15.2.0, a mirror
-    "GCC-exception-3.1": NoticeSource("GCC-exception-3.1", _RAW + "gcc-mirror/gcc/5115c7e447fc07457443df874bf57840e8316d5f/COPYING.RUNTIME",
+    "GCC-exception-3.1": NoticeSource("GCC-exception-3.1", _GCC + "COPYING.RUNTIME",
         "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74", "e1b3c69c179dfaff5744ea4bf853e6b0d90c9ef9"),
-    "GCC-COPYING3": NoticeSource("GCC-COPYING3", _RAW + "gcc-mirror/gcc/5115c7e447fc07457443df874bf57840e8316d5f/COPYING3",
+    "GCC-COPYING3": NoticeSource("GCC-COPYING3", _GCC + "COPYING3",
         "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903", "94a9ed024d3859793618152ea559a168bbcbb5e2"),
     # the time zone database, release 2025a
     "tz-LICENSE": NoticeSource("tz-LICENSE", _RAW + "eggert/tz/a8e2fcd87bc5f83fec0a76652095e8d7881b0763/LICENSE",
@@ -138,8 +171,12 @@ MACOS_MINIMUM = "12.0"
 # Linux builds run in this image; its C library is linked in.
 ALPINE_IMAGE = "docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
 ALPINE_PACKAGES = ("bash", "binutils", "file", "g++", "gcc", "gmp", "libffi-dev", "m4", "make", "musl-dev", "ncurses-dev", "perl", "python3", "xz")
-# The versions whose licences were read (upstream's part of Alpine's version).
+# Source and patch review at Alpine aports ca4b0e0d7454f6a24a9b2bcdfabe356a8f2e1c29, main/{musl,gcc}.
+# Keep the upstream versions for paths and notices. Only these package builds have been reviewed.
 ALPINE_REVIEWED = {"musl": "1.2.5", "gcc": "15.2.0"}
+ALPINE_BUILDS = {name: ALPINE_REVIEWED[source] + revision
+                 for source, revision, packages in (("musl", "-r24", ("musl", "musl-dev")), ("gcc", "-r2", ("gcc", "libgcc")))
+                 for name in packages}
 
 
 def hackage_urls(name, version, revision):

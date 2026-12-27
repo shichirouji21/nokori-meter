@@ -99,6 +99,30 @@ input	hackage/vector-stream-0.1.0.1	d0f507334bdea5431a2f07f525a97f29e76522c32210
 input	hackage/witherable-0.5	48434cc1e465b13cbc0133a90c3ec0d827c93b77ce95807fe0a38b65f4918cd1
 input	hackage/zlib-0.7.1.1	bf95ab01ed924be800addea195fba5ca97ec69f378368f6ff466bdc29666c1c1
 input	hackage/zlib-clib-1.4	bf37dde94fa8ab87afdd322a005ada48e48e0763aed4d12d78ad0e224e53539b
+input	native/FARSH	45f50bc5bbb292bc1f051813ed234305070c9a184ec0017dfd09b9b380355b34
+input	native/gcc/COPYING.LIB	a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861
+input	native/gcc/gcc/config/aarch64/aarch64.h	93556db8641dfa5b4f2e8edc58d2d3bad49b2b4265358222ee7247ec13c98b01
+input	native/gcc/gcc/config/elfos.h	88f1bb23ee783141808e8bb92d07048b0e726fdffdc829fad50b5dca0e240d66
+input	native/gcc/gcc/config/gnu-user.h	d9a8498773d08d2aade93eb9ecbcf213cd557cc0ac76fa9b4cc4a36a8cf5aaff
+input	native/gcc/gcc/config/i386/i386.h	48c6435bd71d950114f48ad2154bfe39685a58bb257dcbb2a702963f176ac3ba
+input	native/gcc/gcc/config/linux.h	ff3c91a68cc3ae6febdba4d6b0bd538082b784f6d292de80f3fed051bc6da78d
+input	native/gcc/gcc/coretypes.h	b914d5b2d697405b8a3b2ce959fdaf2653858c509f7ccf6b3222e132407e90a7
+input	native/gcc/gcc/tsystem.h	981b61f2f1d4bb90d813071603e5119565cb403c02724a147576d71ebbe8af42
+input	native/gcc/include/longlong.h	32928b45f0903afd120cbd22e0a92edd4d8667a4de890734da6ef58156fb6134
+input	native/gcc/libgcc/config/aarch64/aarch64-asm.h	54644fc22ff9d8d07387fe9a31f16dc52a8f61db75b5b36f278fbcb102415a5c
+input	native/gcc/libgcc/config/aarch64/lse.S	39a7f4502ad77602b673ec7026fe5213a7e3d7f8acb2af2bb1ce26b0a3c638db
+input	native/gcc/libgcc/config/aarch64/sfp-exceptions.c	0aedc94ebfc6b4e7f5459b705c792675697cf3810ec12851dc2f0d8fbcb64717
+input	native/gcc/libgcc/config/aarch64/sfp-machine.h	64bd964b32004b327b6d3b06589c22d931cc669d716488a5ce80d03fb5f08d3e
+input	native/gcc/libgcc/config/aarch64/sync-cache.c	c2050b242e8f594ea2c290f34c5b025a23ec9f1688484c104ce4d3adaead5a55
+input	native/gcc/libgcc/config/aarch64/value-unwind.h	7d3b3cdbf14f02bdfb7e17bc93099f3be2def4dc29fe445a895a5fa387cfbd09
+input	native/gcc/libgcc/config/i386/elf-lib.h	7fcc99bf41f6f2b67fd77f98b2a2ff615f6282160351c45e3d02ff1dc54b7325
+input	native/gcc/libgcc/config/i386/value-unwind.h	37a11e7929aabdde5977e8cd5f8fd6349f02b5b1e3a196548f8344b31e358827
+input	native/gcc/libgcc/crtstuff.c	88dcd1a3ace8485020573c79a34797d209851ea27a22208d777a95d375d050b5
+input	native/gcc/libgcc/libgcc2.c	00bd4be43efbd9f70f6c8918cfaf7453d5bc1516c469ecb38da8777da4850fcc
+input	native/gcc/libgcc/libgcc2.h	3e2e75ee5880394f1a362ee60095b9ce554324119e72841cf98045f384a914a2
+input	native/gcc/libgcc/soft-fp/soft-fp.h	e8183cf960a0771a80d5e33e58ea6d64150ed213d3e107b3cdbc88f5f921cd08
+input	native/gcc/libgcc/unwind-dw2-fde.h	711ac18dcb7178b186a0f56a6ebbd9b2b0d42903f32116018f136a8d0a3eeda1
+input	native/musl	a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4
 input	own/.github/scripts/release/launcher.c	ab6a9d0275e716a0591f156d9b47f12d7638225d982195abe73ee6f1f6f6a305
 input	own/app/Main.hs	20184bfc94aa1d8996accb173476c89f84f7964141f924e9442d610fa32d3be1
 input	own/cbits/nokori_child.c	1f5fdeace131ef89c88e8e0ac98f13c04fc097918b1d2bab93cf8f6494e15723
@@ -201,7 +225,7 @@ lead	hackage/happy-lib-2.2	data/GLR_Lib.hs	1	aside	the template of another kind 
 lead	hackage/happy-lib-2.2	frontend/src/Happy/Frontend/**.hs	2	aside	parsers inside the generator, made by happy itself
 lead	hackage/hashable-1.5.1.0	cbits-*/**	3	own	a few lines that ask the system for a random number
 lead	hackage/hashable-1.5.1.0	src/Data/**.hs	7	own	the package's own licence under its other name, and remarks on SipHash and xxHash; Mix.hs, inspired by xxh3, was compared with xxhash.h and has nothing of it
-lead	hackage/hashable-1.5.1.0	xxHash-0.8.3/xxhash.h	3	work:xxHash	the same file as in GHC's runtime system; its part after Google's highwayhash is for POWER processors only
+lead	hackage/hashable-1.5.1.0	xxHash-0.8.3/xxhash.h	3	work:FARSH	the table in xxHash also present in GHC rts/xxhash.h, from FARSH_KEYS in farsh.c
 lead	hackage/hourglass-0.2.12	cbits/	1	own	calls of the system's clock
 lead	hackage/hourglass-0.2.12	cbits/unix.c	1	work:mach-clock	the file names a question on Stack Overflow; compared with the answers there, the branch for macOS is that of jbenet, which is given under CC BY-SA 3.0
 lead	hackage/http-client-0.7.19	./	1	own	the package's own directory beside publicsuffixlist/
@@ -354,7 +378,7 @@ lead	ghc/rts-1.0.2	posix/**	3	own	C of the GHC team; and a remark
 lead	ghc/rts-1.0.2	sm/**	2	own	the garbage collector, by the GHC team; NonMoving.c is after a paper of Ueno and Ohori, compared with their SML#: other code, no text in common
 lead	ghc/rts-1.0.2	wasm/**	2	aside	for WebAssembly
 lead	ghc/rts-1.0.2	win32/**	2	aside	for Windows
-lead	ghc/rts-1.0.2	xxhash.h	2	work:xxHash	xxHash; its part after Google's highwayhash is for POWER processors only
+lead	ghc/rts-1.0.2	xxhash.h	2	work:xxHash	xxHash including the same FARSH table as in hashable, its part after Google's highwayhash is for POWER processors only
 lead	ghc/template-haskell-2.22.0.0	./	1	own	the library's own directory beside vendored-filepath/
 lead	ghc/template-haskell-2.22.0.0	Language/Haskell/TH/Lib/Map.hs	2	component:containers-0.7	insert and lookup of an older Data.Map, whose holders are named
 lead	ghc/template-haskell-2.22.0.0	vendored-filepath/**	4	work:filepath-1.4.2.2	three modules of filepath
@@ -378,7 +402,7 @@ lead	ghc/unix-2.8.7.0	System/Posix/Signals.hsc	1	own	a remark on a C structure
 lead	ghc/unix-2.8.7.0	cbits/	1	own	C of the University of Glasgow; execvpe.c has an answer of its own
 lead	ghc/unix-2.8.7.0	cbits/execvpe.c	2	work:bsd-execvp	after BSD's execvp
 lead	ghc/unix-2.8.7.0	jsbits/	1	aside	for the JavaScript backend
-lead	ghc/utils-fs	fs.*	4	own	by Tamar Christina, who is named; outside Windows it only calls fopen
+lead	ghc/utils-fs	fs.*	4	work:ghc-utils-fs	configure copies both files with their dated holder into rts and ghc-internal
 lead	ghc/libffi	aclocal.m4	1	aside	builds libffi
 lead	ghc/libffi	ltmain.sh	2	aside	builds libffi
 lead	ghc/libffi	m4/*.m4	20	aside	builds libffi; none of it enters the library
@@ -393,7 +417,7 @@ lead	ghc/libffi	src/m68k/**	1	aside	for another processor
 lead	ghc/libffi	src/mips/**	1	aside	for another processor
 lead	ghc/libffi	src/riscv/**	2	aside	for another processor
 lead	ghc/libffi	src/sparc/**	1	aside	for another processor
-lead	ghc/libffi	src/x86/unix64.S	1	terms	holders beside libffi's, with libffi's terms in the file
+lead	ghc/libffi	src/x86/unix64.S	1	work:libffi	file-specific terms for the assembly, preserved with the other libffi grants
 lead	gmp	*.m4	2	own	builds GMP
 lead	gmp	gmp-impl.h	1	own	a test for alloca after Autoconf's; and an algorithm of GMP's authors
 lead	gmp	printf/repl-vsnprintf.c	1	own	after a file of GNU's libiberty, which has the same holder

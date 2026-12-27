@@ -148,7 +148,7 @@ class Fetching(unittest.TestCase):
 class Pins(unittest.TestCase):
     def test_from_where_the_texts_of_others_come(self):
         # A host is added on purpose: every build and the collecting job depend on each of them.
-        self.assertEqual({urllib.parse.urlsplit(s.url).hostname for s in pins.NOTICE_SOURCES.values()}, {"downloads.haskell.org", "hackage.haskell.org", "raw.githubusercontent.com"})
+        self.assertEqual({urllib.parse.urlsplit(s.url).hostname for s in pins.NOTICE_SOURCES.values()}, {"downloads.haskell.org", "hackage.haskell.org", "raw.githubusercontent.com", "distfiles.alpinelinux.org"})
 
     def test_each_is_pinned_whole(self):
         for key, s in pins.NOTICE_SOURCES.items():

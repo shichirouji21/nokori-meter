@@ -169,6 +169,10 @@ class Recorded(unittest.TestCase):
         self.refused("hackage/happy-2.2", packages=[p._replace(source="0" * 64) if p.name == "happy" else p for p in packages])  # a generator is inside
         with mock.patch.object(pins, "NOTICE_SOURCES", dict(pins.NOTICE_SOURCES, ghc=pins.NOTICE_SOURCES["ghc"]._replace(sha256="0" * 64))):
             self.refused("(dispositions.tsv): ghc")
+        for key in ("FARSH", "musl", "gcc/gcc/config/aarch64/aarch64.h"):
+            changed = pins.NOTICE_SOURCES[key]._replace(sha256="0" * 64)
+            with self.subTest(key), mock.patch.dict(pins.NOTICE_SOURCES, {key: changed}):
+                self.refused("(dispositions.tsv): native/" + key)
         with mock.patch.object(pins, "GMP_SHA256", "0" * 64):
             self.refused("(dispositions.tsv): gmp")
 
@@ -251,7 +255,7 @@ class Mapping(unittest.TestCase):
 
     def test_every_work_is_the_answer_to_a_lead_or_comes_from_the_c_compiler(self):
         named = {a.answer.partition(":")[2] for a in scan.parse_dispositions(read_text(scan.DISPOSITIONS))[1] if a.answer.startswith("work:")}
-        self.assertEqual({w.name for w in mapping.WORKS} - named, {"libffi", "musl", "gcc-runtime"})  # as a whole, by the linker's map
+        self.assertEqual({w.name for w in mapping.WORKS} - named, {"musl", "gcc-runtime", "gcc-soft-fp", "gcc-config"})  # Alpine inputs checked separately
         absent = {a.answer.partition(":")[2] for a in scan.parse_dispositions(read_text(scan.DISPOSITIONS))[1] if a.answer.startswith("absent:")}
         # A work with a row for one system only has an entry under the same name for the other, and one answer for both.
         both = {n for n, a in mapping.ABSENT.items() if a.on != "all"}

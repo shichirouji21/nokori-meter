@@ -20,7 +20,7 @@ RUN = {"repository": "o/r", "run": 7, "attempt": 1, "mode": "build"}
 SUITE = ["nokori.executable.%d" % n for n in range(34)] + ["nokori.other.%d" % n for n in range(582)]
 TOOLS = {"macos": {"ghc": "The Glorious Glasgow Haskell Compilation System, version 9.10.3", "cabal": "cabal-install version 3.16.1.0", "c": "cc 1", "macos": "15.0", "sdk": "15.0"},
          "linux": {"ghc": "The Glorious Glasgow Haskell Compilation System, version 9.10.3", "cabal": "cabal-install version 3.16.1.0", "c": "cc 1", "alpine": "3.23.8",
-                   "alpine-packages": dict({p: "1-r0" for p in pins.ALPINE_PACKAGES}, musl="1.2.5-r24", gcc="15.2.0-r2")}}
+                   "alpine-packages": dict({p: "1-r0" for p in pins.ALPINE_PACKAGES}, musl="1.2.5-r24", gcc="15.2.0-r2", libgcc="15.2.0-r2", **{"musl-dev": "1.2.5-r24"})}}
 NOTICES = "c" * 64
 
 

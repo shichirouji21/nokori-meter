@@ -41,7 +41,7 @@ class Independence(unittest.TestCase):
             if name not in seen:
                 seen.add(name)
                 waiting += imported(name)
-        self.assertEqual(seen, {"notices", "scan", "sources", "lock", "mapping", "pins", "common"})
+        self.assertEqual(seen, {"notices", "native", "scan", "sources", "lock", "mapping", "pins", "common"})
         for name in seen:
             self.assertNotRegex(read_text(os.path.join(HERE, name + ".py")), r"importlib|__import__|exec\(|eval\(|run_path|run_module", name)
 

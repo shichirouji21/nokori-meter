@@ -22,6 +22,25 @@ CLOCK_LICENCE = "its origin says: CC BY-SA 3.0; distributed by hourglass under B
 POPCOUNT_LICENCE = "its origin says: CC BY-SA 3.0; distributed by text under BSD-2-Clause"
 _NOT_NAMED = "the package does not name this origin; a comparison showed the same statements in the same order"
 
+# First through last line of the opening terms in the pinned source. Keep a union for the two Linux CPUs.
+FFI_TERMS = {
+    "include/ffi.h.in": 26, "include/ffi_cfi.h": 26, "include/ffi_common.h": 29, "include/tramp.h": 26,
+    "src/closures.c": 28, "src/prep_cif.c": 25, "src/tramp.c": 27, "src/types.c": 25,
+    "src/debug.c": 23, "src/java_raw_api.c": 30, "src/raw_api.c": 25,
+    "src/aarch64/ffi.c": 20, "src/aarch64/ffitarget.h": 20, "src/aarch64/internal.h": 19, "src/aarch64/sysv.S": 20,
+    "src/x86/ffi64.c": 28, "src/x86/ffitarget.h": 28, "src/x86/ffiw64.c": 26, "src/x86/unix64.S": 27,
+}
+GCC_RUNTIME = {
+    "libgcc/libgcc2.c": 24, "libgcc/libgcc2.h": 23, "libgcc/crtstuff.c": 25, "libgcc/unwind-dw2-fde.h": 24,
+    "gcc/coretypes.h": 23, "gcc/tsystem.h": 24, "gcc/config/i386/i386.h": 23,
+    "gcc/config/elfos.h": 25, "gcc/config/linux.h": 28, "gcc/config/gnu-user.h": 27,
+    "libgcc/config/aarch64/lse.S": 24, "libgcc/config/aarch64/sfp-machine.h": 24, "libgcc/config/aarch64/sfp-exceptions.c": 22,
+    "libgcc/config/aarch64/aarch64-asm.h": 23, "libgcc/config/aarch64/sync-cache.c": 24, "libgcc/config/aarch64/value-unwind.h": 23,
+    "libgcc/config/i386/value-unwind.h": 23, "libgcc/config/i386/elf-lib.h": 21,
+}
+SOFT_FP = "LGPL-2.1-or-later with compiled-combination permission"
+MUSL = "MIT with file-specific terms including BSD-2-Clause and Sun notices"
+
 WORKS = (
     Work("publicsuffixlist", "0.1", "BSD3", "all", "code by Myles C. Maxfield in the package http-client (publicsuffixlist/), which finds the public suffix of a domain",
          {"LICENSE": "publicsuffixlist-LICENSE"}, "its text has two conditions", "publicsuffixlist.cabal"),
@@ -54,6 +73,9 @@ WORKS = (
     Work("unicode-character-database", "15.1.0, 16.0.0 and 10.0.0", "Unicode-3.0", "all", "tables in GHC's library ghc-internal and the package unicode-data (15.1.0), in GHC's library text (16.0.0) and in the package basement (10.0.0)",
          {"LICENSE": "Unicode-3.0"}, "SPDX's copy of Unicode's licence; the data files of all three versions name Unicode's terms of use by address"),
     Work("unicode-data-ghc", "in ghc-9.10.3", "BSD-3-Clause", "all", "the modules around those tables in ghc-internal", {"LICENSE": "ghc:libraries/ghc-internal/tools/ucd2haskell/LICENSE"}),
+    Work("FARSH", "d74ef3a", "MIT", "all", "the table from FARSH in both copies of xxHash 0.8.3", {"LICENSE": "FARSH"}),
+    Work("ghc-utils-fs", "in ghc-9.10.3", "BSD-3-Clause", "all", "utils/fs files that GHC copies into rts and ghc-internal",
+         {"LICENSE": "ghc:LICENSE", "fs.c.txt": "ghc:utils/fs/fs.c:1-10", "fs.h.txt": "ghc:utils/fs/fs.h:1-10"}),
     Work("xxHash", "0.8.3", "BSD-2-Clause", "all", "the hash function of GHC's runtime system (rts/xxhash.h) and of the package hashable", {"LICENSE": "ghc:rts/xxhash.h:1-34"}),
     Work("md5-plumb", "1993", "public domain", "all", "the MD5 code in ghc-internal (cbits/md5.c), by Colin Plumb", {"LICENSE": "ghc:libraries/ghc-internal/cbits/md5.c:1-16"}),
     Work("singletons", "in ghc-9.10.3", "BSD3", "all", "class declarations in ghc-internal, copied from the package singletons", {"LICENSE": "singletons:LICENSE"}, cabal="singletons:singletons.cabal"),
@@ -75,11 +97,19 @@ WORKS = (
     Work("ryu", "in bytestring-0.12.2.0", "Apache-2.0 or BSL-1.0", "linux", "four tables of powers of five in GHC's library bytestring (cbits/aligned-static-hs-data.c), as in Ulf Adams's reference implementation of the algorithm Ryu",
          {"LICENSE-Apache2": "ryu-Apache-2.0", "LICENSE-Boost": "ryu-BSL-1.0", "COPYRIGHT": "ryu-d2s::1-16"},
          "only these tables are in the program, and not the modules that use them; the package names the paper and not this implementation, and a comparison showed the same values; see NOTICE.md"),
-    Work("libffi", "3.4.6", "MIT", "linux", "the foreign function library that GHC's Linux distributions link into the runtime system", {"LICENSE": "libffi:LICENSE"}),
+    Work("libffi", "3.4.6", "MIT", "linux", "the foreign function library that GHC's Linux distributions link into the runtime system", {
+             "LICENSE": "libffi:LICENSE", **{p + ".txt": "libffi:%s:1-%d" % (p, end) for p, end in FFI_TERMS.items()}}),
     Work("dlmalloc", "in libffi-3.4.6", "public domain", "linux", "the memory allocator in libffi, by Doug Lea", {"LICENSE": "libffi:src/dlmalloc.c:2-5"}),
-    Work("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "linux", "the C library, as Alpine builds it", {"COPYRIGHT": "musl-COPYRIGHT"}),
+    Work("musl", pins.ALPINE_REVIEWED["musl"], MUSL, "linux", "the C library in the program and launcher, as Alpine builds it", {"COPYRIGHT": "musl:COPYRIGHT"},
+         "see NOTICES.txt for the terms in individual source files, including TRE"),
     Work("gcc-runtime", pins.ALPINE_REVIEWED["gcc"], "GPL-3.0-or-later WITH GCC-exception-3.1", "linux", "the C compiler's runtime library",
-         {"COPYING.RUNTIME": "GCC-exception-3.1", "COPYING3": "GCC-COPYING3"}),
+         {"COPYING.RUNTIME": "GCC-exception-3.1", "COPYING3": "GCC-COPYING3",
+          **{p + ".txt": "gcc/%s::1-%d" % (p, end) for p, end in GCC_RUNTIME.items()}}),
+    Work("gcc-soft-fp", pins.ALPINE_REVIEWED["gcc"], SOFT_FP, "linux", "GCC arithmetic routines and headers",
+         {"COPYING.LIB": "gcc/COPYING.LIB", "soft-fp.h.txt": "gcc/libgcc/soft-fp/soft-fp.h::1-26", "longlong.h.txt": "gcc/include/longlong.h::1-27"}),
+    Work("gcc-config", pins.ALPINE_REVIEWED["gcc"], "GPL-3.0-or-later", "linux-arm64", "potential compiler input gcc/config/aarch64/aarch64.h",
+         {"aarch64.h.txt": "gcc/gcc/config/aarch64/aarch64.h::1-19", "COPYING3": "GCC-COPYING3"},
+         "this header does not state the runtime exception"),
 )
 
 # The fixed parts. GMP has two licences to choose from; its README and AUTHORS name its people.
@@ -115,6 +145,9 @@ READS = {
 
 # What each declared licence asks for, and with what the archive answers. A licence that is not here was not read.
 ASKS = {
+    MUSL: "the aggregate text and the individual grants, conditions and disclaimers",
+    SOFT_FP: "the file-specific permissions for linked combinations and the matching LGPL text",
+    "GPL-3.0-or-later": "identify the potential compiler input separately and give its own terms, see NOTICE.md",
     "BSD3": "the copyright line and the terms", "BSD-3-Clause": "the copyright line and the terms", "BSD2": "the copyright line and the terms", "BSD-2-Clause": "the copyright line and the terms",
     "BSD-4-Clause-UC": "the copyright line and the terms", "MIT": "the copyright line and the terms", "ISC": "the copyright line and the terms", "NCSA": "the copyright line and the terms",
     "Apache-2.0 or BSL-1.0": "the texts of both licences and the copyright line",

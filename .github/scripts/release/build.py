@@ -215,9 +215,9 @@ def check_tools(tools, target):
     require(str(tools["cabal"]).split()[:3] == ["cabal-install", "version", pins.CABAL_VERSION], "another cabal: %s" % tools["cabal"])
     if system == "linux":
         installed = tools["alpine-packages"]
-        require(isinstance(installed, dict) and set(pins.ALPINE_PACKAGES) | set(pins.ALPINE_REVIEWED) <= set(installed), "the record of Alpine's packages is not whole")
-        for package, upstream in pins.ALPINE_REVIEWED.items():
-            require(re.fullmatch(re.escape(upstream) + r"-r\d+", installed[package]), "Alpine's %s is %s; the licence of %s was read" % (package, installed[package], upstream))
+        require(isinstance(installed, dict) and set(pins.ALPINE_PACKAGES) | set(pins.ALPINE_BUILDS) <= set(installed), "the record of Alpine's packages is not whole")
+        for package, version in pins.ALPINE_BUILDS.items():
+            require(installed[package] == version, "Alpine's %s is %s; the licence of %s was read" % (package, installed[package], version))
 
 
 # ------------------------------------------------------------------ commands

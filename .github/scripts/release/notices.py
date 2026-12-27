@@ -20,6 +20,7 @@ import re
 
 import lock
 import mapping
+import native
 import pins
 import scan
 from common import PRODUCT, require
@@ -134,6 +135,8 @@ def expect(sources, target, version, own_licence, packages=None, libraries=None,
             add(place, {f: sources.text(address) for f, address in w.texts.items()}, Row(w.name, w.version, w.licence, place, w.remark))
     texts["sources/" + mapping.SUFFIX_LIST[0]] = sources.text(mapping.SUFFIX_LIST[1])
     absent = {name: a for name, a in mapping.ABSENT.items() if a.on in ("all", target.split("-")[0])}
+    native.check_farsh(sources, texts, rows)
+    native.check_sources(sources, target, texts, rows)
     return Expected(texts, rows, trees, suffix_table(sources), absent)
 
 

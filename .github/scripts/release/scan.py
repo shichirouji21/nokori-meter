@@ -266,6 +266,8 @@ def inputs(packages, checkout):
     """{input: checksum} of everything that has to have been read."""
     found = {"hackage/%s-%s" % (p.name, p.version): p.source for p in packages_inside(packages)}
     found.update({"ghc": pins.NOTICE_SOURCES["ghc"].sha256, "gmp": pins.GMP_SHA256})
+    found.update(("native/" + key, source.sha256) for key, source in pins.NOTICE_SOURCES.items()
+                 if key in ("FARSH", "musl") or key.startswith("gcc/"))
     found.update(("own/" + f, sha256_file(os.path.join(checkout, f))) for f in own_files(checkout))
     return found
 

@@ -20,6 +20,9 @@ CRYPTON, BYTESTRING = "in crypton-1.0.6\tno licence stated by the origin; distri
 
 # {obligation: [(file, words)]}
 EVERYWHERE = {
+    "the origin of the xxHash table": [("works/FARSH/LICENSE", "2015-16 Bulat Ziganshin"), ("works/FARSH/LICENSE", MIT),
+                                      ("COMPONENTS.tsv", "FARSH\td74ef3a\tMIT"), ("NOTICE.md", "FARSH")],
+    "the source GHC copies into the runtime": [("works/ghc-utils-fs/" + f + ".txt", "Tamar Christina 2018-2019") for f in ("fs.c", "fs.h")],
     "the GMP that is inside is named, with its licence": [("COMPONENTS.tsv", "gmp\t6.3.0\tLGPL-3.0-or-later or GPL-2.0-or-later"), ("NOTICE.md", "GMP is under the LGPL")],
     "the LGPL and the GPL to which it adds are there": [("gmp/COPYING.LESSERv3", w) for w in ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007", "Combined Works")]
         + [("gmp/COPYINGv3", w) for w in ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007")] + [("gmp/COPYINGv2", w) for w in ("GNU GENERAL PUBLIC LICENSE", "Version 2, June 1991")],
@@ -61,6 +64,13 @@ EVERYWHERE = {
         ("bsd-execvp/LICENSE", "Regents of the University of California"), ("cc0/LICENSE", "CC0 1.0 Universal"))],
 }
 LINUX = {
+    "the foreign function library's shared and target grants": [("works/libffi/" + f + ".txt", w) for f, w in (
+        ("src/prep_cif.c", "Oracle and/or its affiliates"), ("src/closures.c", "Plausible Labs"), ("include/ffi_common.h", "Free Software Foundation"),
+        ("src/aarch64/internal.h", "Permission is hereby granted"), ("src/x86/ffiw64.c", "Permission is hereby granted"))],
+    "the library routines with their own terms": [("works/musl/NOTICES.txt", w) for w in (
+        "2001-2009 Ville Laurikari", "Redistributions in binary form must reproduce", "1993 by Sun Microsystems", "2012-2020, Arm Limited")],
+    "GCC arithmetic routines and their compiled combination permission": [("works/gcc-soft-fp/COPYING.LIB", "Version 2.1, February 1999"),
+        ("works/gcc-soft-fp/soft-fp.h.txt", "permission to link the compiled version"), ("works/gcc-soft-fp/longlong.h.txt", "permission to link the compiled version")],
     "what is known about the tables after Ryu's reference code": [("COMPONENTS.tsv", "ryu\tin bytestring-0.12.2.0\tApache-2.0 or BSL-1.0"), ("NOTICE.md", "the reference implementation by Ulf Adams, https://github.com/ulfjack/ryu"),
                                                                   ("NOTICE.md", "The tables are in this program. The modules are not.")],
     "both licences that Ryu's reference code offers, and its holder": [("works/ryu/" + f, w) for f, w in (
@@ -70,6 +80,9 @@ LINUX = {
         ("llvm-elf-relocations/LICENSE", "University of Illinois"), ("gcc-runtime/COPYING.RUNTIME", "GCC RUNTIME LIBRARY EXCEPTION"),
         ("gcc-runtime/COPYING3", "GNU GENERAL PUBLIC LICENSE"), ("gcc-runtime/COPYING3", "Version 3, 29 June 2007"))],
 }
+ARM = {"the conditional cache call is separate from the implementation": [
+    ("works/gcc-config/aarch64.h.txt", "2009-2025 Free Software Foundation"), ("COMPONENTS.tsv", "gcc-config\t15.2.0\tGPL-3.0-or-later"),
+    ("COMPONENTS.tsv", "this header does not state the runtime exception")]}
 X64 = {"what is known about gfmul_pclmuldq": [("COMPONENTS.tsv", "intel-gfmul\t" + CRYPTON), ("COMPONENTS.tsv", "figure 5 of Intel's paper 323640"), ("NOTICE.md", "Intel's paper 323640"), ("NOTICE.md", "grants no licence")],
        "what is known about popcount16": [("COMPONENTS.tsv", "popcount-article\tin text-2.1.3\tits origin says: CC BY-SA 3.0; distributed by text under BSD-2-Clause")]
            + [("NOTICE.md", w) for w in ("Taken from https://en.wikipedia.org/wiki/Hamming_weight", "oldid=1007903004", "Wikipedia gave its text of that time under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/",
@@ -81,7 +94,7 @@ smooth = lambda text: re.sub(r"\s+", " ", text)
 
 
 def obligations(target):
-    return dict(EVERYWHERE, **(LINUX if target != "macos-arm64" else {}), **(X64 if target == "linux-x64" else {}), **(MAC if target == "macos-arm64" else {}))
+    return dict(EVERYWHERE, **(LINUX if target != "macos-arm64" else {}), **(ARM if target == "linux-arm64" else {}), **(X64 if target == "linux-x64" else {}), **(MAC if target == "macos-arm64" else {}))
 
 
 class Required(unittest.TestCase):

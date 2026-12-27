@@ -256,6 +256,40 @@ Software License, Version 1.0". Both texts are in `works/ryu/`, with the head of
 """
 
 
+def native_notice(target):
+    shared = """## Source files and tables
+
+GHC copies `utils/fs/fs.c` and `fs.h` into its runtime and ghc-internal. Their notices are in `works/ghc-utils-fs/`.
+The xxHash headers in GHC and hashable use a table from FARSH. See `works/xxHash/` and `works/FARSH/LICENSE`
+(Bulat-Ziganshin/FARSH, commit d74ef3a21cd4cde0a97639ec400f42c6169cca93).
+
+"""
+    if target == "macos-arm64":
+        return shared + "The program uses the system libffi on macOS.\n\n"
+    linux = """The Linux notices cover both the launcher and the program. They include possible inputs for both CPUs.
+A path here does not mean that every build used it. The linker identifies objects but cannot tell us
+exactly which header code remains.
+
+- `works/libffi/` includes the shared, assembly and header notices from GHC's libffi 3.4.6 source.
+  The version field in ffi.h.in is the upstream template. The allocator has its own entry under `works/dlmalloc/`.
+- `works/musl/` has the overall COPYRIGHT and the terms in individual files of musl 1.2.5, including
+  the two conditions and disclaimer for TRE, the Sun math notices and the Arm sources.
+- `works/gcc-runtime/` includes GCC 15.2.0's runtime exception and the notices of files that state it.
+  The lse.S notice also covers lse-init.c. The soft-fp arithmetic sources and include/longlong.h
+  instead give permission to link and distribute compiled combinations under their own terms.
+  See `works/gcc-soft-fp/` for those permissions and the LGPL version 2.1.
+
+"""
+    if target == "linux-arm64":
+        linux += """The compiler configuration header gcc/config/aarch64/aarch64.h has its own terms in `works/gcc-config/`.
+It does not state the runtime exception. Its CLEAR_INSN_CACHE definition declares and calls a function
+implemented in libgcc/config/aarch64/sync-cache.c. The runtime sources state the exception.
+The build has no preprocessor trace to establish which definitions expanded.
+
+"""
+    return shared + linux
+
+
 def notice(version, target):
     ghc, suffixes = pins.NOTICE_SOURCES["ghc"], pins.NOTICE_SOURCES[mapping.SUFFIX_LIST[1]]
     _https, _, _host, owner, name, commit, path = suffixes.url.split("/", 6)
@@ -301,7 +335,7 @@ is publicsuffixlist by Myles C. Maxfield, `works/publicsuffixlist/LICENSE`.
 `../share/nokori-meter/ca-bundle.crt` is Mozilla's list of root certificates as curl extracts it, unchanged, under the
 Mozilla Public License 2.0 (`mozilla-ca-certificates/LICENSE`). There is no other source of it here, because the file is
 text that can be read and changed as it is, and it names its licence and the file of Mozilla that it was made from.
-""" % (COMMAND, version, target, PRODUCT, "%s and %s" % (", ".join(mapping.GENERATORS[:-1]), mapping.GENERATORS[-1]), pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, origins(target) + reference_code(target))
+""" % (COMMAND, version, target, PRODUCT, "%s and %s" % (", ".join(mapping.GENERATORS[:-1]), mapping.GENERATORS[-1]), pins.GHC_VERSION, ghc.url, ghc.sha256, mapping.SUFFIX_LIST[0], path, owner, name, commit, suffixes.sha256, native_notice(target) + origins(target) + reference_code(target))
 
 
 def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downloads, out, source_archive):
@@ -313,12 +347,17 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     built = json.loads(read_text(os.path.join(out, "build-info.json")))
     macos = target.startswith("macos-")
     observed, work = {}, build.WORK[target.split("-")[0]]
+    members = {}
     for part in ("nokori", "launcher"):
         with open(os.path.join(out, part + ".map"), encoding="utf-8", errors="replace") as f:
             link_map = f.read()
         observed[part] = inventory.observe(link_map, macos, work, plan)
+        if part == "nokori" or not macos:
+            table = inventory.objects_table(link_map, macos, work, plan)
+            write_text(os.path.join(out, "observed-objects.tsv" if part == "nokori" else "launcher-objects.tsv"), table)
+            if not macos:
+                members[part] = inventory.native_objects(table, part == "launcher")
         if part == "nokori":
-            write_text(os.path.join(out, "observed-objects.tsv"), inventory.objects_table(link_map, macos, work, plan))
             inventory.check_absent(link_map, macos, work, plan)
         write_text(os.path.join(out, "observed-%s.tsv" % part), inventory.observed_table(observed[part]))
     inventory.check_observed(observed["nokori"], target, hackage, pins.GHC_LIBRARIES)
@@ -345,6 +384,7 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
     export_scripts(tooling_sha, os.path.join(sources, "release-scripts.tar.gz"))
     write_json(os.path.join(licences, "BUILD-INFO.json"), {
         "product": PRODUCT, "command": COMMAND, "version": version, "target": target, "state": state, "tag": tag if state == "tagged" else None,
+        "native_objects": members or None,
         "source_sha": source_sha, "tooling_sha": tooling_sha, "macos_minimum": pins.MACOS_MINIMUM if macos else None, "tools": built["tools"],
         "sha256": {place: sha256_file(os.path.join(tree, place)) for place in ("bin/nokori", "libexec/nokori-meter/nokori", "share/nokori-meter/ca-bundle.crt")}})
 

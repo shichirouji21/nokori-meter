@@ -105,6 +105,16 @@ class Versions(Case):
         for name in ("musl", "libffi-dev"):
             self.refused("the record of Alpine's packages is not whole", build.check_tools, dict(TOOLS["linux"], **{"alpine-packages": {k: v for k, v in installed.items() if k != name}}), "linux-x64")
 
+    def test_a_new_alpine_build_must_have_its_sources_reviewed(self):
+        for target in ("linux-arm64", "linux-x64"):
+            tools = TOOLS["linux"]
+            for package in ("musl", "musl-dev", "gcc", "libgcc"):
+                for value in ("1.2.5-r25" if package.startswith("musl") else "15.2.0-r3",
+                              None, "", True, -1, 10**80, float("nan"), float("inf"), -float("inf"), b"\xff", [], {}):
+                    with self.subTest(target=target, package=package, value=value):
+                        changed = dict(tools["alpine-packages"], **{package: value})
+                        self.refused("Alpine's " + package, build.check_tools, dict(tools, **{"alpine-packages": changed}), target)
+
     def test_the_downloads_are_the_pinned_ones_and_no_more(self):
         inputs = [("ghc.tar", (), sha256_bytes(b"ghc")), ("packages/a-1.tar.gz", (), sha256_bytes(b"a"))]
         write_text(os.path.join(self.dir, "ghc.tar"), "ghc")

@@ -11,6 +11,7 @@ from unittest import mock
 import inventory
 import lock
 import mapping
+import native
 import package
 import pins
 import scan
@@ -91,7 +92,7 @@ def world(directory, ghc=None, client=None, answers=ANSWERS):
     given = {"ghc": ("ghc.tar.xz", lzma.compress(tar("ghc-9.10.3", ghc_files))), "publicsuffixlist-LICENSE": ("code", licence("Myles C. Maxfield")), "effective_tld_names.dat": ("list", LIST.encode()),
              "publicsuffixlist.cabal": ("cabal", cabal("publicsuffixlist", "0.1").encode()),
              "MPL-2.0": ("mpl", b"Mozilla Public License Version 2.0\n" + b"x" * 80), "decaf-LICENSE": ("decaf", b"Cryptography Research, Inc.\nPermission is hereby granted, free of charge, to any person\n"),
-             "file-embed": ("file-embed.tar.gz", gzip.compress(tar("file-embed-1", {"LICENSE": licence("Another One")})))}
+             "FARSH": ("farsh", licence("Bulat Ziganshin")), "file-embed": ("file-embed.tar.gz", gzip.compress(tar("file-embed-1", {"LICENSE": licence("Another One")})))}
     pinned = {}
     for key, (name, data) in given.items():
         with open(os.path.join(fetched, name), "wb") as f:
@@ -110,7 +111,7 @@ def world(directory, ghc=None, client=None, answers=ANSWERS):
     write_text(os.path.join(checkout, "app/Main.hs"), "main = pure ()\n")
     write_text(os.path.join(checkout, "cbits/x.c"), "int own;\n")
     write_text(os.path.join(checkout, scan.LAUNCHER), read_text(os.path.join(scan.CHECKOUT, scan.LAUNCHER)))  # the one that is compiled
-    works = tuple(w for w in mapping.WORKS if w.name in ("publicsuffixlist", "public-suffix-list", "decaf"))
+    works = tuple(w for w in mapping.WORKS if w.name in ("publicsuffixlist", "public-suffix-list", "decaf", "FARSH"))
     # Those without a text of their own point to the one package that is here.
     works += tuple(w._replace(place="haskell/http-client-0.7.19") for w in mapping.WORKS if w.place)
     os.makedirs(os.path.join(tree, "libexec/nokori-meter"))
@@ -120,7 +121,8 @@ def world(directory, ghc=None, client=None, answers=ANSWERS):
         f.write(b"program " + TABLE.replace("\\NUL", "\0").encode().replace(b"\0", b"\xc0\x80") + b" end")
     for path in (verify.LAUNCHER, verify.PROGRAM):
         os.chmod(os.path.join(tree, path), 0o755)
-    with mock.patch.multiple(pins, NOTICE_SOURCES=pinned, GHC_LIBRARIES=libraries, GMP_SHA256=sha256_bytes(gmp)), mock.patch.multiple(mapping, WORKS=works, READS={"rts": "the text is the compiler's"}), \
+    # This miniature Haskell world has no native sources. test_native and the archive controls cover them.
+    with mock.patch.object(native, "check_sources"), mock.patch.multiple(pins, NOTICE_SOURCES=pinned, GHC_LIBRARIES=libraries, GMP_SHA256=sha256_bytes(gmp)), mock.patch.multiple(mapping, WORKS=works, READS={"rts": "the text is the compiler's"}), \
             mock.patch.object(lock, "read_lock", lambda *_a: packages), mock.patch.object(scan, "DISPOSITIONS", os.path.join(directory, "dispositions.tsv")), \
             mock.patch.multiple(verify, REQUIRED={k: verify.REQUIRED[k] for k in ONLY}, REQUIRED_ON_LINUX={}):
         write_text(scan.DISPOSITIONS, "".join("input\t%s\t%s\n" % kv for kv in sorted(scan.inputs(packages, checkout).items())) + answers)

@@ -26,7 +26,7 @@ How the three archives of a release are made, what the checks show, and how to c
 2. **What it came from.** Every package that the program depends on in cabal's plan is listed, linked or not, because GHC copies code of one package into another without a trace in the map. The plan must agree with the lock (`program` or `build`) and with `GHC_LIBRARIES` in `pins.py`.
 3. **What was read.** Packages contain code and data of other projects. `scan.py` looks for marks of that in the exact sources: every program package, the generators whose templates end up in a parser, GHC's libraries and runtime system, libffi, GMP, and the sources of this repository. A person reads each lead and writes an answer to it in `dispositions.tsv`. A lead without an answer ends the build, and so does an answer that no longer fits. A work that a person found and no mark shows has an answer for 0 leads, which names its file.
 
-`mapping.py` is the one place for what was found: each work with its version, its licence as its own source declares it, the upstream file that has the text, and what the licence asks for. It also names the works that sit in a linked library but not in the program (`ABSENT`). Every check of an archive looks in the program for a text or a table of each. Every build also looks for their objects in the linker's map, and for one of them for the names of its modules.
+`mapping.py` records each work, its version, its stated licence, the source of the text and what the licence asks for. It also names the works that sit in a linked library but not in the program (`ABSENT`). Every check of an archive looks in the program for a text or a table of each. Every build also looks for their objects in the linker's map, and for one of them for the names of its modules.
 
 Two are not looked for in the map, because the linker takes their objects for other code and then strips them. Only the search in the finished program holds these. One is the report of a process's memory after MacFUSE in GHC's runtime system, by its line of text. The other is, in programs for macOS, the tables of Ryu in `bytestring`: the search looks for two numbers from the head of each of the two inverse tables, and not for the other two tables.
 
@@ -34,7 +34,7 @@ Two are not looked for in the map, because the linker takes their objects for ot
 
 Until v1.0.0 the texts of GHC's libraries were taken from GHC's binary distribution. That installs the compiler's licence for every library, and so the archives of v1.0.0 have the wrong text for 24 of them. The code that wrote the notices also decided whether they were right, so nothing noticed.
 
-Now every text comes from the source that it belongs to: the locked package, GHC's source distribution, or an upstream file that `NOTICE_SOURCES` in `pins.py` names by commit and checksum. Some origins name a licence only by its name or address and bring no text. Then the text is one pinned copy, and the row says whose: the MPL for the certificates is the copy of the Public Suffix List, CC0 that of BLAKE2, and Unicode's licence that of SPDX.
+Each text comes from the corresponding locked package, GHC source distribution, or upstream input pinned by checksum in `pins.py`. Some origins name a licence only by its name or address and bring no text. Then the text is one pinned copy, and the row says whose: the MPL for the certificates is the copy of the Public Suffix List, CC0 that of BLAKE2, and Unicode's licence that of SPDX.
 
 Two pieces of code read the texts:
 
@@ -42,6 +42,21 @@ Two pieces of code read the texts:
 - `notices.py` reads the same pinned sources by itself and compares the finished, unpacked archive with them. It does not import the code that writes, not even through another module; a test keeps it so. It also checks the rows of `COMPONENTS.tsv`, that every line of a source that names a holder stands in `NOTICES-IN-SOURCE.txt` or its file falls under a rule in `mapping.py`, and that the shipped Public Suffix List gives the table inside the program.
 
 This runs on the runner that built an archive, and again for all three in the collecting job, which fetches the upstream sources itself.
+
+### Native code, headers and copied data
+
+The link maps show which archive members the linker took. On macOS we check the live symbol list. On Linux we look for sections with a nonzero address and size. Neither tells us exactly which macros expanded or which routines survived inside an object.
+
+For Linux, `observed-objects.tsv` covers the program and `launcher-objects.tsv` covers the launcher. Each archive carries the native member names in `licenses/BUILD-INFO.json`, including members later stripped. `native.py` checks the names against the reviewed source families. It rejects an unknown member, an unreviewed Alpine package build or a file-specific notice missing from the common inventory. The notices cover eligible sources for both Linux CPUs, including some files that a given executable may never use.
+
+- **libffi 3.4.6** comes from GHC's Linux distributions. In GHC's source, `libffi-tarballs/libffi-3.4.6.tar.gz` holds the corresponding sources. `Makefile.am` and `configure.host` select shared files and CPU-specific C and assembly. The x86-64 build includes `ffiw64.c` and `win64.S`. The latter has no grant of its own. The ARM64 header `internal.h` has a grant without a named holder. The notices include the header template before version substitution. macOS supplies its own dynamic libffi.
+- **musl 1.2.5-r24** comes from Alpine. `inventory.py` collects complete comments, including the TRE conditions and disclaimer, Sun math terms, Arm data and string credits, and the assembly notices. The check reconstructs the file independently from reviewed source ranges. A second grant may occur well below the opening comment. For example, `src/crypt/crypt_md5.c` has one at lines 155–179.
+- **GCC 15.2.0-r2** supplies startup objects and runtime routines. The ordinary runtime files state the GCC runtime exception. The 15 ARM64 soft-fp units and their shared arithmetic headers have the same notice from the copyright line through the end of the comment as `libgcc/soft-fp/soft-fp.h`. That file and `include/longlong.h` give their own permission for compiled combinations under the LGPL. The archive has both notices and GCC's `COPYING.LIB` (version 2.1). `libgcc/config/aarch64/t-lse` builds several object families from `lse.S`. Its copyright and terms match `lse-init.c`.
+- **The ARM64 cache call** has a separate entry. `gcc/config/aarch64/aarch64.h` defines `CLEAR_INSN_CACHE` as a declaration and a call. `libgcc/libgcc2.c` calls it conditionally. The function body lives in `libgcc/config/aarch64/sync-cache.c`. Both runtime files state the exception. The configuration header has its own GPL terms and does not state the exception. The archive includes the header's notice. We have no preprocessor trace for the Alpine build.
+
+We reviewed Alpine's `main/musl` and `main/gcc` recipes and patch inputs at aports commit `ca4b0e0d7454f6a24a9b2bcdfabe356a8f2e1c29`. Both upstream tarballs matched the recipes' SHA-512 digests. Alpine removes the x86-64 overrides for `memcpy` and `memmove`. The patches we checked left the applicable notices intact. The verifier reads the pinned musl tarball and individual GCC files that matched `gcc-15.2.0.tar.xz` (SHA-256 `438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e`). When any package revision changes, repeat the source, header and patch review before accepting the new build.
+
+Two origins apply to every platform. GHC's configure step copies `utils/fs/fs.c` and `fs.h` into the runtime and ghc-internal. Both copies carry Tamar Christina's 2018–2019 credit. The identical xxHash headers in GHC and hashable name FARSH as the source of a 192-byte table. In `farsh.c` at commit `d74ef3a21cd4cde0a97639ec400f42c6169cca93`, read the hex literals of `FARSH_KEYS` in written order. The zero-based byte ranges [0, 128) and [180, 244) reproduce the table. The archive includes Bulat Ziganshin's MIT text alongside the xxHash notice.
 
 ### Where this ends
 
@@ -57,9 +72,8 @@ This runs on the runner that built an archive, and again for all three in the co
 - One file of GHC's `bytestring`, `cbits/itoa.c`, follows a page whose code says "Released under GPLv3". The owner decided the same for it. Whether and what that asks of a program is a legal question, and nothing here answers it.
 - Three more routines are of this kind, and the owner decided the same for them. The work-stealing queue of GHC's runtime system, `rts/WSDeque.c`, follows the code in a paper that says "Copyright © 2013 ACM" and states no software licence. The clock of macOS in `hourglass`, which is only in programs for macOS, is an answer on Stack Overflow under CC BY-SA 3.0. `popcount16` in GHC's `text`, which is only in programs for x86-64, is from an article of Wikipedia under CC BY-SA 3.0.
 - Some answers are readings that a specialist might judge differently: `nubBy` and `StgPrimFloat.c` in GHC, which name the compiler HBC, and of which the second has eight passages of HBC's `fltcode.c`; the merge sort in GHC's `Data.List`, which its comment calls originally contributed to the compiler nhc12 by Thomas Nordin; and one call of `mkdir` in the runtime system. One more has no mark and so no answer: a function in the runtime system's `LoadNativeObjPosix.c`, below a comment that quotes glibc.
-- The extracts rest on a search for words like "copyright", "(c)" and "public domain". The code that writes them and the code that checks them each have their own, and the check refuses an extract of a file in which its own finds nothing. A person who is named without any of these words is in no extract.
-- Headers of other projects that are merely included are not listed.
-- Alpine's packages have no pin, because Alpine keeps only the current build of each. The build ends when its musl or GCC is not of the version whose licence was read. Their sources are not searched.
+- The extracts rest on a search for words like "copyright", "(c)" and "public domain". The code that writes them and the code that checks them each have their own, and the check refuses an extract of a file in which its own finds nothing. A name without these markers can escape the search.
+- The native review covers the header families described above. A name in a link map cannot account for every header or prove that Alpine built a package from the reviewed inputs. Alpine may stop offering a reviewed revision. The check then blocks a new build until someone reviews the replacement.
 - GHC's source distribution is taken to be the source of its binary distributions. They are the same release, and the libraries have the same licences on Hackage; nothing proves it byte for byte.
 
 All of this is an engineering reading of the licences and not legal advice.
@@ -73,7 +87,7 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 | Check | What it shows |
 | --- | --- |
 | `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
-| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no path of a build machine; every source against its pin or commit; and that the notices can be made again from their sources, byte for byte |
+| `verify.py` | exactly the expected files and modes; executables for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time; the pinned certificates; no dependency on a path of the build machine; every source against its pin or commit; and that the notices can be made again from their sources, byte for byte |
 | `notices.py`, `scan.py` | the notices against the upstream sources, as described above, and the words in `REQUIRED` that have to be there whatever the other checks say |
 | `controls.py` | planted faults, each refused for its own reason: in copies of the real archive, in the code that writes the notices, and in the data that writing and checking share |
 | `runtime.py` | the launcher; versions, help and errors through every kind of link; which certificates are used, with and without the variables, and that a broken choice fails closed; Claude's login with a stand-in; the executable-level tests of the repository |
@@ -106,7 +120,7 @@ After a publication `published.py` installs by the documented commands. It compa
 | `mapping.py` | works of others: licence, text, obligation, and what a person decided |
 | `scan.py`, `dispositions.tsv` | the search for works of others, and the answer to each lead |
 | `inventory.py` | what was linked; writes the notices |
-| `notices.py` | decides whether the notices are right |
+| `notices.py`, `native.py` | compare the notices and native inputs with the pinned sources |
 | `package.py`, `RELINKING.md` | puts the archive together |
 | `archive.py`, `binary.py`, `verify.py`, `controls.py`, `runtime.py`, `check.py` | the checks above |
 | `collect.py`, `identities.py` | the four files of a release; the comparison with the tested programs |
